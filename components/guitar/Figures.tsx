@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { resolveMusic } from '@/lib/guitar/content/catalog';
 import type { Figure } from '@/lib/guitar/content/types';
 import { STRING_LETTER, STRING_NAME, isCompound, measureBeats, type StringNo, type TimeSig } from '@/lib/guitar/music/theory';
-import { ChordDiagram } from './ChordDiagram';
+import { ChordDiagram, LiveChord } from './ChordDiagram';
 import { TabView } from './TabView';
 
 /** The neck lying down, as you look down at it: the thin string at the top, frets left to right. */
@@ -201,7 +201,13 @@ export default function FigureView({ figure, large = false }: { figure: Figure; 
   let body: JSX.Element;
   switch (figure.kind) {
     case 'chord':
-      body = <ChordDiagram chord={figure.chord} variant={figure.variant} width={large ? 300 : 200} strings={figure.strings} />;
+      // Where there is room, the picture can be touched: a string at a time, or the chord taken apart and strummed.
+      body =
+        large && !figure.strings ? (
+          <LiveChord chord={figure.chord} variant={figure.variant} width={300} name stack words={false} />
+        ) : (
+          <ChordDiagram chord={figure.chord} variant={figure.variant} width={large ? 300 : 200} strings={figure.strings} />
+        );
       break;
     case 'chords':
       body = (

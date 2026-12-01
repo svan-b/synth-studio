@@ -26,7 +26,7 @@
 
 import { CLICK_FREQS } from '../audio/click';
 import { guitar } from '../audio/engine';
-import { PitchDetector, type PitchReading } from '../dsp/pitch';
+import { TunerInput, type PitchReading } from '../dsp/pitch';
 import { GuitarTracker } from '../dsp/tracker';
 import { isNative } from '../native/bridge';
 import { Emitter } from '../util/emitter';
@@ -51,8 +51,6 @@ export interface PitchEvent extends PitchReading {
   time: number;
 }
 
-/** Seconds of sound the tuner reads at once. Long enough for several periods of the low E string. */
-const PITCH_SECONDS = 0.09;
 /** How long after the last listening screen has gone the microphone is let go, so moving from one to the next does not open it twice. */
 const IDLE_MS = 1500;
 
@@ -74,15 +72,11 @@ class Listener {
   private node: AudioNode | null = null;
   private sink: GainNode | null = null;
   private tracker: GuitarTracker | null = null;
-  private detector: PitchDetector | null = null;
+  private tunerIn: TunerInput | null = null;
   private expected: Set<number> | null = null;
   private suppressUntil = -Infinity;
   private lastStatusAt = 0;
   private pitchWanted = 0;
-  private pitchBuf: Float32Array | null = null;
-  private pitchFill = 0;
-  private pitchRate = 0;
-  private sinceReading = 0;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
   private opening: Promise<boolean> | null = null;
@@ -255,10 +249,7 @@ class Listener {
     this.tracker.suppressUntil = this.suppressUntil;
     this.tracker.clicks = CLICK_FREQS;
     this.tracker.onStrike = (s) => emitStrike({ ...s, source: 'mic' });
-    // The tuner reads a decimated copy, at half the rate, which is plenty for a guitar.
-    this.pitchRate = ctx.sampleRate > 32000 ? ctx.sampleRate / 2 : ctx.sampleRate;
-    this.pitchBuf = new Float32Array(Math.pow(2, Math.ceil(Math.log2(PITCH_SECONDS * this.pitchRate))));
-    this.detector = new PitchDetector(this.pitchRate, this.pitchBuf.length);
+    this.tunerIn = new TunerInput(ctx.sampleRate);
     this.source = ctx.createMediaStreamSource(this.stream);
     this.sink = ctx.createGain();
     this.sink.gain.value = 0;
@@ -442,29 +433,8 @@ class Listener {
   }
 
   private feedPitch(samples: Float32Array, time: number): void {
-    const buf = this.pitchBuf;
-    const det = this.detector;
-    if (!buf || !det) return;
-    const step = this.pitchRate < (guitar.ctx?.sampleRate ?? this.pitchRate) ? 2 : 1;
-    // Slide the window along, keeping the newest samples at the end.
-    const fresh = Math.floor(samples.length / step);
-    buf.copyWithin(0, fresh);
-    for (let i = 0; i < fresh; i++) {
-      // A two point average before taking every other sample keeps the top end from folding down.
-      const j = i * step;
-      buf[buf.length - fresh + i] = step === 2 ? 0.5 * (samples[j] + (samples[j + 1] ?? samples[j])) : samples[j];
-    }
-    this.pitchFill = Math.min(buf.length, this.pitchFill + fresh);
-    this.sinceReading += fresh;
-    // About twenty readings a second.
-    if (this.pitchFill < buf.length || this.sinceReading < this.pitchRate * 0.045) return;
-    this.sinceReading = 0;
-    if (time < this.suppressUntil) {
-      this.pitch.emit(null);
-      return;
-    }
-    const r = det.detect(buf, { minHz: 60, maxHz: 1100 });
-    this.pitch.emit(r && r.levelDb > -62 ? { ...r, time } : null);
+    const r = this.tunerIn?.feed(samples, time < this.suppressUntil);
+    if (r !== undefined) this.pitch.emit(r ? { ...r, time } : null);
   }
 }
 

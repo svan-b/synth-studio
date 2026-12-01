@@ -12,12 +12,12 @@ import { sayChord, shapeFor } from '@/lib/guitar/music/chords';
 import { changeSteps, type Score, type Step } from '@/lib/guitar/music/score';
 import { STRING_NAME, noteLetter, pulsesPerMeasure, sayLetter } from '@/lib/guitar/music/theory';
 import { ChartView, WordsView } from './ChartView';
-import { ChordDiagram } from './ChordDiagram';
+import { ChordDiagram, LiveChord, type Sweep } from './ChordDiagram';
 import { Neck, PatternView } from './Figures';
 import { useDeviceVolume, useListening } from './hooks';
 import { TabView, type StepMark } from './TabView';
 import { setFocus, useRemoteKey } from './Stage';
-import { Button, Icon } from './ui';
+import { Button, Icon, Segmented } from './ui';
 
 export type SurfaceMode = 'listen' | 'wait' | 'tempo';
 export type Display = 'chord' | 'chart' | 'tab' | 'hidden';
@@ -95,6 +95,20 @@ export default function PlaySurface(props: SurfaceProps) {
   const [heardAs, setHeardAs] = useState<string | null>(null);
   // Where in the strum pattern the music is.
   const [slot, setSlot] = useState<number | null>(null);
+  // A strum sounding now, the app's or the learner's, for the chord picture to show.
+  const [strumPulse, setStrumPulse] = useState<Sweep | null>(null);
+  const pulseKey = useRef(0);
+  const showStrum = useCallback((st: Step | undefined) => {
+    if (!st?.strum) return;
+    pulseKey.current += 1;
+    setStrumPulse({ key: pulseKey.current, dir: st.strum.dir });
+  }, []);
+  // When a song has a tune, the app can play the learner's part alone, so it is plain which part is theirs.
+  const [tuneOn, setTuneOn] = useState(true);
+  const tuneChanged = useRef(false);
+  const hasTune = mode === 'listen' && Boolean(props.melody);
+  // The example has played through, so the picture can be tried by touch.
+  const [exampleOver, setExampleOver] = useState(false);
   const flashKey = useRef(0);
   const onGateRef = useRef(props.onGate);
   onGateRef.current = props.onGate;
@@ -138,6 +152,7 @@ export default function PlaySurface(props: SurfaceProps) {
     setFlash(null);
     setHeardAs(null);
     setSlot(null);
+    setStrumPulse(null);
   }, []);
 
   // ------------------------------------------------------------- listening
@@ -146,8 +161,11 @@ export default function PlaySurface(props: SurfaceProps) {
     if (mode !== 'listen' || held) return;
     reset();
     setPhase('listening');
+    setExampleOver(false);
     let stop: (() => void) | null = null;
     let cancelled = false;
+    const lead = tuneChanged.current ? 350 : (props.leadIn ?? 350);
+    tuneChanged.current = false;
     const t = setTimeout(() => {
       void guitar
         .unlock()
@@ -156,20 +174,26 @@ export default function PlaySurface(props: SurfaceProps) {
         .then(() => {
           // Sound may take a moment to wake. If this run was left meanwhile, it does not play.
           if (cancelled) return;
-          stop = playSong(score, props.melody ?? null, {
+          stop = playSong(score, tuneOn ? (props.melody ?? null) : null, {
             bpm,
-            onStep: (i) => setCurrent(i),
-            onDone: () => onDoneRef.current(null),
+            onStep: (i) => {
+              setCurrent(i);
+              showStrum(score.steps[i]);
+            },
+            onDone: () => {
+              setExampleOver(true);
+              onDoneRef.current(null);
+            },
           });
         });
-    }, props.leadIn ?? 350);
+    }, lead);
     return () => {
       cancelled = true;
       clearTimeout(t);
       stop?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, mode, held]);
+  }, [runId, mode, held, tuneOn]);
 
   // --------------------------------------------------------------- playing
 
@@ -227,7 +251,11 @@ export default function PlaySurface(props: SurfaceProps) {
           setCurrent(ev.index);
           if (mode === 'wait') setHint(null);
           const st = f.steps[ev.index];
-          if (mode === 'tempo' && st) setSlot(Math.round((st.start - (score.measureStarts[st.measure] ?? 0)) * 2));
+          if (mode === 'tempo' && st) {
+            setSlot(Math.round((st.start - (score.measureStarts[st.measure] ?? 0)) * 2));
+            // With the beat, the picture shows each strum as it falls due.
+            showStrum(st);
+          }
           break;
         }
         case 'given':
@@ -242,6 +270,8 @@ export default function PlaySurface(props: SurfaceProps) {
           flashKey.current += 1;
           setFlash({ key: flashKey.current, tone: ev.state });
           if (ev.state !== 'bad') setHeardAs(null);
+          // When the music waits, the picture answers a strum that was taken.
+          if (mode === 'wait' && ev.state !== 'bad') showStrum(f.steps[ev.index]);
           setMarks((m) => new Map(m).set(ev.index, ev.state));
           if (mode === 'wait' && ev.state !== 'bad' && givenRef.current !== ev.index) setNote(null);
           break;
@@ -396,6 +426,8 @@ export default function PlaySurface(props: SurfaceProps) {
 
   const strumNow = (display === 'chord' || display === 'chart') && stepNow?.strum ? stepNow.strum : null;
   const big = display === 'chord';
+  // The picture can be touched to hear it whenever the learner is not playing in time and the app is not playing.
+  const canHear = mode === 'listen' ? exampleOver : mode === 'wait' ? listening && !held : phase === 'gate' && listening && !held;
   const flashClass = flash ? (flash.tone === 'ok' ? 'os-flash-ok' : 'os-flash-warn') : '';
   const wrongNow = heardAs !== null && mode === 'wait';
   const beatNow = current !== null && steps[current] ? steps[current].start : null;
@@ -426,6 +458,19 @@ export default function PlaySurface(props: SurfaceProps) {
           {!note && mode === 'listen' && deviceVolume !== null && deviceVolume < 0.5 && (
             <div className="text-[1.25rem] leading-snug text-os-hint-ink">The iPad is turned down low. Turn it up with the buttons on its side to hear this clearly.</div>
           )}
+          {!note && hasTune && strumNow && !(deviceVolume !== null && deviceVolume < 0.5) && (
+            <div className="text-[1.25rem] leading-snug text-os-ink">
+              {tuneOn ? (
+                <>
+                  The single notes are the app&apos;s tune. Your part is the chord, <strong>{strumNow.chord}</strong>.
+                </>
+              ) : (
+                <>
+                  Your part on its own: <strong>{strumNow.chord}</strong>, strummed each time the picture lights up.
+                </>
+              )}
+            </div>
+          )}
           {!note && mode === 'wait' && notesHint && <div className="text-[1.35rem] text-os-ink">{placeWords(stepNow)}</div>}
         </div>
         {mode !== 'listen' && listening && (
@@ -434,6 +479,21 @@ export default function PlaySurface(props: SurfaceProps) {
             <span key={heard} className={heard > 0 ? 'os-heard absolute inset-0 rounded-full border-[3px] border-os-accent' : ''} />
           </span>
         )}
+        {hasTune && (
+          <Segmented
+            value={tuneOn ? 'tune' : 'part'}
+            options={[
+              { value: 'tune', label: 'With the tune' },
+              { value: 'part', label: 'My part only' },
+            ]}
+            onChange={(v) => {
+              if ((v === 'tune') === tuneOn) return;
+              tuneChanged.current = true;
+              setTuneOn(v === 'tune');
+            }}
+            className="shrink-0"
+          />
+        )}
         {props.extra}
       </div>
 
@@ -441,21 +501,37 @@ export default function PlaySurface(props: SurfaceProps) {
         {micBlock ?? (
           <div className="flex h-full min-h-0 flex-col gap-4">
             {strumNow && (
-              <div className={`grid min-h-0 flex-1 gap-x-8 gap-y-4 ${big ? '' : 'landscape:grid-cols-[auto_minmax(0,1fr)] portrait:grid-rows-[auto_minmax(0,1fr)]'}`}>
-                {/* The chord to play now, the largest thing in view, with the next one beside it. */}
-                <div className={`flex items-end justify-center gap-7 ${big ? 'h-full items-center' : 'landscape:items-start'}`}>
-                  <div key={flash?.key ?? 'still'} className={`flex flex-col items-center rounded-[2rem] px-4 pb-2 pt-1 ${flashClass} ${wrongNow ? 'ring-[6px] ring-os-hint' : ''}`}>
-                    <div className={`font-os-serif font-semibold leading-none ${big ? 'text-[6.5rem]' : 'text-[5.25rem]'}`}>{strumNow.chord}</div>
-                    {wrongNow && <div className="os-fade-up mt-1 text-[1.6rem] font-semibold text-os-hint-ink">Heard {heardAs}</div>}
-                    <ChordDiagram chord={strumNow.chord} shape={strumNow.shape} width={big ? 310 : 270} name={false} />
+              <div className={`grid min-h-0 flex-1 gap-x-7 gap-y-4 ${big ? '' : 'landscape:grid-cols-[auto_minmax(0,1fr)] portrait:grid-rows-[auto_minmax(0,1fr)]'}`}>
+                {/* The chord to play now, the largest thing in view: its picture, and beside it its name, where the fingers go, and the chord after it. */}
+                <div className={`flex justify-center ${big ? 'h-full items-center' : 'items-start'}`}>
+                  <div className={`relative rounded-[2rem] px-3 py-2 ${wrongNow ? 'ring-[6px] ring-os-hint' : ''}`}>
+                    {flash && <div key={flash.key} className={`pointer-events-none absolute inset-0 rounded-[2rem] ${flashClass}`} />}
+                    <LiveChord
+                      shape={strumNow.shape}
+                      width={big ? 300 : 280}
+                      pulse={strumPulse}
+                      canHear={canHear}
+                      well={mode === 'listen'}
+                      onNote={(text) => setNote({ tone: 'hint', text })}
+                      heading={
+                        <div>
+                          <div className={`font-os-serif font-semibold leading-none ${big ? 'text-[6rem]' : 'text-[5rem]'}`}>{strumNow.chord}</div>
+                          {wrongNow && <div className="os-fade-up mt-1 text-[1.5rem] font-semibold text-os-hint-ink">Heard {heardAs}</div>}
+                        </div>
+                      }
+                      aside={
+                        nextChord ? (
+                          <div className={`flex items-center gap-3 rounded-[1.25rem] py-1 pl-3 pr-1 transition-colors duration-150 ${changeSoon ? 'bg-os-accent/20 ring-4 ring-os-accent' : 'bg-os-surface'}`}>
+                            <div>
+                              <div className={`text-[1rem] font-semibold uppercase tracking-widest ${changeSoon ? 'text-os-ink' : 'text-os-muted'}`}>Next</div>
+                              <div className="font-os-serif text-[2.6rem] font-semibold leading-tight">{nextChord}</div>
+                            </div>
+                            <ChordDiagram chord={nextChord} width={148} name={false} letters={false} />
+                          </div>
+                        ) : undefined
+                      }
+                    />
                   </div>
-                  {nextChord && (
-                    <div className={`flex flex-col items-center rounded-[1.5rem] px-3 pb-2 pt-1 transition-colors duration-150 ${changeSoon ? 'bg-os-accent/20 ring-4 ring-os-accent' : ''}`}>
-                      <span className={`text-[1.15rem] font-semibold uppercase tracking-widest ${changeSoon ? 'text-os-ink' : 'text-os-muted'}`}>Next</span>
-                      <span className="font-os-serif text-[3rem] font-semibold leading-tight">{nextChord}</span>
-                      <ChordDiagram chord={nextChord} width={big ? 190 : 160} name={false} />
-                    </div>
-                  )}
                 </div>
                 {!big && (
                   <div className="flex min-h-0 flex-col gap-4">

@@ -143,7 +143,7 @@ function ListenStep({ step, onNext }: { step: StepOf<'listen'>; onNext: () => vo
   const back = useBack();
   const score = useMemo(() => resolveMusic(step.music), [step.music]);
   const song = 'song' in step.music ? getSong(step.music.song) : null;
-  const melody = useMemo(() => songMelody(song?.id ?? null, score), [score, song]);
+  const melody = useMemo(() => (step.tune === false ? null : songMelody(song?.id ?? null, score)), [score, song, step.tune]);
   const [run, setRun] = useState(0);
   const [done, setDone] = useState(false);
   const again = useCallback(() => {

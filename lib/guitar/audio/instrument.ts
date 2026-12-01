@@ -80,6 +80,54 @@ export const instrument = {
     });
   },
 
+  /**
+   * One string of a chord, for a learner who taps it on the picture to hear what it should
+   * sound like. With `well`, the microphone steps aside so it sounds its best. Without, it plays
+   * at once, as it must while the app is waiting on the learner's own playing.
+   */
+  string(midi: number, string: StringNo, well: boolean, seconds = 2): () => void {
+    void guitar.unlock();
+    if (!well) {
+      instrument.pluck(midi, guitar.now() + 0.02, { velocity: 0.85, string, seconds });
+      return () => undefined;
+    }
+    return instrument.reference(midi, string, seconds);
+  },
+
+  /**
+   * A chord taken apart and put together: each string in turn, slowly, in the order a down strum
+   * meets them, and then the strum itself. `onStart` is called as the sound begins, with the
+   * seconds between strings and the seconds until the strum, so a picture can keep step.
+   * Returns a function that stops it.
+   */
+  walk(notes: Array<{ string: StringNo; midi: number }>, well: boolean, onStart?: (gap: number, strumAt: number) => void): () => void {
+    void guitar.unlock();
+    const gap = 0.42;
+    let stopped = false;
+    const play = (): number => {
+      const t = guitar.now() + 0.05;
+      const strumAt = notes.length * gap + 0.25;
+      notes.forEach((n, i) => guitar.pluck(n.midi, t + i * gap, { velocity: 0.8, string: n.string, seconds: gap * 2.2 }));
+      const ends = guitar.strum(notes, t + strumAt, { dir: 'down', velocity: 0.8 });
+      listener.suppress(ends);
+      if (!stopped) onStart?.(gap, strumAt);
+      return ends;
+    };
+    if (!well) {
+      play();
+      return () => {
+        stopped = true;
+        guitar.stopAll();
+      };
+    }
+    const give = example(play);
+    return () => {
+      stopped = true;
+      give();
+      guitar.stopAll();
+    };
+  },
+
   chime(): void {
     guitar.chime();
     listener.suppress(guitar.now() + 0.9);

@@ -110,13 +110,20 @@ export const STAGE1: Lesson[] = [
       },
       {
         kind: 'listen',
-        text: 'Here is your first piece, **First Light**. The app plays the tune. The strumming will be yours, one down strum of E minor on each beat.',
+        text: 'Your first piece is called **First Light**. Here is your part in it, on its own: one down strum of E minor on each beat, all six strings, the same every time. Watch the strings light up on the picture as each strum falls.',
+        music: { song: 'first-light', from: 1, to: 4 },
+        display: 'chart',
+        tune: false,
+      },
+      {
+        kind: 'listen',
+        text: 'Now the whole piece. The app plays a tune over the top, in single notes. Those are not yours to play. Your part is the same strum of E minor underneath, and nothing else.',
         music: { song: 'first-light' },
         display: 'chart',
       },
       {
         kind: 'play',
-        text: 'Your turn. After the count, strum E minor once on each click. Keep it steady, and do not worry about the tune.',
+        text: 'Your turn. After the count, strum E minor once on each click, all six strings, the same chord every time. Keep it steady, and leave the tune to the app.',
         music: { song: 'first-light', from: 1, to: 4 },
         display: 'chart',
         mode: 'tempo',

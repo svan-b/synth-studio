@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Score } from '@/lib/guitar/music/score';
 import { measureBeats } from '@/lib/guitar/music/theory';
 import type { StepMark } from './TabView';
@@ -34,6 +34,20 @@ export function ChartView({ score, current = null, marks, perRow = 4 }: { score:
   const nowMeasure = current !== null ? (score.steps[current]?.measure ?? null) : null;
   const beats = measureBeats(score.time);
   const box = useRef<HTMLDivElement>(null);
+  // Where the chart has little room, beside a chord picture at a large text size, it goes two to a row so no chord name is cut short.
+  const [cols, setCols] = useState(perRow);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setCols(el.clientWidth / rem < perRow * 6.6 ? Math.max(1, Math.round(perRow / 2)) : perRow);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [perRow]);
 
   useEffect(() => {
     if (nowMeasure === null) return;
@@ -42,7 +56,7 @@ export function ChartView({ score, current = null, marks, perRow = 4 }: { score:
   }, [nowMeasure]);
 
   return (
-    <div ref={box} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }}>
+    <div ref={box} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
       {byMeasure.map((chords, m) => {
         const mark = mm.get(m);
         return (

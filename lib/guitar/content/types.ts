@@ -62,7 +62,14 @@ export type Step =
   | { kind: 'check'; title: string; text?: string; items: string[] }
   /** Tune the guitar, with the tuner on screen. */
   | { kind: 'tune'; text: string }
-  | { kind: 'listen'; text: string; music: Music; display?: Display }
+  | {
+      kind: 'listen';
+      text: string;
+      music: Music;
+      display?: Display;
+      /** False to leave a song's tune out, so the learner hears only the part that will be theirs. */
+      tune?: boolean;
+    }
   | {
       kind: 'play';
       text: string;
