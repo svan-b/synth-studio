@@ -4,10 +4,14 @@ import { defaultSections, type SongInfo } from '../learn/coach';
 import { parseScore, sliceScore, chordsUsed, type Score, type ScoreSource } from '../music/score';
 import { measureBeats, type TimeSig } from '../music/theory';
 import { LESSONS, STAGES } from './lessons';
+import { BOOK } from './songbook';
 import { SONGS } from './songs';
 import type { Lesson, Music, MusicRef, Song, Stage } from './types';
 
-const songById = new Map(SONGS.map((s) => [s.id, s]));
+/** Every song: the ones the lessons bring, then the wider songbook. */
+const ALL: Song[] = [...SONGS, ...BOOK];
+
+const songById = new Map(ALL.map((s) => [s.id, s]));
 const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 const scoreCache = new Map<string, Score>();
 
@@ -28,7 +32,17 @@ export function getLesson(id: string): Lesson {
 }
 
 export function allSongs(): Song[] {
-  return SONGS;
+  return ALL;
+}
+
+/** The wider songbook: songs on a shelf, which the learner picks for themselves. */
+export function bookSongs(): Song[] {
+  return ALL.filter((s) => s.shelf !== undefined);
+}
+
+/** Songs of the course: the ones a lesson brings. */
+export function courseSongs(): Song[] {
+  return ALL.filter((s) => s.shelf === undefined);
 }
 
 export function allLessons(): Lesson[] {
@@ -142,7 +156,7 @@ export function chordsKnown(done: (id: string) => boolean): string[] {
 
 /** Songs whose every chord the learner knows: ones they could play today. */
 export function playableSongs(known: string[]): Song[] {
-  return SONGS.filter((s) => s.kind === 'strum' && songChords(s.id).every((c) => known.includes(c)));
+  return ALL.filter((s) => s.kind === 'strum' && songChords(s.id).every((c) => known.includes(c)));
 }
 
 /** The lesson that brings a song, if one does. */
