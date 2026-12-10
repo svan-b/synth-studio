@@ -57,6 +57,9 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > LEARN FROM THE FIRST NOTE
 > A course of 39 short lessons takes you from finding middle C to Bach, Beethoven and Satie. You learn tunes by ear and by shape first, then read them on the staff. Reading, rhythm, sharps and flats, chords, scales, the pedal, playing by ear and making music up each have lessons of their own. If you already play, start further in.
 >
+> MUSIC YOU CHOOSE
+> A songbook beside the course holds Moonlight Sonata, Für Elise, Clair de lune, The Entertainer, Rondo alla Turca and more, the longest in parts you learn one at a time, with famous openings short enough to learn in one sitting. Choose a piece and it gets a few minutes of every session until it is yours.
+>
 > PRACTISE THE WAY THAT WORKS
 > Each piece is learned with a coach built on research into how people learn to play. It finds the parts you already know and skips them, breaks the rest into phrases, brings the hands together early, and speeds up only once a passage holds. When something goes wrong it says where and what, such as slips in measure 3, quick notes running ahead, or long notes let go too early.
 >

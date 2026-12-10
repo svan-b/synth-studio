@@ -54,6 +54,9 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 > PLAYING SONGS IN YOUR FIRST WEEK
 > A course of 24 short lessons in six stages: holding and tuning the guitar, a first chord on day one and a first song in the first week, strumming patterns and waltz time, the campfire chords, tab and melodies, fingerpicking, and then the first barre chord, the blues, chords by ear and a song of your own.
 >
+> SONGS YOU CHOOSE
+> A songbook beside the course holds old songs to strum and sing, such as Drunken Sailor, Whiskey in the Jar and The Parting Glass, grooves written for the app on the chord rounds pop is built on, and tunes to pick, from Für Elise to a Bach bourrée. Choose one and it gets a few minutes of every session until it is yours.
+>
 > CHANGES PRACTISED AS CHANGES
 > Most beginners can hold a chord. What stops a song is getting to the next one in time. New chords come with back and forth changes, and an exercise counts your clean changes in a minute and keeps your best.
 >
