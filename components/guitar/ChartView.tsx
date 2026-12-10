@@ -81,15 +81,26 @@ export function ChartView({ score, current = null, marks, perRow = 4 }: { score:
                 )}
               </span>
             )}
-            {chords.map((c, i) => (
-              <span
-                key={i}
-                className="absolute font-os-serif text-[2.1rem] font-semibold leading-none"
-                style={{ left: `calc(${(c.at / beats) * 88}% + 0.75rem)` }}
-              >
-                {c.symbol}
-              </span>
-            ))}
+            {(() => {
+              // Names are set smaller when the bar holds more text, and a name never starts before the one ahead of it
+              // ends. Where there is room, each still sits at its beat.
+              const letters = chords.reduce((a, c) => a + c.symbol.length, 0);
+              const size = chords.length > 1 ? (letters > 4 ? 1.3 : 1.7) : letters >= 5 ? 1.7 : 2.1;
+              let before = 0;
+              return chords.map((c, i) => {
+                const after = before;
+                before += c.symbol.length * 0.62 + 0.45;
+                return (
+                  <span
+                    key={i}
+                    className="absolute font-os-serif font-semibold leading-none"
+                    style={{ fontSize: `${size}rem`, left: `max(calc(${(c.at / beats) * 88}% + 0.75rem), calc(0.75rem + ${after.toFixed(2)}em))` }}
+                  >
+                    {c.symbol}
+                  </span>
+                );
+              });
+            })()}
             {chords.length === 0 && <span className="text-2xl text-os-faint">%</span>}
           </div>
         );
