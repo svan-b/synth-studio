@@ -87,7 +87,7 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 >
 > The app listens to an acoustic guitar through the iPad's microphone and asks for permission on first start. Without a guitar, a reviewer can still go through every screen: every step can be skipped, and after two runs that are not heard the main button becomes Move on. Recordings and progress are kept on the iPad and shown in the Files app under Fretward.
 
-**What's New in This Version** (1.2)
+**What's New in This Version** (1.3)
 
 > A songbook of 78 songs to grow into, with the songs you can play tonight at the top.
 > Play a song with a band behind you, at the speed you choose.
