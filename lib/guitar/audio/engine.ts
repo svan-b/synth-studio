@@ -526,9 +526,9 @@ class GuitarEngine {
     };
   }
 
-  /** Is the click playing around this audio time? The listener then looks for strums away from its pitch. */
+  /** Is the click playing, and loud enough to hear, around this audio time? The listener then looks for strums away from its pitch. */
   clicking(time: number): boolean {
-    return this.lastClick > time - CLICK_HOLD_S;
+    return this.clickVolume > 0.02 && this.lastClick > time - CLICK_HOLD_S;
   }
 
   /** A small bright pair of notes for something done well. */
