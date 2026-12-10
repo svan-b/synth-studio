@@ -89,6 +89,12 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 >
 > Bluetooth is used only to connect to a piano's Bluetooth MIDI.
 
+## What's new in 1.1
+
+For the update's "What's New in This Version" field.
+
+> A songbook of famous music. Moonlight Sonata, Für Elise, Clair de lune, The Entertainer, Rondo alla Turca, the Toccata in D minor and more, with longer works in short parts you can finish. Choose a piece and it gets time in every session. Progress now counts the days you played this week instead of days in a row. Some scores are drawn more cleanly.
+
 ## Screenshots
 
 App Store Connect needs screenshots for the 13 inch iPad, 2752 by 2064 pixels in landscape. A set at that size is made by the browser tests in this project and is sent with this guide. Smaller iPads use the same set.

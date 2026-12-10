@@ -84,6 +84,12 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 >
 > The app listens to an acoustic guitar through the iPad's microphone and asks for permission on first start. Without a guitar, a reviewer can still go through every screen: every step can be skipped, and after two runs that are not heard the main button becomes Move on. Recordings and progress are kept on the iPad and shown in the Files app under Fretward.
 
+## What's new in 1.2
+
+For the update's "What's New in This Version" field.
+
+> A songbook of fourteen songs to strum, sing and pick, from Whiskey in the Jar and Danny Boy to Für Elise and three grooves written for the course. Today offers three songs that fit the chords you know, and the one you choose gets time in every session. Chord charts no longer print two chords over each other.
+
 ## Screenshots
 
 App Store Connect needs screenshots for the 13 inch iPad, 2752 by 2064 pixels in landscape. Smaller iPads use the same set.
