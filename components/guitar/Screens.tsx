@@ -18,6 +18,7 @@ import { isNative, onRemindersOff, setReminder, shareFile } from '@/lib/guitar/n
 import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import { useDeviceVolume, useListening, useToday } from './hooks';
+import { SongChoice } from './Songbook';
 import Tuner from './Tuner';
 import { Button, Card, Icon, Pill, ProgressBar, Ring, Segmented, Toggle } from './ui';
 
@@ -254,6 +255,7 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
               </Card>
             </button>
           )}
+          {!firstTime && <SongChoice onSeeAll={() => onGo('songs')} />}
           <Card className="p-5">
             <div className="text-xs font-semibold uppercase tracking-widest text-os-faint">Tip</div>
             <p className="mt-2 text-[1.05rem] leading-relaxed text-os-muted">{tip}</p>

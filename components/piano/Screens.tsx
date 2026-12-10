@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TakePlayer } from '@/lib/piano/audio/replay';
-import { allPieces, allStages, getLesson, getPiece, lessonOrder, pieceInfo } from '@/lib/piano/content/catalog';
+import { allPieces, allStages, coursePieces, getLesson, getPiece, lessonOrder, pieceInfo } from '@/lib/piano/content/catalog';
 import { NOT_USED, PRINCIPLES, TIPS, type Strength } from '@/lib/piano/content/method';
 import type { FlowResult } from '@/lib/piano/engine/flow';
 import { pieceProgress } from '@/lib/piano/learn/coach';
@@ -20,7 +20,7 @@ import {
   type Block,
   type DrillKind,
 } from '@/lib/piano/learn/planner';
-import { COURSE, exportData, streak, totalMinutes, usePiano, type Recording, type SessionBase } from '@/lib/piano/learn/store';
+import { COURSE, daysThisWeek, exportData, totalMinutes, usePiano, type Recording, type SessionBase } from '@/lib/piano/learn/store';
 import { describeBackup, readBackup } from '@/lib/piano/learn/backup';
 import { isNative, shareFile } from '@/lib/piano/native/bridge';
 import { parseScore } from '@/lib/piano/music/score';
@@ -29,6 +29,7 @@ import { CreditsText, PrivacyText } from './About';
 import ConnectionPanel, { ConnectionChip, ConnectionReport } from './Connection';
 import { useHints, useInputMode, useRemote, useSound, useToday } from './hooks';
 import PlaySurface from './PlaySurface';
+import { Shelves, SongChoice, YourSong } from './Songbook';
 import { Button, Card, Icon, Pill, ProgressBar, Ring, Segmented, Sheet, Toggle } from './ui';
 
 export type View = 'today' | 'learn' | 'pieces' | 'train' | 'progress' | 'settings' | 'method';
@@ -97,14 +98,15 @@ export function TodayScreen({
   const today = useToday();
   const doneToday = sessionDoneOn === today;
   const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, pieces, cards, days, drills, again: doneToday, now: new Date() }),
+    () => planDay({ minutes: profile.minutes, lessons, pieces, cards, days, drills, song: profile.song, again: doneToday, now: new Date() }),
     // `today` is a dependency so that the plan is made again when the day turns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profile.minutes, lessons, pieces, cards, days, drills, doneToday, today],
+    [profile.minutes, profile.song, lessons, pieces, cards, days, drills, doneToday, today],
   );
   const plan = day.blocks;
   const minutesToday = Math.round((days[today]?.seconds ?? 0) / 60);
-  const run = streak(days);
+  // Days of the last seven with practice in them. It is not a run that one missed day can break.
+  const week = daysThisWeek(days, today);
   const date = noonOf(today).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const tip = TIPS[dayNumber(today) % TIPS.length];
   const firstTime = Object.keys(lessons).length === 0 && Object.keys(days).length === 0;
@@ -315,10 +317,11 @@ export function TodayScreen({
               <Icon.Flame size={30} />
             </span>
             <div>
-              <div className="font-semibold">{run === 0 ? 'No streak yet' : run === 1 ? 'One day' : `${run} days in a row`}</div>
-              <div className="text-[1.05rem] text-mc-muted">{run === 0 ? 'It starts with today' : 'Short and regular wins'}</div>
+              <div className="font-semibold">{week === 0 ? 'A fresh week' : week === 1 ? 'One day this week' : `${week} of the last 7 days`}</div>
+              <div className="text-[1.05rem] text-mc-muted">{week === 0 ? 'It starts with today' : week >= 5 ? 'Short and regular wins' : 'A day missed costs nothing. Play today'}</div>
             </div>
           </Card>
+          {!firstTime && <SongChoice onOpen={(id) => onStart({ kind: 'piece', id })} onSeeAll={() => onGo('pieces')} />}
           <Card className="p-5">
             <div className="text-[0.9rem] font-semibold uppercase tracking-widest text-mc-muted">Practice tip</div>
             <p className="mt-2 text-[1.1rem] leading-relaxed text-mc-muted">{tip}</p>
@@ -464,52 +467,68 @@ export function PiecesScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const introduced = useMemo(() => introducedPieces(lessons, states), [lessons, states]);
   const passed = useMemo(() => skippedPieces(lessons, states), [lessons, states]);
   const all = allPieces();
-  const groups: Array<{ title: string; note: string; ids: string[] }> = [
-    { title: 'In practice', note: 'Pieces from your lessons that you are still learning.', ids: introduced.filter((id) => !states[id]?.learned) },
+  const course = coursePieces();
+  const open = (id: string) => onStart({ kind: 'piece', id });
+  type Group = { title: string; note: string; ids: string[] };
+  const practice: Group = { title: 'In practice', note: 'Pieces from your lessons that you are still learning.', ids: introduced.filter((id) => !states[id]?.learned) };
+  const rest: Group[] = [
     { title: 'Learned', note: 'These come back for a play through now and then, so they stay with you.', ids: all.filter((p) => states[p.id]?.learned).map((p) => p.id) },
     { title: 'From lessons you skipped', note: 'Easier pieces from the part of the course you marked as known. Open any you would like to play.', ids: passed.filter((id) => !states[id]?.learned) },
-    { title: 'Ahead of you', note: 'You can open any of these whenever you like. The lessons will bring them in order.', ids: all.filter((p) => !introduced.includes(p.id) && !passed.includes(p.id) && !states[p.id]?.learned).map((p) => p.id) },
+    {
+      title: 'Ahead of you',
+      note: 'You can open any of these whenever you like. The lessons will bring them in order.',
+      ids: course.filter((p) => !introduced.includes(p.id) && !passed.includes(p.id) && !states[p.id]?.learned).map((p) => p.id),
+    },
   ];
+  const section = (g: Group) => (
+    <section key={g.title}>
+      <h2 className="font-mc-serif text-2xl">{g.title}</h2>
+      <p className="mb-3 text-mc-muted">{g.note}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {g.ids.map((id) => {
+          const piece = all.find((p) => p.id === id)!;
+          const info = pieceInfo(id);
+          const progress = pieceProgress(info, states[id]);
+          return (
+            <button
+              key={id}
+              onClick={() => open(id)}
+              className="rounded-2xl border border-mc-line bg-mc-surface p-4 text-left transition-transform active:scale-[0.99]"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{piece.title}</div>
+                  <div className="truncate text-[1.05rem] text-mc-muted">{piece.composer ?? (piece.shelf ? 'Written for this course' : 'A study written for this course')}</div>
+                </div>
+                <Pill tone={states[id]?.learned ? 'ok' : 'muted'}>{states[id]?.learned ? 'Learned' : `Stage ${piece.stage}`}</Pill>
+              </div>
+              <div className="mt-3 flex items-center gap-3">
+                <ProgressBar value={progress} tone="ok" />
+                <span className="w-10 shrink-0 text-right text-[0.85rem] tabular-nums text-mc-muted">{Math.round(progress * 100)}%</span>
+              </div>
+              <div className="mt-2 text-[1rem] text-mc-muted">
+                {info.hands.length === 2 ? 'Both hands' : info.hands[0] === 'R' ? 'Right hand' : 'Left hand'}, {info.measures} measures
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
   return (
     <Page title="Pieces" subtitle="Everything you can play, and everything still to come.">
       <div className="space-y-8">
-        {groups
-          .filter((g) => g.ids.length > 0)
-          .map((g) => (
-            <section key={g.title}>
-              <h2 className="font-mc-serif text-2xl">{g.title}</h2>
-              <p className="mb-3 text-mc-muted">{g.note}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {g.ids.map((id) => {
-                  const piece = all.find((p) => p.id === id)!;
-                  const info = pieceInfo(id);
-                  const progress = pieceProgress(info, states[id]);
-                  return (
-                    <button
-                      key={id}
-                      onClick={() => onStart({ kind: 'piece', id })}
-                      className="rounded-2xl border border-mc-line bg-mc-surface p-4 text-left transition-transform active:scale-[0.99]"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold">{piece.title}</div>
-                          <div className="truncate text-[1.05rem] text-mc-muted">{piece.composer ?? 'A study written for this course'}</div>
-                        </div>
-                        <Pill tone={states[id]?.learned ? 'ok' : 'muted'}>{states[id]?.learned ? 'Learned' : `Stage ${piece.stage}`}</Pill>
-                      </div>
-                      <div className="mt-3 flex items-center gap-3">
-                        <ProgressBar value={progress} tone="ok" />
-                        <span className="w-10 shrink-0 text-right text-[0.85rem] tabular-nums text-mc-muted">{Math.round(progress * 100)}%</span>
-                      </div>
-                      <div className="mt-2 text-[1rem] text-mc-muted">
-                        {info.hands.length === 2 ? 'Both hands' : info.hands[0] === 'R' ? 'Right hand' : 'Left hand'}, {info.measures} measures
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+        <YourSong onOpen={open} />
+        {practice.ids.length > 0 && section(practice)}
+        <section>
+          <h2 className="font-mc-serif text-2xl">Songbook</h2>
+          <p className="mb-4 text-mc-muted">
+            Music you choose for yourself. Open one and it becomes your song, with a place in every session. Nothing here is locked. A song says which lessons it leans on, and
+            the choice is yours.
+          </p>
+          <Shelves onOpen={open} />
+        </section>
+        {rest.filter((g) => g.ids.length > 0).map(section)}
       </div>
     </Page>
   );
@@ -641,7 +660,7 @@ export function ProgressScreen() {
   }, [days]);
   const peak = Math.max(profile.minutes, ...last14.map((d) => d.minutes));
   const stats: Array<[string, string]> = [
-    [`${streak(days)}`, 'days in a row'],
+    [`${daysThisWeek(days)}`, 'days played this week'],
     [`${totalMinutes(days)}`, 'minutes in all'],
     [`${done} of ${total}`, known > 0 ? `lessons done, and ${known} marked as known` : 'lessons done'],
     [`${learned}`, learned === 1 ? 'piece learned' : 'pieces learned'],

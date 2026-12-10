@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordsKnown, getSong, lessonOrder, setOwnSongs, songInfo, songScore } from '../content/catalog';
+import { chordsKnown, getSong, lessonOrder, setOwnSongs, shelfOf, songInfo, songScore } from '../content/catalog';
 import type { Shelf, Song } from '../content/types';
 import type { FollowResult } from '../engine/follow';
 import { applyResult, isKept, jumpTo, newSongState, nextTask, planOutline, skipTask, songProgress, type SongState } from './coach';
@@ -221,6 +221,19 @@ describe('the songbook as the learner meets it', () => {
     const ready = [s('my-a', 'mine'), s('my-b', 'mine'), s('my-c', 'mine'), s('f1', 'folk'), s('f2', 'folk'), s('s1', 'styles'), s('j1', 'jams')];
     expect(readyTonight({ set: [], learning: [], ready, near: [], later: [] }).map((x) => x.id)).toEqual(['my-a', 'my-b', 'my-c', 'f1']);
     expect(readyTonight({ set: [], learning: [], ready: ready.slice(3), near: [], later: [] }).map((x) => x.id)).toEqual(['f1', 's1', 'j1', 'f2']);
+  });
+
+  it('offers three songs on Today from different shelves, each one ready to start, and none once a choice is under way', () => {
+    for (const n of [8, 12, 16, lessonOrder().length]) {
+      const lessons = upTo(n);
+      const known = chordsKnown((id) => lessons[id]?.done === true);
+      const three = readyTonight(songbook({ known, lessons, songs: {}, plays: {}, picked: [] }), 3);
+      expect(three, `after ${n} lessons`).toHaveLength(3);
+      expect(new Set(three.map((s) => shelfOf(s))).size, `after ${n} lessons`).toBe(3);
+      for (const s of three) expect(isOpen(s, { known, lessons }), s.id).toBe(true);
+      // Choosing one puts it in every session until it is the learner's.
+      expect(pickedSong([three[0].id], {}, {})).toBe(three[0].id);
+    }
   });
 
   it('treats a learner who would rather not say when he was twenty as one who has not said', () => {

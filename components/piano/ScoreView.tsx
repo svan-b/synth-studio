@@ -513,6 +513,8 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
           const notes: StaveNote[] = [];
           const onlyRest = events.length === 1 && events[0].kind === 'rest';
           let tripletRun: StaveNote[] = [];
+          // Whether a note of the triplet being gathered has numbers or names above it.
+          let runCrowded = false;
           for (const ev of events) {
             const duration = DUR_MAP[ev.sym] + (ev.kind === 'rest' ? 'r' : '');
             const note = new StaveNote({
@@ -549,12 +551,20 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
             }
             if (ev.triplet) {
               tripletRun.push(note);
+              const above = hand === 'R' ? hasFingering && !!ev.fingers : showNames;
+              if (ev.kind === 'note' && above) runCrowded = true;
               if (tripletRun.length === 3) {
-                tuplets.push(new Tuplet(tripletRun, { num_notes: 3, notes_occupied: 2 }));
+                // The tuplet sets the notes' length, so it is always made. Its 3 is drawn only where nothing else sits
+                // above the notes: stacked over finger numbers it floats far from its notes, and on a later line looks
+                // as if it belongs to the line before. The groups around it carry the 3.
+                const tuplet = new Tuplet(tripletRun, { num_notes: 3, notes_occupied: 2 });
+                if (!runCrowded) tuplets.push(tuplet);
                 tripletRun = [];
+                runCrowded = false;
               }
             } else {
               tripletRun = [];
+              runCrowded = false;
             }
             notes.push(note);
             eventNotes.set(ev, note);
@@ -626,8 +636,10 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
         if (noteSystem.get(a) === noteSystem.get(b)) {
           new StaveTie({ first_note: na, last_note: nb, first_indices: firstIdx, last_indices: lastIdx }).setContext(ctx).draw();
         } else {
-          new StaveTie({ first_note: na, first_indices: firstIdx }).setContext(ctx).draw();
-          new StaveTie({ last_note: nb, last_indices: lastIdx }).setContext(ctx).draw();
+          // Each half of a tie split by the line break still names every note it ties. Left to itself the library
+          // fills the missing list with a single note, and a tied chord of two or more notes then fails to draw.
+          new StaveTie({ first_note: na, first_indices: firstIdx, last_indices: firstIdx }).setContext(ctx).draw();
+          new StaveTie({ last_note: nb, first_indices: lastIdx, last_indices: lastIdx }).setContext(ctx).draw();
         }
       }
     }

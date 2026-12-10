@@ -33,6 +33,8 @@ export interface Profile {
   guitarOut: boolean;
   /** The decade the learner was twenty in, as its first year, when they have said. Songs from those years are put first. */
   twentyIn?: number;
+  /** Until this day, as YYYY-MM-DD, Today does not offer songs to choose from: the learner said not now. */
+  songOfferFrom?: string;
 }
 
 export interface Settings {

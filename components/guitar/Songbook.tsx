@@ -19,11 +19,14 @@ import { playSong } from '@/lib/guitar/audio/instrument';
 import { allSongs, chordsKnown, lessonForSong, shelfOf, songChords, songInfo, songScore } from '@/lib/guitar/content/catalog';
 import type { Shelf, Song } from '@/lib/guitar/content/types';
 import { songProgress } from '@/lib/guitar/learn/coach';
+import { pickedSong } from '@/lib/guitar/learn/planner';
 import { canEdit, readSongs } from '@/lib/guitar/learn/mysongs';
 import { ERAS, chordNote, chordsToCome, eraDistance, eraLabel, inSet, isOpen, ladder, missingChords, readyTonight, songbook } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore } from '@/lib/guitar/music/score';
+import { dayKey } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
+import { useToday } from './hooks';
 import type { Activity } from './Screens';
 import { Button, Card, Icon, Ring, Sheet } from './ui';
 
@@ -241,6 +244,68 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         </button>
       </div>
     </Sheet>
+  );
+}
+
+/** What kind of playing a song asks for, in a few words, for a song with no chords to show. */
+function kindWords(song: Song): string {
+  return song.kind === 'pick' ? 'Picked chords' : song.loop ? 'A riff to play round' : 'A tune to pick';
+}
+
+/**
+ * On the Today page, for a learner with no song of their own under way: three
+ * ready tonight to choose between, from different shelves. Choosing is
+ * offered, never pressed. The one chosen comes up in every session until it is
+ * theirs, and "Not now" puts the offer away for a week.
+ */
+export function SongChoice({ onSeeAll }: { onSeeAll: () => void }) {
+  const today = useToday();
+  const lessons = useGuitar((s) => s.lessons);
+  const songs = useGuitar((s) => s.songs);
+  const plays = useGuitar((s) => s.plays);
+  const speeds = useGuitar((s) => s.speeds);
+  const picked = useGuitar((s) => s.picked);
+  const mySongs = useGuitar((s) => s.mySongs);
+  const twentyIn = useGuitar((s) => s.profile.twentyIn);
+  const offerFrom = useGuitar((s) => s.profile.songOfferFrom);
+  const setProfile = useGuitar((s) => s.setProfile);
+  const pickSong = useGuitar((s) => s.pickSong);
+  const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
+  const choices = useMemo(
+    () => readyTonight(songbook({ known, lessons, songs, plays, speeds, picked, twentyIn }), 3),
+    [known, lessons, songs, plays, speeds, picked, twentyIn, mySongs], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  if ((offerFrom && offerFrom > today) || pickedSong(picked, songs, plays, speeds) !== null || choices.length === 0) return null;
+  // The last song they chose, now one they can play.
+  const last = picked.length > 0 ? allSongs().find((s) => s.id === picked[picked.length - 1]) : undefined;
+  const later = () => {
+    const d = new Date(today + 'T12:00:00');
+    d.setDate(d.getDate() + 7);
+    setProfile({ songOfferFrom: dayKey(d) });
+  };
+  return (
+    <Card className="p-5">
+      <div className="text-xs font-semibold uppercase tracking-widest text-os-faint">{last ? 'Your next song' : 'A song of your own'}</div>
+      <p className="mt-2 text-[1.05rem] leading-snug text-os-muted">
+        {last ? `You can play ${last.title} now. ` : ''}Choose one and it comes up in every session, beside the course, until it is yours.
+      </p>
+      <div className="mt-3 space-y-2">
+        {choices.map((s) => (
+          <button key={s.id} onClick={() => pickSong(s.id, true)} className="block w-full rounded-xl bg-os-bg px-4 py-3 text-left active:bg-os-raised">
+            <div className="font-semibold leading-snug">{s.title}</div>
+            <div className="truncate text-[15px] text-os-muted">{s.kind === 'melody' ? kindWords(s) : songChords(s.id).join(' ')}</div>
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <button onClick={onSeeAll} className="min-h-11 text-[1.05rem] font-semibold underline underline-offset-4">
+          See them all
+        </button>
+        <button onClick={later} className="min-h-11 text-[1.05rem] font-semibold text-os-muted underline underline-offset-4">
+          Not now
+        </button>
+      </div>
+    </Card>
   );
 }
 

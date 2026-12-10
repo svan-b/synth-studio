@@ -1,5 +1,16 @@
 import type { Song } from '../types';
 
+/** One measure of the shuffle: the open string with the note two frets up the next string, then four frets up, in pairs. */
+function shuffle(low: string, fifth: string, sixth: string, strings: string, end = false): string {
+  const a = `${low}+${fifth}e@${strings}`;
+  const b = `${low}+${sixth}e@${strings}`;
+  return end ? `${a} ${a} ${b} ${b} ${low}+${fifth}h@${strings}` : `${a} ${a} ${b} ${b} ${a} ${a} ${b} ${b}`;
+}
+
+const SHUFFLE_A = shuffle('A2', 'E3', 'F#3', '5+4');
+const SHUFFLE_D = shuffle('D3', 'A3', 'B3', '4+3');
+const SHUFFLE_E = shuffle('E2', 'B2', 'C#3', '6+5');
+
 /** Riffs and studies written for the course. */
 export const RIFFS: Song[] = [
   {
@@ -133,5 +144,30 @@ export const RIFFS: Song[] = [
     ],
     about: 'Broken chords down the old Spanish steps of A minor, G, F and E, the sound of flamenco guitar.',
     note: 'In the first half, hold each chord shape and pick through it one string at a time. In the second half the top notes step down E, D, C, B.',
+  },
+  {
+    id: 'shuffle-in-a',
+    title: 'Shuffle in A',
+    origin: 'Written for this book, on the old shuffle pattern',
+    rights: 'original',
+    shelf: 'pieces',
+    stage: 4,
+    level: 3,
+    kind: 'melody',
+    key: 'A',
+    time: [4, 4],
+    tempo: 96,
+    loop: true,
+    slow: 60,
+    feel: 'shuffle',
+    line: [SHUFFLE_A, SHUFFLE_A, SHUFFLE_A, SHUFFLE_A, SHUFFLE_D, SHUFFLE_D, SHUFFLE_A, SHUFFLE_A, SHUFFLE_E, SHUFFLE_D, SHUFFLE_A, shuffle('A2', 'E3', 'F#3', '5+4', true)].join(' | '),
+    backing: 'A | A | A | A | D | D | A | A | E | D | A | A',
+    sections: [
+      [1, 4],
+      [5, 8],
+      [9, 12],
+    ],
+    about: 'The two string shuffle under a thousand rock and roll records, on open strings and two fingers.',
+    note: 'Two strings at a time: an open string and the second fret of the next string up, twice, then the fourth fret, twice. The same shape on the A, D and low E strings makes a whole twelve bar blues. Pick down on every note and keep it even.',
   },
 ];

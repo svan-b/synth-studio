@@ -54,6 +54,9 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 > PLAYING SONGS IN YOUR FIRST WEEK
 > A course of 24 short lessons in six stages: holding and tuning the guitar, a first chord on day one and a first song in the first week, strumming patterns and waltz time, the campfire chords, tab and melodies, fingerpicking, and then the first barre chord, the blues, chords by ear and a song of your own.
 >
+> A SONGBOOK TO GROW INTO
+> 85 songs: old songs everyone knows, such as Whiskey in the Jar, Danny Boy and The Parting Glass, new songs in the sound of the records you grew up with, jams on the chord rounds pop is built on, and pieces to pick, from Für Elise to a Bach bourrée. The songs you can play tonight are at the top, and the one you choose gets a few minutes of every session until it is yours. Add songs of your own from music you own.
+>
 > CHANGES PRACTISED AS CHANGES
 > Most beginners can hold a chord. What stops a song is getting to the next one in time. New chords come with back and forth changes, and an exercise counts your clean changes in a minute and keeps your best.
 >
@@ -65,9 +68,6 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 >
 > HANDS STAY ON THE GUITAR
 > Large text you can read from your chair. The app moves on by itself after a step that goes well, one strum starts the next run, and a Bluetooth page turning pedal works too. The tuner follows whichever string you pluck.
->
-> A SONGBOOK TO GROW INTO
-> 78 songs: old songs everyone knows, new songs in the sound of the records you grew up with, jams and short riffs. It puts the songs you can play tonight at the top, and names the one chord that would open the next ones. Add songs of your own from music you own.
 >
 > A BAND BEHIND YOU
 > Play a song with bass and drums at the speed you choose. The band keeps going, so you learn to keep going too and come back in at the next bar.
@@ -89,11 +89,12 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 
 **What's New in This Version** (1.3)
 
-> A songbook of 78 songs to grow into, with the songs you can play tonight at the top.
+> A songbook of 85 songs to grow into, with the songs you can play tonight at the top. Choose one and it gets a few minutes of every session.
 > Play a song with a band behind you, at the speed you choose.
 > Speed loops: a short riff played round and round, a little faster each clean time.
 > Add songs of your own from music you own.
 > The app hears your guitar better from a stand an arm's length away, and hears strums that land right on the click.
+> Chord charts no longer print two chords over each other.
 
 ## Screenshots
 
