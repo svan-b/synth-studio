@@ -40,7 +40,17 @@ export interface Song {
   study?: boolean;
   /** Capo fret that puts it in an easier singing key, when there is one. */
   capo?: number;
+  /**
+   * In the wider songbook: a song the learner chooses for themselves, which no
+   * lesson brings. The shelf it sits on.
+   */
+  shelf?: Shelf;
+  /** One line for the songbook: why it is worth learning. */
+  blurb?: string;
 }
+
+/** The shelves of the wider songbook, in the order they are shown. */
+export type Shelf = 'sing' | 'fingers' | 'grooves';
 
 /** Things a lesson can show: a chord, the neck with marks, a strum pattern, a line of tab, or the guitar itself. */
 export type Figure =

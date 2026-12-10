@@ -122,6 +122,62 @@ const CLAIR_RH =
 const CLAIR_LH =
   're F4+Ab4q:31~ F4+Ab4h. | Gb4+Bbb4h.:21~ Gb4+Bbb4q. | F4+Ab4h.:31~ F4+Ab4q. | Eb4+Gb4h.:31~ Eb4+Gb4q. | Db4+Eb4+Gb4h.:431 C4+Eb4+Gb4q.:531 | Bb3+Db4+Eb4h.:521 A3+C4+Eb4q.:531 | Ab3+Bb3+Db4h.:531~ Gb3+Bb3+Db4q. | F3+Ab3+Bb3h.:521 Eb3+Gb3+Ab3e.:521 Ab2e.:2~ | Db2+Ab2e:52 F3+Ab3e:21 F4+Ab4h:31~ F4+Ab4q.';
 
+// -------------------------------------------------------------- The Entertainer
+// Scott Joplin, 1902: the introduction and the first strain. Joplin doubles the tune in octaves and fills
+// the chords. Here the right hand has the tune as single notes, the lower of each pair, and the left hand's
+// bass notes are single too. Every note played is one of his. The last measure is an ending made for this.
+
+const ENT_A_RH = 'E4s:1 C5e:5 E4s:1 C5e:5 E4s:1 C5s:5~';
+const ENT_B_RH = 'C5q~ C5s C5s:1 D5s:2 D#5s:3';
+const ENT_C_RH = 'E5s:4 C5s:2 D5s:3 E5e:4 B4s:1 D5e:3';
+const ENT_A_LH = 'C3e:5 E3+G3+C4e:421 G2e:5 G3+Bb3+C4e:321';
+const ENT_B_LH = 'F2e:5 A3+C4e:21 E2e:5 G3+C4e:21';
+const ENT_C_LH = 'G2e:5 E3+G3+C4e:421 G2e:5 F3+G3+B3e:421';
+const ENT_RH = [
+  'D6s:3 E6s:4 C6s:2 A5e:1 B5s:2 G5e:1',
+  'D5s:3 E5s:4 C5s:2 A4e:1 B4s:2 G4e:1',
+  'D4s:2 E4s:3 C4s:1 rs rq',
+  'rq B4+D5+G5e:135 D4s:1 D#4s:2',
+  ENT_A_RH,
+  ENT_B_RH,
+  ENT_C_RH,
+  'C5q.:2 D4s:1 D#4s:2',
+  ENT_A_RH,
+  'C5q. A4s:3 G4s:2',
+  'F#4s:1 A4s:2 C5s:3 E5e:5 D5s:4 C5s:3 A4s:1',
+  'D5q.:4 D4s:1 D#4s:2',
+  ENT_A_RH,
+  ENT_B_RH,
+  ENT_C_RH,
+  'C5q.:2 C5s:1 D5s:2',
+  'E5s:3 C5s:1 D5s:2 E5e:3 C5s:1 D5s:2 C5s:1',
+  'E5s:3 C5s:1 D5s:2 E5e:3 C5s:1 D5s:2 C5s:1',
+  'E5s:3 C5s:1 D5s:2 E5e:4 B4s:1 D5e:3',
+  'E4+G4+C5h:135',
+].join(' | ');
+const ENT_LH = [
+  'rh',
+  'rh',
+  're. A3e:2 B3s:1 A3s:2 G#3s:3',
+  'G3e:1 re G2e:5 G3+B3e:31',
+  ENT_A_LH,
+  ENT_B_LH,
+  ENT_C_LH,
+  'C3e:5 E3+G3+C4e:421 E3+G3+C4e G3+B3e:21',
+  ENT_A_LH,
+  'F2e:5 A3+C4e:21 E2e:4 D#2e:5',
+  'D2e:5 F#3+A3+C4e:421 D3e:5 F#3+A3+C4e:421',
+  'G3+B3e:21 G2e:5 A2e:4 B2e:3',
+  ENT_A_LH,
+  ENT_B_LH,
+  ENT_C_LH,
+  'C3e:5 E3+G3+C4e:421 G3+C4+E4e:421 re',
+  'C3e:5 G3+C4+E4e:421 Bb2e:5 G3+C4+E4e:421',
+  'A2e:5 A3+C4+F4e:421 Ab2e:5 Ab3+C4+F4e:421',
+  'G2e:5 G3+C4+E4e:421 G2e:5 G3+B3e:21',
+  'C3e:1 G2e:2 C2q:5',
+].join(' | ');
+
 export const BOOK: Piece[] = [
   {
     id: 'moonlight-1',
@@ -251,6 +307,28 @@ export const BOOK: Piece[] = [
     needs: ['keys', 'pedal', 'dotted-rhythm'],
     blurb: 'Nine measures of moonlight. Five flats on the page, but the hands hardly move.',
     note: 'Three slow beats to a measure, each one three eighth notes long. Both hands play high up to begin with, the left hand in the treble too. Keep the right pedal down through each measure and let everything blur a little. In measure 3 two notes share the time of three, so they come a little slower than the notes around them.',
+  },
+  {
+    id: 'entertainer',
+    title: 'The Entertainer',
+    composer: 'Scott Joplin',
+    stage: 6,
+    key: 'C',
+    time: [2, 4],
+    tempo: 76,
+    rh: ENT_RH,
+    lh: ENT_LH,
+    sections: [
+      [1, 4],
+      [5, 8],
+      [9, 12],
+      [13, 16],
+      [17, 20],
+    ],
+    shelf: 'classics',
+    needs: ['sixteenths', 'accidentals', 'smooth-chords'],
+    blurb: 'The ragtime tune everybody can whistle. The left hand keeps time like a clock while the right hand lands between its ticks.',
+    note: 'The tune keeps arriving a little early, before the beat, and that is the whole charm of ragtime. Learn the left hand until it runs by itself: low note, chord, low note, chord. Joplin wrote on the music that it is never to be played fast.',
   },
   {
     id: 'chopin-prelude-1',
