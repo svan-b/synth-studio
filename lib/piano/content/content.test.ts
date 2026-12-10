@@ -23,7 +23,8 @@ describe('pieces', () => {
       seen.add(p.id);
       const score = pieceScore(p.id);
       for (const n of score.notes) {
-        expect(n.midi, `${p.id} note out of range`).toBeGreaterThanOrEqual(33);
+        // The songbook reaches lower, for the bass octaves of the famous pieces. The very bottom key is a button.
+        expect(n.midi, `${p.id} note out of range`).toBeGreaterThanOrEqual(p.shelf ? 28 : 33);
         expect(n.midi, `${p.id} note out of range`).toBeLessThanOrEqual(96);
         if (n.finger !== undefined) expect(n.finger).toBeGreaterThanOrEqual(1);
       }

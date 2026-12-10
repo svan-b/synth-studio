@@ -3,10 +3,13 @@
 import { defaultSections, type PieceInfo } from '../learn/coach';
 import { parseScore, sliceScore, type Score } from '../music/score';
 import { PIECES } from './pieces';
+import { BOOK } from './songbook';
 import { LESSONS, STAGES } from './lessons';
 import type { Lesson, Music, MusicRef, Piece, Stage } from './types';
 
-const pieceById = new Map(PIECES.map((p) => [p.id, p]));
+/** Every piece: those the lessons bring, then the songbook. */
+const EVERY: Piece[] = [...PIECES, ...BOOK];
+const pieceById = new Map(EVERY.map((p) => [p.id, p]));
 const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 const scoreCache = new Map<string, Score>();
 
@@ -22,8 +25,23 @@ export function getLesson(id: string): Lesson {
   return l;
 }
 
+/** Every piece, of the course and of the songbook. */
 export function allPieces(): Piece[] {
+  return EVERY;
+}
+
+/** Pieces the lessons bring, in the order of the course. */
+export function coursePieces(): Piece[] {
   return PIECES;
+}
+
+/** Pieces of the songbook, which the learner chooses for themselves. */
+export function bookPieces(): Piece[] {
+  return BOOK;
+}
+
+export function isBookPiece(id: string): boolean {
+  return pieceById.get(id)?.shelf !== undefined;
 }
 
 export function allLessons(): Lesson[] {
