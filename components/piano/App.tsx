@@ -73,7 +73,7 @@ function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
 /** What tomorrow's session opens with, to give the next visit something to come back to. */
 function tomorrow(): string | null {
   const s = usePiano.getState();
-  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, now: noonOf(addDays(dayKey(), 1)) });
+  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, now: noonOf(addDays(dayKey(), 1)) });
   const plan = day.blocks;
   const first = plan.find((b) => b.kind === 'lesson') ?? plan.find((b) => b.kind === 'piece') ?? plan[0];
   if (!first) return null;

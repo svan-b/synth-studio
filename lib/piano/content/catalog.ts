@@ -3,9 +3,9 @@
 import { defaultSections, type PieceInfo } from '../learn/coach';
 import { parseScore, sliceScore, type Score } from '../music/score';
 import { PIECES } from './pieces';
-import { BOOK } from './songbook';
+import { BOOK, SHELVES, WORK_OPENERS } from './songbook';
 import { LESSONS, STAGES } from './lessons';
-import type { Lesson, Music, MusicRef, Piece, Stage } from './types';
+import type { Lesson, Music, MusicRef, Piece, Shelf, Stage } from './types';
 
 /** Every piece: those the lessons bring, then the songbook. */
 const EVERY: Piece[] = [...PIECES, ...BOOK];
@@ -42,6 +42,74 @@ export function bookPieces(): Piece[] {
 
 export function isBookPiece(id: string): boolean {
   return pieceById.get(id)?.shelf !== undefined;
+}
+
+/**
+ * A song of the songbook as the learner sees it: a piece on its own, or a
+ * longer work that is learned a part at a time and then played whole.
+ */
+export interface BookEntry {
+  /** The work's id, or the piece's own. */
+  id: string;
+  title: string;
+  composer?: string;
+  shelf: Shelf;
+  blurb: string;
+  /** The pieces to learn, in order. A work ends with the whole of it. */
+  parts: string[];
+  /** Lessons it leans on. */
+  needs: string[];
+  stage: number;
+}
+
+let entries: BookEntry[] | null = null;
+
+/** The songbook, shelf by shelf, each work gathered into one entry. */
+export function bookEntries(): BookEntry[] {
+  if (entries) return entries;
+  const out: BookEntry[] = [];
+  const order = (p: Piece) => (p.work?.part === 'whole' ? 99 : (p.work?.part ?? 0));
+  for (const shelf of SHELVES) {
+    for (const p of BOOK.filter((x) => x.shelf === shelf.id)) {
+      if (!p.work) {
+        out.push({ id: p.id, title: p.title, composer: p.composer, shelf: shelf.id, blurb: p.blurb ?? '', parts: [p.id], needs: p.needs ?? [], stage: p.stage });
+        continue;
+      }
+      if (out.some((e) => e.id === p.work!.id)) continue;
+      const mine = BOOK.filter((x) => x.work?.id === p.work!.id).sort((a, b) => order(a) - order(b));
+      const opener = WORK_OPENERS[p.work.id]?.piece;
+      const first = mine[0];
+      out.push({
+        id: p.work.id,
+        title: p.work.title,
+        composer: p.composer,
+        shelf: shelf.id,
+        // A work is described by its first part, or by the whole where the course teaches the first part.
+        blurb: (opener ? mine[mine.length - 1].blurb : first.blurb) ?? '',
+        parts: [...(opener ? [opener] : []), ...mine.map((x) => x.id)],
+        needs: Array.from(new Set(mine.flatMap((x) => x.needs ?? []))),
+        stage: Math.max(...mine.map((x) => x.stage)),
+      });
+    }
+  }
+  entries = out;
+  return out;
+}
+
+/** The songbook entry a piece belongs to, as itself or as a part. */
+export function entryOf(id: string): BookEntry | undefined {
+  return bookEntries().find((e) => e.id === id || e.parts.includes(id));
+}
+
+/** What a part of a longer work is called beside the others: "Part 1", "Whole". */
+export function partLabel(entry: BookEntry, id: string): string {
+  const i = entry.parts.indexOf(id);
+  if (entry.parts.length === 1) return '';
+  return i === entry.parts.length - 1 ? 'Whole' : `Part ${i + 1}`;
+}
+
+export function bookShelves(): Array<{ id: Shelf; title: string; note: string }> {
+  return SHELVES;
 }
 
 export function allLessons(): Lesson[] {
