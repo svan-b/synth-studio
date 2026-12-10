@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
-import { getSong, simpleStrum, songScore } from '@/lib/guitar/content/catalog';
+import { getSong, simpleStrum, songCapo, songScore } from '@/lib/guitar/content/catalog';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { BAND_SOLID, BAND_STEPS, inSet } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
@@ -38,6 +38,11 @@ const FELT: Array<{ value: Felt; label: string; sub: string }> = [
   { value: 'good', label: 'Felt good', sub: 'start to finish' },
 ];
 
+/** The step of speed nearest to one kept from before the band moved only in steps. */
+function nearestStep(pct: number): number {
+  return BAND_STEPS.reduce((a, b) => (Math.abs(b - pct) < Math.abs(a - pct) ? b : a));
+}
+
 export default function BandRoom({ songId, minutes, onClose }: { songId: string; minutes?: number; onClose: () => void }) {
   const song = getSong(songId);
   const record = useGuitar((s) => s.plays[songId]);
@@ -52,7 +57,7 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
   usePracticeTimer((seconds, first) => logPractice(seconds, 0, first ? 1 : 0));
 
   // A song met before starts at the speed it reached. A new one starts gently.
-  const [pct, setPct] = useState(() => record?.pct ?? (wasMine ? 100 : BAND_STEPS[1]));
+  const [pct, setPct] = useState(() => (record ? nearestStep(record.pct) : wasMine ? 100 : BAND_STEPS[1]));
   const [stage, setStage] = useState<'ready' | 'playing' | 'after' | 'timeup'>('ready');
   const [run, setRun] = useState(0);
   const [plain, setPlain] = useState<boolean>(() => song.kind === 'strum' && !pattern && !record);
@@ -69,14 +74,14 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
   const score = useMemo(() => {
     const whole =
       song.kind === 'strum' && plain
-        ? parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants })
+        ? parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) })
         : song.kind === 'strum' || tune
           ? songScore(songId)
-          : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants });
+          : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) });
     return part ? sliceScore(whole, part.from - 1, part.to - 1) : whole;
   }, [part, plain, song, songId, tune]);
   // Under a tune the band plays the chords written for it. Those begin at the tune's first full bar.
-  const backing = useMemo(() => (tune ? parseScore({ time: song.time, tempo: song.tempo, chart: song.backing, strum: simpleStrum(song.time), variants: song.variants }) : undefined), [song, tune]);
+  const backing = useMemo(() => (tune ? parseScore({ time: song.time, tempo: song.tempo, chart: song.backing, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) }) : undefined), [song, tune]);
   const parts = useMemo(() => {
     if (!song.parts) return undefined;
     if (part) return [{ name: part.name, from: 1, to: part.to - part.from + 1 }];
@@ -84,9 +89,14 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
     return song.parts.map((p) => ({ name: p.name, from: Math.max(1, p.from - 1), to: p.to - 1 })).filter((p) => p.to >= p.from);
   }, [part, song.parts, song.pickup, tune]);
   const bpm = Math.round((song.tempo * pct) / 100);
-  const stepAt = BAND_STEPS.indexOf(pct);
+  const slower = BAND_STEPS.filter((p) => p < pct).pop();
+  const faster = BAND_STEPS.find((p) => p > pct);
+  // One part played is not the whole song: it moves the speed, but does not put the song on the set list.
+  const whole = part === null;
 
   const start = useCallback(() => {
+    // Nothing in the sheet of choices can change once the band is playing.
+    setChoosing(false);
     setSaid(null);
     setStage('playing');
     setRun((r) => r + 1);
@@ -99,8 +109,8 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
   const feel = useCallback(
     (felt: Felt) => {
       const before = wasMine;
-      const rec = recordPlay(songId, pct, felt);
-      const joined = !before && felt === 'good' && pct >= BAND_SOLID;
+      const rec = recordPlay(songId, pct, felt, whole);
+      const joined = !before && whole && felt === 'good' && pct >= BAND_SOLID;
       if (joined) instrument.chime();
       const text =
         joined
@@ -118,12 +128,12 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
               : 'Hanging on through the slips is exactly the skill. Same speed again.';
       setSaid({ felt, text, next: rec.pct, joined });
     },
-    [pct, recordPlay, songId, wasMine],
+    [pct, recordPlay, songId, wasMine, whole],
   );
 
   const again = useCallback(() => {
     // Moving on without saying how it felt counts as hanging on: nothing goes up or down.
-    const next = said ? said.next : recordPlay(songId, pct, 'nearly').pct;
+    const next = said ? said.next : recordPlay(songId, pct, 'nearly', whole).pct;
     const elapsed = (performance.now() - startedAt.current) / 60000;
     if (minutes && elapsed >= minutes && !warned.current) {
       warned.current = true;
@@ -133,15 +143,23 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
     }
     setPct(next);
     start();
-  }, [minutes, pct, recordPlay, said, songId, start]);
+  }, [minutes, pct, recordPlay, said, songId, start, whole]);
 
   const finish = useCallback(() => {
-    if (stage === 'after' && !said) recordPlay(songId, pct, 'nearly');
+    if (stage === 'after' && !said) recordPlay(songId, pct, 'nearly', whole);
     onClose();
-  }, [onClose, pct, recordPlay, said, songId, stage]);
+  }, [onClose, pct, recordPlay, said, songId, stage, whole]);
 
   // The band stops when the screen is left.
   useEffect(() => () => instrument.stop(), []);
+  // And when the iPad is put away, or another app comes up: the band waits at Start, and does not burst back in mid bar.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') setStage((s) => (s === 'playing' ? 'ready' : s));
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
   // The band's sounds are made ready while the learner looks the song over.
   useEffect(() => {
     void guitar
@@ -205,7 +223,8 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
             primary={{
               label: said && said.next > pct ? 'Again, a step faster' : said && said.next < pct ? 'Again, a step slower' : 'Again',
               onClick: again,
-              strum: hearing.state === 'listening',
+              // Before the question is answered, a strum may be the learner finishing the bar. It means Again only after.
+              strum: said !== null && hearing.state === 'listening',
             }}
           />
         </>
@@ -242,11 +261,12 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
           {stage === 'ready' ? (
             <ActionBar
               extras={[
-                stepAt > 0 && { label: 'Slower', onClick: () => setPct(BAND_STEPS[stepAt - 1]) },
-                stepAt >= 0 && stepAt < BAND_STEPS.length - 1 && { label: 'Faster', onClick: () => setPct(BAND_STEPS[stepAt + 1]) },
+                slower !== undefined && { label: 'Slower', onClick: () => setPct(slower) },
+                faster !== undefined && { label: 'Faster', onClick: () => setPct(faster) },
                 { label: 'More', onClick: () => setChoosing(true) },
               ]}
-              primary={{ label: 'Start', onClick: start, icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' }}
+              // While the choices are open, a strum is trying a chord, not starting the band.
+              primary={{ label: 'Start', onClick: start, icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' && !choosing }}
             />
           ) : (
             <ActionBar skip={{ label: 'Stop', onClick: () => setStage('ready') }} />

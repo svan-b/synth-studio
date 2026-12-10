@@ -12,7 +12,7 @@
  * all their lives.
  */
 
-import { allSongs, getSong, hasSong, isBuiltIn, lessonForSong, shelfOf, songChords } from '../content/catalog';
+import { allSongs, getLesson, getSong, hasSong, isBuiltIn, lessonForSong, lessonOrder, shelfOf, songChords } from '../content/catalog';
 import type { Shelf, Song } from '../content/types';
 import type { SongState } from './coach';
 import type { LessonProgress, PlayRecord, SongRecordings, SpeedRecord } from './store';
@@ -31,8 +31,16 @@ export interface SongbookInput {
   /** Best speeds of pieces played round and round. */
   speeds?: Record<string, SpeedRecord>;
   picked: string[];
-  /** The decade the learner was twenty in, as its first year. */
+  /** The decade the learner was twenty in, as its first year. Left out, or 0 when they would rather not say. */
   twentyIn?: number;
+}
+
+/** The decades the learner can name as the one they were twenty in, by their first year. */
+export const ERAS = [1950, 1960, 1970, 1980, 1990, 2000];
+
+/** A decade, as the learner reads it. */
+export function eraLabel(year: number): string {
+  return year === 2000 ? 'The 2000s or later' : `The ${year}s`;
 }
 
 /**
@@ -50,6 +58,39 @@ export function inSet(id: string, songs: Record<string, SongState>, plays: Recor
 export function missingChords(song: Song, known: string[]): string[] {
   if (song.kind === 'melody') return [];
   return songChords(song.id).filter((c) => !known.includes(c));
+}
+
+/**
+ * The chords the lessons still to come will teach, each with the place in the
+ * course of the first lesson that teaches it. A chord no lesson teaches is not
+ * here, so nothing is ever promised that the course will not bring.
+ */
+export function chordsToCome(lessons: Record<string, LessonProgress>): Map<string, number> {
+  const out = new Map<string, number>();
+  lessonOrder().forEach((id, i) => {
+    if (lessons[id]?.done === true) return;
+    for (const c of getLesson(id).chords ?? []) if (!out.has(c)) out.set(c, i);
+  });
+  return out;
+}
+
+/** Chords in words: "F", "F and G7", "C, F and G7". */
+function listOf(chords: string[]): string {
+  return chords.length <= 1 ? (chords[0] ?? '') : `${chords.slice(0, -1).join(', ')} and ${chords[chords.length - 1]}`;
+}
+
+/**
+ * What a song's page says about the chords in it the learner has not been
+ * taught. Only a chord a lesson ahead really teaches is said to be coming.
+ */
+export function chordNote(missing: string[], comes: Map<string, number>): string {
+  const later = missing.filter((c) => comes.has(c));
+  const never = missing.filter((c) => !comes.has(c));
+  const tail = 'You can try it now all the same.';
+  if (never.length === 0) return `It uses ${listOf(later)}, which ${later.length === 1 ? 'is' : 'are'} still to come in the lessons. ${tail}`;
+  const shapes = never.length === 1 ? 'Its shape is drawn above.' : 'Their shapes are drawn above.';
+  if (later.length === 0) return `It uses ${listOf(never)}, which the lessons do not teach. ${shapes} ${tail}`;
+  return `It uses ${listOf(missing)}. ${listOf(later)} ${later.length === 1 ? 'is' : 'are'} still to come in the lessons. The lessons do not teach ${listOf(never)}. ${shapes} ${tail}`;
 }
 
 /** Can the learner start on this song today? */
@@ -70,8 +111,9 @@ export function isOpen(song: Song, input: Pick<SongbookInput, 'known' | 'lessons
  * How near a song's record is to the years the learner was young. People know
  * the music of their teens and twenties best, all their lives. Smaller is nearer.
  */
-function eraDistance(song: Song, twentyIn: number | undefined): number {
-  if (twentyIn === undefined || song.year === undefined) return 50;
+export function eraDistance(song: Song, twentyIn: number | undefined): number {
+  // Not said, or rather not say: every song is as near as any other.
+  if (!twentyIn || song.year === undefined) return 50;
   // The years from about fourteen to twenty five: the decade named, and the years just before it.
   const from = twentyIn - 6;
   const to = twentyIn + 9;
@@ -94,7 +136,7 @@ export interface Songbook {
   learning: Song[];
   /** Songs not begun that can be started today. */
   ready: Song[];
-  /** Songs that one more chord would open, with that chord. */
+  /** Songs that one more chord would open, with that chord, which a lesson still to come teaches. Soonest in the course first. */
   near: Array<{ song: Song; chord: string }>;
   /** Everything else, in course order. */
   later: Song[];
@@ -104,6 +146,7 @@ export function songbook(input: SongbookInput): Songbook {
   const out: Songbook = { set: [], learning: [], ready: [], near: [], later: [] };
   const sort = order(input.twentyIn);
   const speeds = input.speeds ?? {};
+  const comes = chordsToCome(input.lessons);
   for (const song of allSongs()) {
     const state = input.songs[song.id];
     const play = input.plays[song.id];
@@ -111,8 +154,10 @@ export function songbook(input: SongbookInput): Songbook {
     else if (state || play || speeds[song.id] || input.picked.includes(song.id)) out.learning.push(song);
     else if (isOpen(song, input)) out.ready.push(song);
     else {
+      // One chord away only when a lesson still to come teaches that chord, and once it is known nothing else stands in the way.
       const missing = missingChords(song, input.known);
-      if (song.kind !== 'melody' && missing.length === 1) out.near.push({ song, chord: missing[0] });
+      const opens = missing.length === 1 && comes.has(missing[0]) && isOpen(song, { known: [...input.known, missing[0]], lessons: input.lessons });
+      if (song.kind !== 'melody' && opens) out.near.push({ song, chord: missing[0] });
       else out.later.push(song);
     }
   }
@@ -120,24 +165,30 @@ export function songbook(input: SongbookInput): Songbook {
   out.set.sort((a, b) => last(b).localeCompare(last(a)));
   out.learning.sort((a, b) => input.picked.indexOf(b.id) - input.picked.indexOf(a.id) || last(b).localeCompare(last(a)));
   out.ready.sort(sort);
-  out.near.sort((a, b) => sort(a.song, b.song));
+  out.near.sort((a, b) => (comes.get(a.chord) ?? 99) - (comes.get(b.chord) ?? 99) || sort(a.song, b.song));
   return out;
 }
 
+/** The most of the learner's own songs, not yet begun, offered among the few for tonight. */
+const OWN_TONIGHT = 6;
+
 /** A few songs to offer tonight: a short choice, with the rest a touch away. */
 export function readyTonight(book: Songbook, count = 4): Song[] {
-  // Not four of one kind: the first of each shelf, then the rest in order.
+  // The learner's own songs, not yet begun, come first, so one just written in is in sight.
+  const mine = book.ready.filter((s) => shelfOf(s) === 'mine').slice(0, OWN_TONIGHT);
+  // Then not four of one kind: the first of each shelf, then the rest in order.
   const seen = new Set<Shelf>();
   const firsts: Song[] = [];
   const rest: Song[] = [];
   for (const s of book.ready) {
     const shelf = shelfOf(s);
+    if (shelf === 'mine') continue;
     if (shelf !== 'course' && !seen.has(shelf)) {
       seen.add(shelf);
       firsts.push(s);
     } else rest.push(s);
   }
-  return [...firsts, ...rest].slice(0, count);
+  return [...mine, ...[...firsts, ...rest].slice(0, Math.max(0, count - mine.length))];
 }
 
 export interface LadderStep {

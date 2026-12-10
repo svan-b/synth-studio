@@ -29,6 +29,8 @@ export interface PitchOptions {
   threshold?: number;
   /** Look for, and correct, a reading an octave too high. */
   octaveCheck?: boolean;
+  /** How clean a dip at a fraction of the period must be to be taken instead. 0 turns the check off. */
+  subLimit?: number;
 }
 
 /** Energy of a signal at one frequency, by the Goertzel method. */
@@ -46,6 +48,9 @@ export function goertzel(buf: Float32Array, freq: number, sampleRate: number): n
   }
   return Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2);
 }
+
+/** See `subLimit`. */
+const SUB_LIMIT = 0.3;
 
 export class PitchDetector {
   private diff: Float32Array;
@@ -106,6 +111,22 @@ export class PitchDetector {
       let best = tauMin;
       for (let t = tauMin; t <= tauMax; t++) if (c[t] < c[best]) best = t;
       tau = best;
+    }
+    // A reading several times too long, a note heard one or two octaves
+    // low, still leaves a clean dip at the true period, which is a fraction
+    // of it. The shortest period that repeats cleanly is the note.
+    const subLimit = opts.subLimit ?? SUB_LIMIT;
+    if (subLimit > 0) {
+      for (let k = 6; k >= 2; k--) {
+        const t0 = tau / k;
+        if (t0 < tauMin) continue;
+        let at = -1;
+        for (let t = Math.max(tauMin, Math.floor(t0) - 1); t <= Math.min(tauMax - 1, Math.ceil(t0) + 1); t++) if (at < 0 || c[t] < c[at]) at = t;
+        if (at > tauMin && c[at] < subLimit && c[at] <= c[at - 1] && c[at] <= c[at + 1]) {
+          tau = at;
+          break;
+        }
+      }
     }
     const clarity = Math.max(0, Math.min(1, 1 - c[tau]));
     if (clarity < 0.5) return null;

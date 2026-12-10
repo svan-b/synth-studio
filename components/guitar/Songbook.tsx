@@ -19,16 +19,16 @@ import { playSong } from '@/lib/guitar/audio/instrument';
 import { allSongs, chordsKnown, lessonForSong, shelfOf, songChords, songInfo, songScore } from '@/lib/guitar/content/catalog';
 import type { Shelf, Song } from '@/lib/guitar/content/types';
 import { songProgress } from '@/lib/guitar/learn/coach';
-import { readSongs } from '@/lib/guitar/learn/mysongs';
-import { inSet, isOpen, ladder, missingChords, readyTonight, songbook } from '@/lib/guitar/learn/songbook';
+import { canEdit, readSongs } from '@/lib/guitar/learn/mysongs';
+import { ERAS, chordNote, chordsToCome, eraDistance, eraLabel, inSet, isOpen, ladder, missingChords, readyTonight, songbook } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore } from '@/lib/guitar/music/score';
 import { ChordDiagram } from './ChordDiagram';
 import type { Activity } from './Screens';
-import { Button, Card, Icon, Pill, Ring, Sheet } from './ui';
+import { Button, Card, Icon, Ring, Sheet } from './ui';
 
 const SHELF_TITLE: Record<Shelf, [string, string]> = {
-  jams: ['Chord loops with the band', 'The few progressions that sit under hundreds of songs.'],
+  jams: ['Jams with the band', 'The few rounds of chords that sit under hundreds of songs.'],
   records: ['Songs you know from records', 'The chords and the shape of each song. You bring the tune.'],
   folk: ['Old songs that belong to everyone', 'With their tunes and words.'],
   styles: ['New songs in the old styles', 'Written for this book, in the sound of the records, with tunes and words of their own.'],
@@ -43,7 +43,11 @@ export function byLine(song: Song): string {
   return song.origin;
 }
 
-const ERAS = [1950, 1960, 1970, 1980, 1990, 2000];
+/** A chord name, or the kind of piece, on a card: big enough to read from the chair. */
+function Chip({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'hint' | 'accent' }) {
+  const tones = { muted: 'bg-os-raised text-os-muted', hint: 'bg-os-hint/15 text-os-hint-ink', accent: 'bg-os-accent/10 text-os-accent' };
+  return <span className={`inline-flex items-center rounded-full px-3 py-0.5 text-base font-semibold ${tones[tone]}`}>{children}</span>;
+}
 
 function SongCard({ song, onOpen, note, mark }: { song: Song; onOpen: () => void; note?: ReactNode; mark?: ReactNode }) {
   const lessons = useGuitar((s) => s.lessons);
@@ -58,20 +62,20 @@ function SongCard({ song, onOpen, note, mark }: { song: Song; onOpen: () => void
     <button onClick={onOpen} className="text-left">
       <Card className="flex h-full items-center gap-4 p-5">
         <Ring value={p} size={56}>
-          {mark ?? (mine ? <Icon.Check size={20} /> : p > 0 ? `${Math.round(p * 100)}` : <Icon.Songs size={20} />)}
+          <span className="text-base">{mark ?? (mine ? <Icon.Check size={20} /> : p > 0 ? `${Math.round(p * 100)}` : <Icon.Songs size={20} />)}</span>
         </Ring>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[1.2rem] font-semibold">{song.title}</div>
-          <div className="truncate text-[15px] text-os-muted">{byLine(song)}</div>
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {song.kind === 'melody' ? <Pill>{song.loop ? 'Riff' : 'Tune'}</Pill> : chords.slice(0, 7).map((c) => (
-              <Pill key={c} tone={known.includes(c) ? 'muted' : 'hint'}>
+          <div className="truncate text-[1.05rem] text-os-muted">{byLine(song)}</div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {song.kind === 'melody' ? <Chip>{song.loop ? 'Riff' : 'Tune'}</Chip> : chords.slice(0, 7).map((c) => (
+              <Chip key={c} tone={known.includes(c) ? 'muted' : 'hint'}>
                 {c}
-              </Pill>
+              </Chip>
             ))}
-            {song.kind === 'pick' && <Pill tone="accent">Picked</Pill>}
+            {song.kind === 'pick' && <Chip tone="accent">Picked</Chip>}
           </div>
-          {note && <div className="mt-1 text-[14px] text-os-faint">{note}</div>}
+          {note && <div className="mt-1 text-base text-os-faint">{note}</div>}
         </div>
       </Card>
     </button>
@@ -102,10 +106,13 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
   const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
   const chords = song.kind === 'melody' ? [] : songChords(song.id);
   const missing = missingChords(song, known);
+  const comes = useMemo(() => chordsToCome(lessons), [lessons]);
   const open = isOpen(song, { known, lessons });
   const from = lessonForSong(song.id);
   const shelf = shelfOf(song);
   const steps = ladder(song, state, play, recordings);
+  // A chord loop is for playing round with the band, so the band comes first for it, as for any strummed song.
+  const jam = song.kind === 'strum' && song.loop === true;
   const [hearing, setHearing] = useState(false);
   const stop = useRef<(() => void) | null>(null);
   useEffect(
@@ -141,15 +148,17 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
           <div className="text-[1.2rem] text-os-muted">{byLine(song)}</div>
         </div>
         {(song.about || song.note) && <p className="text-[1.2rem] leading-relaxed">{song.about ?? song.note}</p>}
-        {shelf === 'records' && <p className="text-[1.05rem] leading-relaxed text-os-muted">Here are its chords and its shape, in a key that suits the chords you know. The tune and the words are yours to bring: sing it, hum it, or play along with your own copy.</p>}
-        {song.capo ? <p className="text-[1.05rem] text-os-muted">With a capo at fret {song.capo} it sounds in the key of the record.</p> : null}
+        {shelf === 'records' && <p className="text-[1.05rem] leading-relaxed text-os-muted">Here are its chords and the shape of the song. The tune and the words are yours to bring. Sing it, hum it, or play along with your own copy.</p>}
+        {song.capo ? (
+          <p className="text-[1.05rem] text-os-muted">{shelf === 'records' ? `With a capo at fret ${song.capo} it sounds in the key of the record.` : `Put a capo at fret ${song.capo}.`}</p>
+        ) : null}
 
         {chords.length > 0 && (
           <div className="flex flex-wrap items-end gap-4">
             {chords.map((c) => (
               <div key={c} className="flex flex-col items-center">
                 <ChordDiagram chord={c} variant={song.variants?.[c]} width={104} />
-                {!known.includes(c) && <span className="text-[13px] font-semibold text-os-hint-ink">new to you</span>}
+                {!known.includes(c) && <span className="text-base font-semibold text-os-hint-ink">new to you</span>}
               </div>
             ))}
           </div>
@@ -157,16 +166,16 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         {song.parts && song.parts.length > 1 && (
           <div className="flex flex-wrap gap-1.5">
             {song.parts.map((p, i) => (
-              <span key={`${p.name}-${i}`} className="rounded-full bg-os-raised px-3 py-1.5 text-[15px] font-semibold text-os-muted">
-                {p.name} <span className="font-normal text-os-faint">{p.to - p.from + 1}</span>
+              <span key={`${p.name}-${i}`} className="rounded-full bg-os-raised px-3 py-1.5 text-base font-semibold text-os-muted">
+                {p.name}, <span className="font-normal">{p.to === p.from ? 'one bar' : `${p.to - p.from + 1} bars`}</span>
               </span>
             ))}
           </div>
         )}
-        {!open && (
+        {(!open || (shelf === 'mine' && missing.length > 0)) && (
           <p className="rounded-2xl bg-os-hint/10 px-4 py-3 text-[1.05rem] text-os-hint-ink">
             {missing.length > 0
-              ? `It uses ${missing.join(' and ')}, which ${missing.length === 1 ? 'is' : 'are'} still to come in the lessons. You can try it now all the same.`
+              ? chordNote(missing, comes)
               : from
                 ? `It comes with the lesson ${from.title}. You can try it now all the same.`
                 : 'It is a step ahead of the lessons so far. You can try it now all the same.'}
@@ -175,31 +184,36 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
 
         <div className="flex flex-wrap items-center gap-2">
           {steps.map((st) => (
-            <span key={st.name} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[15px] font-semibold ${st.done ? 'bg-os-ok/15 text-os-ok-ink' : 'bg-os-raised text-os-faint'}`}>
-              {st.done && <Icon.Check size={15} />}
+            <span key={st.name} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-base font-semibold ${st.done ? 'bg-os-ok/15 text-os-ok-ink' : 'bg-os-raised text-os-faint'}`}>
+              {st.done && <Icon.Check size={16} />}
               {st.name}
             </span>
           ))}
-          {speed && <span className="rounded-full bg-os-raised px-3 py-1.5 text-[15px] font-semibold text-os-muted">Best speed {speed.best}</span>}
+          {speed && <span className="rounded-full bg-os-raised px-3 py-1.5 text-base font-semibold text-os-muted">Best speed, {speed.best} beats a minute</span>}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          {song.loop ? (
-            <Button size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
-              Play it round, a little faster
-            </Button>
-          ) : song.kind === 'strum' ? (
+          {song.kind === 'strum' ? (
             <Button size="lg" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={20} />}>
               Play it with the band
+            </Button>
+          ) : song.loop ? (
+            <Button size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
+              Play it round, a little faster
             </Button>
           ) : (
             <Button size="lg" onClick={() => go({ kind: 'song', id: song.id })} icon={<Icon.Steps size={20} />}>
               Learn it, step by step
             </Button>
           )}
+          {jam && (
+            <Button variant="soft" size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
+              Play it round, a little faster
+            </Button>
+          )}
           {(song.loop || song.kind === 'strum') && (
             <Button variant="soft" size="lg" onClick={() => go({ kind: 'song', id: song.id })} icon={<Icon.Steps size={20} />}>
-              {song.loop ? 'Learn the notes first' : 'Learn it, step by step'}
+              {song.kind === 'strum' ? 'Learn it, step by step' : 'Learn the notes first'}
             </Button>
           )}
           {song.kind !== 'strum' && (song.chart || song.backing) && (
@@ -212,20 +226,26 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
           </Button>
           {shelf === 'mine' && (
             <Button variant="soft" size="lg" onClick={() => go({ kind: 'edit', id: song.id })}>
-              Change it
+              {canEdit(song) ? 'Change it' : 'Remove it'}
             </Button>
           )}
         </div>
-        <button onClick={() => pickSong(song.id, !picked)} className="flex items-center gap-3 text-[1.1rem] font-medium text-os-muted">
-          <span className={`flex h-7 w-7 items-center justify-center rounded-full border-2 ${picked ? 'border-os-ok bg-os-ok text-white' : 'border-os-line'}`}>{picked && <Icon.Check size={16} />}</span>
-          {picked ? 'On your list. It will come up in your sessions.' : 'Put it on my list, so it comes up in my sessions'}
+        <button
+          role="checkbox"
+          aria-checked={picked}
+          onClick={() => pickSong(song.id, !picked)}
+          className="flex min-h-[3.5rem] w-full items-center gap-3 rounded-2xl px-2 text-left text-[1.1rem] font-medium text-os-muted active:bg-os-raised"
+        >
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${picked ? 'border-os-ok bg-os-ok text-white' : 'border-os-line'}`}>{picked && <Icon.Check size={18} />}</span>
+          Have it come up in my sessions
         </button>
       </div>
     </Sheet>
   );
 }
 
-export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
+/** The Songs screen. `show` opens one song's page, as when a song has just been written in, and `onShown` says it has been. */
+export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity) => void; show?: string | null; onShown?: () => void }) {
   const lessons = useGuitar((s) => s.lessons);
   const songs = useGuitar((s) => s.songs);
   const plays = useGuitar((s) => s.plays);
@@ -244,12 +264,28 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const [adding, setAdding] = useState(false);
   const [fileNote, setFileNote] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // When were you twenty: put off for this visit, or just answered here, so a wrong touch can be put right at once.
+  const [askLater, setAskLater] = useState(false);
+  const [justSaid, setJustSaid] = useState<number | null>(null);
+  useEffect(() => {
+    if (!show) return;
+    setOpenId(show);
+    onShown?.();
+  }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = openId ? allSongs().find((s) => s.id === openId) : undefined;
   const shelves = useMemo(() => {
     const out: Record<Shelf, Song[]> = { jams: [], records: [], folk: [], styles: [], pieces: [], course: [], mine: [] };
     for (const s of allSongs()) out[shelfOf(s)].push(s);
+    // The songs of the learner's youth lead each shelf. The course keeps its own order.
+    for (const k of Object.keys(out) as Shelf[]) if (k !== 'course') out[k].sort((a, b) => eraDistance(a, twentyIn) - eraDistance(b, twentyIn));
     return out;
-  }, [mySongs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mySongs, twentyIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ask when the learner was twenty only if some song carries the year of its record.
+  const hasYears = useMemo(() => allSongs().some((s) => s.year !== undefined), [mySongs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sayTwenty = (y: number) => {
+    setProfile({ twentyIn: y });
+    setJustSaid(y);
+  };
   const playSomething = () => {
     // Any one of the songs they can play, with the band, and not the one played last.
     const pool = book.set.filter((s) => s.kind === 'strum');
@@ -257,7 +293,6 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
     const pick = pool.length > 1 ? pool.slice(1)[Math.floor(Math.random() * (pool.length - 1))] : pool[0];
     onStart({ kind: 'band', id: pick.id });
   };
-  const hasRecords = shelves.records.length > 0;
 
   return (
     <div className="os-scroll h-full">
@@ -272,17 +307,43 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
           </Button>
         </header>
 
-        {hasRecords && twentyIn === undefined && (
+        {hasYears && twentyIn === undefined && !askLater && (
           <Card className="p-6">
             <div className="text-[1.25rem] font-semibold">When were you twenty?</div>
-            <p className="mt-1 text-[1.05rem] text-os-muted">People know the songs of their own youth best. Say when that was, and those songs come first.</p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <p className="mt-1 text-[1.05rem] text-os-muted">People know the songs of their own youth best. Say when that was, and songs from those years come first. You can change it in Settings.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
               {ERAS.map((y) => (
-                <Button key={y} variant="soft" size="sm" onClick={() => setProfile({ twentyIn: y })}>
-                  The {y === 2000 ? '2000s or later' : `${y}s`}
+                <Button key={y} variant="soft" onClick={() => sayTwenty(y)}>
+                  {eraLabel(y)}
                 </Button>
               ))}
             </div>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Button variant="ghost" size="sm" onClick={() => setAskLater(true)}>
+                Ask me another time
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => sayTwenty(0)}>
+                I would rather not say
+              </Button>
+            </div>
+          </Card>
+        )}
+        {justSaid !== null && twentyIn === justSaid && (
+          <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <p className="min-w-0 flex-1 text-[1.05rem] text-os-muted">
+              {justSaid ? `You said ${eraLabel(justSaid).toLowerCase()}. Songs from those years now come first.` : 'Left out. The songs keep their usual order.'} You can change it in Settings.
+            </p>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => {
+                setProfile({ twentyIn: undefined });
+                setJustSaid(null);
+                setAskLater(false);
+              }}
+            >
+              Change it
+            </Button>
           </Card>
         )}
 
@@ -320,7 +381,7 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
 
         {tonight.length > 0 && (
           <section>
-            <Heading title="Ready for you now" text="You know every chord in these." />
+            <Heading title="Ready for you now" text="You can start any of these today." />
             <div className="grid gap-3 sm:grid-cols-2">
               {tonight.map((s) => (
                 <SongCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} />
@@ -331,10 +392,10 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
 
         {book.near.length > 0 && (
           <section>
-            <Heading title="One chord away" text="Each of these opens with one more chord." />
+            <Heading title="One chord away" text="Each of these needs one more chord, and a lesson ahead teaches it." />
             <div className="grid gap-3 sm:grid-cols-2">
               {book.near.slice(0, 4).map(({ song, chord }) => (
-                <SongCard key={song.id} song={song} onOpen={() => setOpenId(song.id)} mark={<span className="font-os-serif text-[1.05rem] font-semibold">{chord}</span>} note={`Opens with ${chord}`} />
+                <SongCard key={song.id} song={song} onOpen={() => setOpenId(song.id)} mark={<span className="font-os-serif text-[1.05rem] font-semibold">{chord}</span>} note={`Needs ${chord}, from a lesson ahead`} />
               ))}
             </div>
           </section>
@@ -368,7 +429,7 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
       {open && <SongSheet song={open} onClose={() => setOpenId(null)} onStart={onStart} />}
 
       <Sheet open={adding} onClose={() => setAdding(false)} title="Add a song of your own">
-        <p className="text-[1.1rem] leading-relaxed text-os-muted">Write in a song from music you own, for your own playing. It stays on this iPad. The app then plays it with you like any other: the band follows your chords, and the coach listens to you play.</p>
+        <p className="text-[1.1rem] leading-relaxed text-os-muted">Write in a song from music you own, for your own playing. It stays on this iPad. The app then plays it with you like any other song. The band follows your chords, and the coach listens to you play.</p>
         <div className="mt-5 grid gap-3">
           <Button
             size="lg"
@@ -401,18 +462,28 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
               const f = e.target.files?.[0];
               e.target.value = '';
               if (!f) return;
-              void f.text().then((t) => {
-                const found = readSongs(t);
-                if (!found || found.songs.length === 0) {
-                  setFileNote('That file holds no songs for Open String. Nothing was added.');
-                  return;
-                }
-                for (const song of found.songs) saveMySong(song);
-                setFileNote(null);
-                setAdding(false);
-                setAll(true);
-                if (found.songs.length === 1) setOpenId(found.songs[0].id);
-              });
+              void f
+                .text()
+                .then((t) => {
+                  const found = readSongs(t);
+                  if (!found || found.songs.length === 0) {
+                    setFileNote('That file holds no songs for Open String. Nothing was added.');
+                    return;
+                  }
+                  for (const song of found.songs) saveMySong(song);
+                  setAll(true);
+                  const added = found.songs.length;
+                  const left = found.skipped;
+                  if (left > 0) {
+                    // Some of the file could not be read. The sheet stays to say so, so no song goes missing without a word.
+                    setFileNote(`${added === 1 ? 'One song was added' : `${added} songs were added`}. ${left === 1 ? 'One more in the file could not be read, so it was left out.' : `${left} more in the file could not be read, so they were left out.`}`);
+                    return;
+                  }
+                  setFileNote(null);
+                  setAdding(false);
+                  if (added === 1) setOpenId(found.songs[0].id);
+                })
+                .catch(() => setFileNote('That file could not be opened. Nothing was added.'));
             }}
           />
           {fileNote && <p className="text-[1.05rem] text-os-hint-ink">{fileNote}</p>}

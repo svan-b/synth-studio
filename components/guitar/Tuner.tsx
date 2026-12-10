@@ -84,6 +84,20 @@ function Gauge({ off, active }: { off: number | null; active: boolean }) {
  * string is played when set to listen for any. A string that holds in tune
  * for a moment is ticked, and the next one comes up.
  */
+/**
+ * Is this reading the string's own pitch heard at a multiple or a fraction of
+ * it (two, three or four times, either way)? Returns that ratio, which is
+ * above one when the reading is high, or 1 when it is not related. A reading
+ * that is another open string's pitch is taken as that string, plucked.
+ */
+function related(freq: number, want: StringNo): number {
+  const heard = nearestString(freq);
+  if (heard !== want && Math.abs(cents(freq, midiToFreq(OPEN_MIDI[heard]))) < 120) return 1;
+  const open = midiToFreq(OPEN_MIDI[want]);
+  for (const r of [2, 3, 4, 0.5, 1 / 3, 0.25]) if (Math.abs(cents(freq / r, open)) < 150) return r;
+  return 1;
+}
+
 export default function Tuner({ onDone, compact = false, bar = false }: { onDone?: () => void; compact?: boolean; /** The screen has a bar of its own to move on with. */ bar?: boolean }) {
   const markTuned = useGuitar((s) => s.markTuned);
   const { status, start, ask } = useListening(true);
@@ -150,7 +164,8 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
     const stop = listener.wantPitch();
     const off = listener.pitch.subscribe((p: PitchEvent | null) => {
       const now = performance.now();
-      if (!p || p.clarity < 0.86 || p.levelDb < -58) {
+      // The listener only passes notes that stand clear of the room.
+      if (!p || p.clarity < 0.86) {
         if (now - lastSeen.current > 600) {
           setReading(null);
           holdSince.current = null;
@@ -166,7 +181,7 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
         const heard = nearestString(p.freq);
         const near = Math.abs(cents(p.freq, midiToFreq(OPEN_MIDI[heard])));
         const fromWanted = Math.abs(cents(p.freq, midiToFreq(OPEN_MIDI[want])));
-        const octave = Math.abs(fromWanted - 1200) < 150;
+        const octave = related(p.freq, want) !== 1;
         if (heard !== want && near < 120 && fromWanted > 250 && !octave) {
           other.current = other.current.s === heard ? { s: heard, n: other.current.n + 1 } : { s: heard, n: 1 };
           if (other.current.n >= 4) {
@@ -186,12 +201,10 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
       let freq = p.freq;
       let s: StringNo = want === 'any' ? nearestString(freq) : want;
       const open = midiToFreq(OPEN_MIDI[s]);
-      // An octave out is the string's own harmonic: fold it back.
-      let c = cents(freq, open);
-      if (want !== 'any' && Math.abs(c) > 900 && Math.abs(Math.abs(c) - 1200) < 150) {
-        freq = c > 0 ? freq / 2 : freq * 2;
-        c = cents(freq, open);
-      }
+      // A reading an octave or two out, or a twelfth, is the string's own
+      // harmonic, or the beat of it with another string still ringing: fold it back.
+      if (want !== 'any') freq = freq / related(freq, want);
+      const c = cents(freq, open);
       if (want === 'any') s = nearestString(freq);
       const smooth = smoother.current.push(c);
       setReading({ string: s, off: smooth, freq });

@@ -21,17 +21,52 @@ interface Sound {
   dir?: 'down' | 'up';
 }
 
-function render(sounds: Sound[], seconds: number, opts: { noiseDb?: number; clicks?: number[] } = {}): Float32Array {
+interface Room {
+  noiseDb?: number;
+  clicks?: number[];
+  /** How much more quietly than in the studio the guitar is heard, as from an iPad an arm's length away. */
+  gainDb?: number;
+  /** The small microphone's low cut. */
+  lowCutHz?: number;
+  velocity?: (i: number) => number;
+}
+
+function render(sounds: Sound[], seconds: number, opts: Room = {}): Float32Array {
   const out = new Float32Array(Math.round(seconds * RATE));
-  for (const s of sounds) {
-    const timing = s.midis.length > 1 ? strumTiming(s.midis, s.dir ?? 'down', 0.75, 0.012, Math.round(s.at * 100)) : [{ midi: s.midis[0], offset: 0, velocity: 0.75 }];
+  sounds.forEach((s, k) => {
+    const v = opts.velocity?.(k) ?? 0.75;
+    const timing = s.midis.length > 1 ? strumTiming(s.midis, s.dir ?? 'down', v, 0.012, Math.round(s.at * 100)) : [{ midi: s.midis[0], offset: 0, velocity: v }];
     for (const t of timing) {
       const note = pluck(t.midi, RATE, { velocity: t.velocity, seconds: Math.min(2.5, seconds - s.at - t.offset), seed: t.midi + Math.round(s.at * 1000) });
       const start = Math.round((s.at + t.offset) * RATE);
       for (let i = 0; i < note.length && start + i < out.length; i++) out[start + i] += note[i] * 0.5;
     }
-  }
+  });
   applyBody(out, RATE);
+  if (opts.gainDb) {
+    const g = Math.pow(10, opts.gainDb / 20);
+    for (let i = 0; i < out.length; i++) out[i] *= g;
+  }
+  if (opts.lowCutHz) {
+    // Two second order high passes.
+    for (let pass = 0; pass < 2; pass++) {
+      const w = (2 * Math.PI * opts.lowCutHz) / RATE;
+      const alpha = Math.sin(w) / Math.SQRT2;
+      const cw = Math.cos(w);
+      const a0 = 1 + alpha;
+      const [b0, b1, b2, a1, a2] = [(1 + cw) / 2 / a0, -(1 + cw) / a0, (1 + cw) / 2 / a0, (-2 * cw) / a0, (1 - alpha) / a0];
+      let [x1, x2, y1, y2] = [0, 0, 0, 0];
+      for (let i = 0; i < out.length; i++) {
+        const x = out[i];
+        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = y;
+        out[i] = y;
+      }
+    }
+  }
   for (const at of opts.clicks ?? []) {
     const start = Math.round(at * RATE);
     for (let i = 0; i < 0.05 * RATE && start + i < out.length; i++) out[start + i] += 0.3 * Math.exp(-i / (0.012 * RATE)) * Math.sin((2 * Math.PI * CLICK_HZ.beat * i) / RATE);
@@ -42,8 +77,9 @@ function render(sounds: Sound[], seconds: number, opts: { noiseDb?: number; clic
   return out;
 }
 
-function listen(audio: Float32Array, expected?: (t: number) => number[] | null, clicks = false): { notes: Detected[]; strikes: Strike[] } {
+function listen(audio: Float32Array, expected?: (t: number) => number[] | null, clicks = false, gain?: number): { notes: Detected[]; strikes: Strike[] } {
   const tracker = new GuitarTracker(RATE);
+  if (gain !== undefined) tracker.gain = gain;
   if (clicks) tracker.clicks = CLICK_FREQS;
   const strikes: Strike[] = [];
   tracker.onStrike = (s) => strikes.push(s);
@@ -133,5 +169,50 @@ describe('the listening chain on synthesised guitar', () => {
     expect(strikes).toHaveLength(1);
     // A strum crosses six strings in about a twentieth of a second. Its time is somewhere in that.
     expect(Math.abs(strikes[0].time - 1.2)).toBeLessThan(0.06);
+  });
+
+  describe('as an iPad hears it, an arm\'s length away', () => {
+    // Thirty decibels quieter than in the studio, through a small microphone with little below 120 Hz, over the hiss of a room.
+    const far: Room = { gainDb: -30, lowCutHz: 120, noiseDb: -80 };
+    // A beginner strums and plucks unevenly, some softly.
+    const uneven = (i: number) => [0.75, 0.45, 0.6, 0.35, 0.8, 0.5][i % 6];
+
+    it('hears soft and firm strums alike, and tells the chords apart', () => {
+      const seq = ['G', 'C', 'D', 'G', 'Em', 'C', 'D', 'G', 'Am', 'E', 'A', 'D'];
+      const sounds = seq.map((c, i) => ({ at: 0.6 + i * 1.2, midis: shapeMidis(shapeFor(c)) }));
+      // He has just sat down: the gain starts where it was left last time, when he played louder.
+      const { strikes } = listen(render(sounds, 0.6 + seq.length * 1.2 + 1.5, { ...far, velocity: uneven }), undefined, false, 2);
+      const heard = sounds.map((s) => strikes.find((x) => Math.abs(x.time - s.at) < 0.06));
+      expect(heard.filter(Boolean).length).toBeGreaterThanOrEqual(seq.length - 1);
+      expect(strikes.length).toBeLessThanOrEqual(seq.length + 1);
+      let right = 0;
+      let wrong = 0;
+      heard.forEach((s, i) => {
+        if (!s || i === 0) return;
+        const want = seq[i];
+        const before = seq[i - 1];
+        if (judgeChord(s.chroma, chordPitchClasses(want), [{ symbol: before, pcs: chordPitchClasses(before) }]).ok) right++;
+        if (judgeChord(s.chroma, chordPitchClasses(before), [{ symbol: want, pcs: chordPitchClasses(want) }]).ok) wrong++;
+      });
+      expect(right).toBeGreaterThanOrEqual(seq.length - 3);
+      expect(wrong).toBeLessThanOrEqual(1);
+    });
+
+    it('follows a slow melody note by note', () => {
+      const tune = [55, 57, 59, 60, 62, 64, 62, 60, 59, 57, 55, 52, 55, 59, 62, 67];
+      const sounds = tune.map((m, i) => ({ at: 0.5 + i * 0.7, midis: [m] }));
+      const { notes } = listen(render(sounds, 0.5 + tune.length * 0.7 + 1, { ...far, velocity: uneven }), (t) => {
+        const i = Math.round((t - 0.5) / 0.7);
+        return tune.slice(Math.max(0, i - 1), i + 2);
+      }, false, 2);
+      const hit = sounds.filter((s) => notes.some((d) => d.midi === s.midis[0] && Math.abs(d.time - s.at) < 0.08)).length;
+      expect(hit).toBeGreaterThanOrEqual(tune.length - 1);
+    });
+
+    it('does not take the quiet of the room for playing, even as the gain rises', () => {
+      const { notes, strikes } = listen(render([], 12, { noiseDb: -78, lowCutHz: 120 }), () => [52, 55, 59, 64]);
+      expect(strikes).toHaveLength(0);
+      expect(notes).toHaveLength(0);
+    });
   });
 });

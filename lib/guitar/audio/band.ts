@@ -768,7 +768,9 @@ export function arrange(score: Score, opts: { feel: Feel; parts?: BandPart[]; co
     const velocity = h.ghost ? Math.min(GHOST_TOP, h.velocity) : clamp(h.velocity * (1 + 0.04 * (2 * rnd() - 1)), 0.3, 1);
     const hit: BandHit = { beat: place(h.at), voice: h.voice, velocity };
     if (h.voice === 'bass' && h.midi !== undefined) {
-      hit.midi = clamp(h.midi, BASS_LOW, BASS_HIGH);
+      // Over a capo the guitar sounds higher, and the bass goes up with it, or an octave below that where it would climb out of reach.
+      const lifted = h.midi + (score.capo ?? 0);
+      hit.midi = clamp(lifted > BASS_HIGH ? lifted - 12 : lifted, BASS_LOW, BASS_HIGH);
       hit.beats = place(h.at + (h.len ?? 1)) - hit.beat;
     }
     return hit;

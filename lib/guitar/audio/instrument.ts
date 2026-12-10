@@ -235,7 +235,10 @@ export function playAlong(
     });
   }
   const starts = measureStartFor(score);
-  for (let b = 0; b < score.totalBeats - 1e-6; b += pulse) {
+  // The beats fall on the bar lines' grid, as the sticks did. A pickup that is not a whole number of beats puts them between the score's own beats.
+  const off = ((score.pickup % pulse) + pulse) % pulse;
+  const firstPulse = off < 1e-6 || pulse - off < 1e-6 ? 0 : off;
+  for (let b = firstPulse; b < score.totalBeats - 1e-6; b += pulse) {
     const inBar = Math.round((b - starts(b)) / pulse);
     events.push({ beat: b, run: (when) => later(when, () => opts.onPulse?.(inBar + 1, inBar === 0, false)) });
   }
@@ -252,10 +255,12 @@ export function playAlong(
   // The guitar lands on the last chord with the band.
   const last = score.steps.filter((st) => st.strum).pop()?.strum;
   if (guide && arr.final && last && last.chord === arr.final.chord) {
-    const notes = last.strings.map((string) => ({ string, midi: shapeNoteOn(last.shape, string) as number }));
+    const notes = last.strings.map((string) => ({ string, midi: (shapeNoteOn(last.shape, string) as number) + score.capo }));
     events.push({ beat: arr.final.beat + shift, run: (when) => guitar.strum(notes, when, { dir: 'down', velocity: 0.72, spread: 0.022 }) });
   }
-  const end = Math.max(score.totalBeats, arr.endBeat + shift) + 0.75;
+  // The run is held open until the landing has rung, the held bass note and a couple of seconds at the least, so it is not cut off as the question comes up.
+  const ring = arr.final ? arr.final.beat + shift + Math.max(4, 2.5 / spb) : 0;
+  const end = Math.max(score.totalBeats, arr.endBeat + shift, ring) + 0.75;
   const give = example((finished) => {
     transport.start(events, end, {
       bpm,

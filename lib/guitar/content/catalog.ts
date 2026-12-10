@@ -36,8 +36,8 @@ export function isBuiltIn(id: string): boolean {
 export function setOwnSongs(list: Song[]): void {
   ownSongs = [];
   ownById.clear();
-  // Music made from an earlier version of one of these songs is forgotten.
-  for (const key of Array.from(scoreCache.keys())) if (key.startsWith('my-')) scoreCache.delete(key);
+  // Music made from an earlier version of one of these songs is forgotten. The songbook's own my-bonnie is kept.
+  for (const key of Array.from(scoreCache.keys())) if (key.startsWith('my-') && !songById.has(key.slice(0, key.lastIndexOf(':')))) scoreCache.delete(key);
   for (const song of list) {
     if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || songById.has(song.id)) continue;
     try {
@@ -92,6 +92,17 @@ export function simpleStrum(time: TimeSig): string {
   return Array.from({ length: slots }, (_, i) => (i % 2 === 0 ? 'D' : '.')).join('');
 }
 
+/**
+ * The capo a song is played with, or none. A song of the learner's own is
+ * written as they play it, so a capo they set is on the guitar, and the band,
+ * the coach and the app's own playing all sound above it. A songbook song
+ * names a capo only as a way to reach the key of the record, and is played
+ * here without one.
+ */
+export function songCapo(song: Song): number | undefined {
+  return song.rights === 'own' && song.capo ? song.capo : undefined;
+}
+
 function songSource(song: Song, simple: boolean): ScoreSource {
   return {
     time: song.time,
@@ -102,6 +113,7 @@ function songSource(song: Song, simple: boolean): ScoreSource {
     strum: simple && song.kind === 'strum' ? simpleStrum(song.time) : song.strum,
     pick: song.pick,
     variants: song.variants,
+    capo: songCapo(song),
   };
 }
 

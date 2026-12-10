@@ -393,6 +393,21 @@ describe('the count in', () => {
     expect(inBar(arr, 'snare', 0.5, 4)).toEqual([1, 3]);
     expect(inBar(arr, 'hat', 4.5, 4)).toEqual([0, 0.667, 1, 1.667, 2, 2.667, 3, 3.667]);
   });
+
+  it('lands a shuffle with a pickup of half a beat on the bar line it names, with the sticks on the beat', () => {
+    for (const pickup of [0.5, 1.5]) {
+      const head = pickup === 0.5 ? 'D4e' : 'D4q E4e';
+      const score = parseScore({ line: `${head} | [G]q [G]q [G]q [G]q | [C]q [C]q [C]q [C]q`, pickup, time: [4, 4] });
+      const arr = arrange(score, { feel: 'shuffle', countIn: true, ending: true });
+      expect(arr.final).toEqual({ beat: score.totalBeats, chord: 'C' });
+      const landing = arr.hits.filter((h) => h.beat >= score.totalBeats - 1e-6);
+      expect(landing.map((h) => h.voice).sort()).toEqual(['bass', 'crash', 'kick']);
+      for (const h of landing) expect(h.beat).toBeCloseTo(arr.final!.beat, 9);
+      const sticks = of(arr, 'stick').map((h) => h.beat);
+      expect(sticks[0]).toBe(arr.startBeat);
+      for (const b of sticks) expect(b - pickup - Math.round(b - pickup)).toBeCloseTo(0, 9);
+    }
+  });
 });
 
 describe('the ending', () => {

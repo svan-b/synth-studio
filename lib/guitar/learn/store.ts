@@ -9,12 +9,13 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { hasSong, setOwnSongs } from '../content/catalog';
+import { hasSong, isBuiltIn, setOwnSongs } from '../content/catalog';
 import type { Song } from '../content/types';
 import { saveCopy, savedCopy } from '../native/bridge';
 import { dayKey, daysBetween } from '../util/emitter';
 import type { SongState } from './coach';
 import type { Block } from './planner';
+import { BAND_STEPS } from './songbook';
 import { newCard, review, type Outcome, type StoredCard } from './srs';
 
 export type Experience = 'new' | 'some' | 'returning';
@@ -162,8 +163,11 @@ interface State {
 
   saveMySong: (song: Song) => void;
   deleteMySong: (id: string) => void;
-  /** A song was played through with the band at `pct` percent of its speed, and this is how it felt. */
-  recordPlay: (id: string, pct: number, felt: 'rough' | 'nearly' | 'good') => PlayRecord;
+  /**
+   * A song was played through with the band at `pct` percent of its speed, and this is how it felt.
+   * `whole` is false when only one part of it was played: that moves the speed, but does not make it one of the learner's songs.
+   */
+  recordPlay: (id: string, pct: number, felt: 'rough' | 'nearly' | 'good', whole?: boolean) => PlayRecord;
   /** A piece was played cleanly at this speed. Returns whether it is a new best, and the best before. */
   recordSpeed: (id: string, bpm: number) => { best: boolean; before: number };
   /** Choose a song to learn, or let it go. */
@@ -350,7 +354,11 @@ export const useGuitar = create<State>()(
       speeds: {},
       picked: [],
 
-      saveMySong: (song) => set((s) => ({ mySongs: { ...s.mySongs, [song.id]: song } })),
+      // A song of the learner's own is kept under its own kind of id, and never under one the songbook uses, where it would never be seen.
+      saveMySong: (song) => {
+        if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || isBuiltIn(song.id)) return;
+        set((s) => ({ mySongs: { ...s.mySongs, [song.id]: song } }));
+      },
       deleteMySong: (id) =>
         set((s) => {
           const mySongs = { ...s.mySongs };
@@ -363,14 +371,17 @@ export const useGuitar = create<State>()(
           delete speeds[id];
           return { mySongs, songs, plays, speeds, picked: s.picked.filter((x) => x !== id) };
         }),
-      recordPlay: (id, pct, felt) => {
+      recordPlay: (id, pct, felt, whole = true) => {
         const prev = get().plays[id] ?? { times: 0, lastOn: dayKey(), pct, best: 0, good: 0 };
         const good = felt === 'good' ? (prev.pct === pct ? prev.good + 1 : 1) : 0;
-        // Felt good twice at a speed: a little faster next time. Rough: a little slower. Otherwise the same again.
+        // Felt good twice at a speed: the next step up next time. Rough: the step below. Otherwise the same again.
+        // The speed only ever moves along the steps the band offers.
+        const up = BAND_STEPS.find((p) => p > pct);
+        const down = BAND_STEPS.filter((p) => p < pct).pop();
         let next = pct;
-        if (felt === 'good' && good >= 2 && pct < 100) next = Math.min(100, pct + 10);
-        if (felt === 'rough' && pct > 50) next = Math.max(50, pct - 10);
-        const rec: PlayRecord = { times: prev.times + 1, lastOn: dayKey(), pct: next, best: felt === 'good' ? Math.max(prev.best, pct) : prev.best, good: next === pct ? good : 0 };
+        if (felt === 'good' && good >= 2 && up !== undefined) next = up;
+        if (felt === 'rough' && down !== undefined) next = down;
+        const rec: PlayRecord = { times: prev.times + 1, lastOn: dayKey(), pct: next, best: felt === 'good' && whole ? Math.max(prev.best, pct) : prev.best, good: next === pct ? good : 0 };
         set((s) => ({ plays: { ...s.plays, [id]: rec } }));
         return rec;
       },
@@ -457,7 +468,8 @@ export const useGuitar = create<State>()(
         if (!data) return false;
         const here = get().settings;
         // The learner's own songs come first, so what is kept about them is not thrown away as belonging to no song.
-        const mine = ownSongsFrom(data.mySongs);
+        // Songs written on this iPad stay, as they do through a fresh start: a backup made before they were written holds none of them.
+        const mine = { ...get().mySongs, ...ownSongsFrom(data.mySongs) };
         setOwnSongs(Object.values(mine));
         set({
           mySongs: mine,
@@ -556,6 +568,18 @@ export const useGuitar = create<State>()(
 // The catalog follows the learner's own songs as they are added, changed and removed.
 useGuitar.subscribe((s, prev) => {
   if (s.mySongs !== prev.mySongs) setOwnSongs(Object.values(s.mySongs));
+});
+
+// A song of the learner's own that is removed leaves today's session too, so carrying on never opens a song that is gone.
+useGuitar.subscribe((s, prev) => {
+  const at = s.sessionAt;
+  if (s.mySongs === prev.mySongs || !at) return;
+  const gone = (b: Block) => (b.kind === 'song' || b.kind === 'band') && prev.mySongs[b.id] !== undefined && s.mySongs[b.id] === undefined;
+  if (!at.blocks.some(gone)) return;
+  const blocks = at.blocks.filter((b) => !gone(b));
+  // The place moves back by the parts taken out ahead of it.
+  const index = at.index - at.blocks.slice(0, at.index).filter(gone).length;
+  useGuitar.setState({ sessionAt: blocks.length > 0 ? { ...at, blocks, index } : null });
 });
 
 // In a browser, another tab of the app may save progress. Take it in, so this tab does not later write over it with what it knew before.

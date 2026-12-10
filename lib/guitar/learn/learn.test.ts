@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { lessonOrder, songInfo } from '../content/catalog';
+import { chordsKnown, getSong, lessonOrder, setOwnSongs, songInfo, songScore } from '../content/catalog';
+import type { Shelf, Song } from '../content/types';
 import type { FollowResult } from '../engine/follow';
 import { applyResult, isKept, jumpTo, newSongState, nextTask, planOutline, skipTask, songProgress, type SongState } from './coach';
 import { milestones } from './milestones';
-import { DRILL_LESSON, openDrills, planDay } from './planner';
+import { DRILL_LESSON, currentSong, openDrills, pickedSong, planDay, waitingSongs } from './planner';
+import { chordNote, chordsToCome, eraDistance, isOpen, readyTonight, songbook } from './songbook';
+import type { LessonProgress, PlayRecord } from './store';
 import { isDue, newCard, review } from './srs';
 import { daysAway, daysThisWeek, exportData, readBackup, useGuitar } from './store';
 
@@ -35,6 +38,7 @@ function result(over: Partial<FollowResult> = {}): FollowResult {
     clean: true,
     cutShort: false,
     earlyStrikes: 0,
+    stoodIn: 0,
     quietNotes: [],
     ...over,
   };
@@ -139,6 +143,96 @@ describe('the daily plan', () => {
     expect(openDrills({})).toEqual([]);
     const after = Object.fromEntries(Object.values(DRILL_LESSON).map((id) => [id, { done: true, step: 0 }]));
     expect(openDrills(after).sort()).toEqual(['changes', 'ear', 'recall', 'rhythm']);
+  });
+
+  const firstFive = () => Object.fromEntries(lessonOrder().slice(0, 5).map((id) => [id, { done: true, doneOn: '2026-12-01', step: 0 }]));
+  const solid = (): PlayRecord => ({ times: 4, lastOn: '2026-11-20', pct: 100, best: 100, good: 2 });
+
+  it('lets a picked riff played round at its written speed give way to the pick before it', () => {
+    const speeds = { 'hava-nagila': { best: getSong('hava-nagila').tempo, lastOn: '2026-12-01', history: [] } };
+    expect(pickedSong(['shenandoah', 'hava-nagila'], {}, {}, speeds)).toBe('shenandoah');
+    const plan = planDay({ minutes: 20, lessons: firstFive(), songs: {}, cards: {}, days: { '2026-12-01': {} }, picked: ['shenandoah', 'hava-nagila'], speeds, now: day('2026-12-02') });
+    expect(plan.blocks.some((b) => b.id === 'hava-nagila')).toBe(false);
+    expect(plan.blocks.find((b) => b.id === 'shenandoah')?.detail).toMatch(/^Your choice/);
+  });
+
+  it('counts a course song made his with the band as learned, so it neither waits nor holds back a lesson', () => {
+    const lessons = firstFive();
+    expect(waitingSongs(lessons, {}).length).toBeGreaterThanOrEqual(4);
+    const plays = Object.fromEntries(waitingSongs(lessons, {}).map((id) => [id, solid()]));
+    expect(waitingSongs(lessons, {}, plays)).toEqual([]);
+    expect(currentSong(lessons, {}, plays)).toBeNull();
+    const plan = planDay({ minutes: 20, lessons, songs: {}, cards: {}, days: { '2026-12-01': {} }, plays, now: day('2026-12-02') });
+    expect(plan.held).toBeNull();
+    expect(plan.blocks.some((b) => b.kind === 'lesson')).toBe(true);
+    expect(plan.blocks.some((b) => b.detail === 'Start learning this song')).toBe(false);
+  });
+
+  it('never brings the same song twice into one session', () => {
+    const lessons = firstFive();
+    const own = waitingSongs(lessons, {})[1];
+    const plan = planDay({ minutes: 30, lessons, songs: {}, cards: {}, days: { '2026-12-01': {} }, picked: [own], now: day('2026-12-02') });
+    expect(plan.blocks.filter((b) => b.id === own)).toHaveLength(1);
+    const ids = plan.blocks.filter((b) => b.kind === 'song' || b.kind === 'band').map((b) => b.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('ends on a tune made his with the band by playing it with the band again', () => {
+    const plan = planDay({ minutes: 30, lessons: firstFive(), songs: {}, cards: {}, days: { '2026-12-01': {} }, plays: { 'aura-lee': solid() }, now: day('2026-12-02') });
+    const last = plan.blocks[plan.blocks.length - 1];
+    expect(last).toMatchObject({ kind: 'band', id: 'aura-lee' });
+  });
+});
+
+describe('the songbook as the learner meets it', () => {
+  const upTo = (n: number): Record<string, LessonProgress> => Object.fromEntries(lessonOrder().slice(0, n).map((id) => [id, { done: true, step: 0 }]));
+
+  it('puts a song one chord away only for a chord a lesson ahead teaches, and only when that chord opens it', () => {
+    const taught = new Set(lessonOrder().flatMap((_, i) => Array.from(chordsToCome(upTo(i)).keys())));
+    for (let n = 0; n <= lessonOrder().length; n++) {
+      const lessons = upTo(n);
+      const known = chordsKnown((id) => lessons[id]?.done === true);
+      const comes = chordsToCome(lessons);
+      const book = songbook({ known, lessons, songs: {}, plays: {}, picked: [] });
+      for (const { song, chord } of book.near) {
+        expect(taught.has(chord), `${song.id} waits on ${chord}`).toBe(true);
+        expect(comes.has(chord), `${song.id} waits on ${chord}`).toBe(true);
+        expect(isOpen(song, { known: [...known, chord], lessons }), `${song.id} opens with ${chord}`).toBe(true);
+      }
+      // Soonest in the course first.
+      const at = book.near.map((x) => comes.get(x.chord) ?? 99);
+      expect(at).toEqual(at.slice().sort((a, b) => a - b));
+    }
+    // A picked piece waits on its own lesson, not on a chord.
+    const afterG = upTo(lessonOrder().indexOf('g-chord') + 1);
+    const book = songbook({ known: chordsKnown((id) => afterG[id]?.done === true), lessons: afterG, songs: {}, plays: {}, picked: [] });
+    expect(book.near.some((x) => x.song.id === 'evening-song-picked')).toBe(false);
+  });
+
+  it('says plainly when the lessons do not teach a chord', () => {
+    const comes = new Map([['F', 20]]);
+    expect(chordNote(['F'], comes)).toBe('It uses F, which is still to come in the lessons. You can try it now all the same.');
+    expect(chordNote(['B7'], comes)).toBe('It uses B7, which the lessons do not teach. Its shape is drawn above. You can try it now all the same.');
+    expect(chordNote(['F', 'B7', 'Dm'], comes)).toMatch(/^It uses F, B7 and Dm\. F is still to come in the lessons\. The lessons do not teach B7 and Dm\. Their shapes/);
+  });
+
+  it('keeps his own songs not yet begun in sight, ahead of the few from the book', () => {
+    const s = (id: string, shelf: Shelf) => ({ id, shelf, title: id }) as unknown as Song;
+    const ready = [s('my-a', 'mine'), s('my-b', 'mine'), s('my-c', 'mine'), s('f1', 'folk'), s('f2', 'folk'), s('s1', 'styles'), s('j1', 'jams')];
+    expect(readyTonight({ set: [], learning: [], ready, near: [], later: [] }).map((x) => x.id)).toEqual(['my-a', 'my-b', 'my-c', 'f1']);
+    expect(readyTonight({ set: [], learning: [], ready: ready.slice(3), near: [], later: [] }).map((x) => x.id)).toEqual(['f1', 's1', 'j1', 'f2']);
+  });
+
+  it('treats a learner who would rather not say when he was twenty as one who has not said', () => {
+    const song = getSong('hava-nagila');
+    expect(eraDistance(song, 0)).toBe(eraDistance(song, undefined));
+    expect(eraDistance(song, 1960)).toBe(0);
+  });
+
+  it('keeps the music of the songbook\'s own my-bonnie when his own songs change', () => {
+    const before = songScore('my-bonnie');
+    setOwnSongs([]);
+    expect(songScore('my-bonnie')).toBe(before);
   });
 });
 
@@ -253,6 +347,75 @@ describe('what is kept of a lesson', () => {
     expect(kept.skipped).toBe(true);
     expect(kept.done).toBe(true);
     expect(kept.step).toBe(1);
+  });
+});
+
+describe('playing with the band', () => {
+  it('moves the speed along the steps the band offers, and never off them', () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    const id = 'band-steps';
+    expect(s.recordPlay(id, 75, 'rough').pct).toBe(60);
+    // Nothing below the slowest step.
+    expect(s.recordPlay(id, 60, 'rough').pct).toBe(60);
+    expect(s.recordPlay(id, 60, 'good').pct).toBe(60);
+    expect(s.recordPlay(id, 60, 'good').pct).toBe(75);
+    expect(s.recordPlay(id, 75, 'good').pct).toBe(75);
+    expect(s.recordPlay(id, 75, 'good').pct).toBe(90);
+    expect(s.recordPlay(id, 90, 'nearly').pct).toBe(90);
+    expect(s.recordPlay(id, 90, 'good').pct).toBe(90);
+    expect(s.recordPlay(id, 90, 'good').pct).toBe(100);
+    expect(s.recordPlay(id, 100, 'good').pct).toBe(100);
+    expect(s.recordPlay(id, 100, 'good').pct).toBe(100);
+    expect(useGuitar.getState().plays[id].best).toBe(100);
+  });
+
+  it('brings a speed kept from before the steps back onto them', () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    useGuitar.setState({ plays: { a: { times: 3, lastOn: '2026-11-01', pct: 65, best: 0, good: 0 }, b: { times: 3, lastOn: '2026-11-01', pct: 85, best: 85, good: 0 } } });
+    expect(s.recordPlay('a', 65, 'rough').pct).toBe(60);
+    s.recordPlay('b', 85, 'good');
+    expect(s.recordPlay('b', 85, 'good').pct).toBe(90);
+  });
+
+  it('does not count one part played as the whole song', () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    const rec = s.recordPlay('band-part', 90, 'good', false);
+    expect(rec.best).toBe(0);
+    expect(rec.times).toBe(1);
+    expect(s.recordPlay('band-part', 90, 'good').best).toBe(90);
+  });
+});
+
+describe('a song of his own taken out', () => {
+  const own = (id: string) => ({ id, title: 'Annie', origin: 'mine', stage: 1, kind: 'strum' as const, key: 'G', time: [4, 4] as [number, number], tempo: 90, chart: 'G | C | G | D', strum: 'D.D.D.D.', shelf: 'mine' as const });
+  const block = (kind: 'song' | 'band' | 'lesson', id: string) => ({ kind, id, minutes: 5, title: id, detail: '' });
+
+  it("leaves today's session too, and the place moves back with it", () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    useGuitar.setState({ mySongs: {} });
+    s.saveMySong(own('my-annie'));
+    s.saveMySong(own('my-kept'));
+    s.setSessionAt({ day: '2026-12-10', blocks: [block('lesson', 'first-chord'), block('band', 'my-annie'), block('song', 'my-kept'), block('song', 'my-annie')], index: 2, opened: 2 });
+    s.deleteMySong('my-annie');
+    const at = useGuitar.getState().sessionAt!;
+    expect(at.blocks.map((b) => b.id)).toEqual(['first-chord', 'my-kept']);
+    expect(at.index).toBe(1);
+    useGuitar.setState({ mySongs: {} });
+  });
+
+  it('is kept through restoring a backup made before it was written', () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    useGuitar.setState({ mySongs: {} });
+    const backup = exportData();
+    s.saveMySong(own('my-later'));
+    expect(s.importData(backup)).toBe(true);
+    expect(useGuitar.getState().mySongs['my-later']?.title).toBe('Annie');
+    useGuitar.setState({ mySongs: {} });
   });
 });
 

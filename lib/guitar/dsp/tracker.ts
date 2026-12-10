@@ -107,6 +107,28 @@ const GROUP_MAX_S = 0.3;
 const CLICK_SHARE = 0.65;
 /** A click spreads a little beyond the band that is blanked. This allows for the rest. */
 const CLICK_SKIRT = 1.25;
+/**
+ * The level the detector works at. It was measured on recordings made close
+ * to the guitar, where a firm strum peaks near this (block RMS). An iPad on a
+ * stand an arm's length away hears the same guitar twenty to thirty decibels
+ * more quietly, so the input is brought to this level first. The gain moves
+ * slowly, so it never changes the sound within the moment a strike is judged.
+ */
+const LEVEL_REF = 0.02;
+const GAIN_MIN = 0.25;
+const GAIN_MAX = 60;
+/** After the gain, the quiet of the room stays below this block RMS, so hiss is never raised to the level of playing. */
+const NOISE_CEIL = 0.004;
+/** How fast the gain may rise, and fall, in decibels a second. */
+const GAIN_UP_DB = 6;
+const GAIN_DOWN_DB = 15;
+/** How fast the remembered level of the playing fades when nothing is played, in decibels a second. */
+const PLAY_FADE_DB = 1.5;
+/** How fast the level taken for the room may rise, in decibels a second. */
+const NOISE_RISE_DB = 1;
+/** Seconds of history for the quietest level, which is the room. */
+const NOISE_SPAN_S = 8;
+
 /** Semitone distances to the 2nd through 8th harmonics. */
 const HARMONIC_STEPS = [12, 19, 24, 28, 31, 34, 36];
 const HARMONIC_NUMBER: Record<number, number> = { 12: 2, 19: 3, 24: 4, 28: 5, 31: 6, 34: 7, 36: 8 };
@@ -170,6 +192,21 @@ export class GuitarTracker {
   tuningCents = 0;
   /** Input level of the latest block in dBFS, for a level meter. */
   levelDb = -100;
+  /**
+   * The gain that brings the guitar to the level the detector works at. It
+   * starts where an iPad at arm's length usually needs it, and is carried
+   * from one opening of the microphone to the next.
+   */
+  gain = 8;
+  /** Hold the gain where it is, for tests that measure one stage alone. */
+  fixedGain = false;
+  /** The quiet of the room, as block RMS before the gain. */
+  noiseRms = 0;
+  /** The level of recent playing, as block RMS before the gain. */
+  playRms = 0;
+  /** The level the gain aims for. Kept adjustable for the evaluation. */
+  levelRef = LEVEL_REF;
+  noiseCeil = NOISE_CEIL;
   /** Ignore anything struck before this time (used while the app itself plays). */
   suppressUntil = -Infinity;
   /**
@@ -222,6 +259,10 @@ export class GuitarTracker {
   private groupStart = -Infinity;
   private groupLast = -Infinity;
 
+  private levelSum = 0;
+  private levelCount = 0;
+  private readonly quiet: number[] = [];
+
   private jobs: Array<{ onset: number; due: number; click: boolean }> = [];
   /** Strikes waiting for the longer look that names their chord. */
   private strikeJobs: Array<{ onset: number; due: number; time: number; strength: number; novelty: number; quick: number[] }> = [];
@@ -252,8 +293,8 @@ export class GuitarTracker {
   /** Onset sample indexes found so far, kept for tests and tuning. */
   readonly onsetLog: number[] = [];
   /** How sharp a rise counts as a new strike: a fixed floor plus a multiple of the recent typical level. */
-  onsetFloor = 4;
-  onsetRatio = 2;
+  onsetFloor = 3.5;
+  onsetRatio = 1.6;
   /** How a strike's chroma is made. Kept adjustable for the evaluation. */
   chromaMode: 'compressed' | 'linear' | 'salience' = 'compressed';
   chromaMaxHz = CHROMA_MAX_HZ;
@@ -281,7 +322,9 @@ export class GuitarTracker {
 
     this.blockStartIndex = this.count;
     this.blockStartTime = startTime;
-    this.push(samples);
+    const g0 = this.gain;
+    this.follow(sumSq, samples.length);
+    this.push(samples, g0, this.gain);
 
     const out: Detected[] = [];
     while (this.count >= this.fluxEnd) {
@@ -311,27 +354,66 @@ export class GuitarTracker {
     return this.blockStartTime + (index - this.blockStartIndex) / this.rate;
   }
 
-  private push(samples: Float32Array): void {
+  /**
+   * Follow the level of the room and of the playing, in steps of about a
+   * fiftieth of a second, and move the gain toward what brings the playing
+   * to the working level without raising the room above its ceiling.
+   */
+  private follow(sumSq: number, n: number): void {
+    const inRate = this.rate * this.decimate;
+    this.levelSum += sumSq;
+    this.levelCount += n;
+    const step = 0.02 * inRate;
+    if (this.levelCount < step) return;
+    const rms = Math.sqrt(this.levelSum / this.levelCount);
+    const dt = this.levelCount / inRate;
+    this.levelSum = 0;
+    this.levelCount = 0;
+    // The room: the quietest moments of the last few seconds.
+    this.quiet.push(rms);
+    const keep = Math.round(NOISE_SPAN_S / dt);
+    while (this.quiet.length > keep) this.quiet.shift();
+    let low = Infinity;
+    for (const q of this.quiet) if (q < low) low = q;
+    // It may fall at once, but rises only slowly: in steady strumming the
+    // quietest moment is the ringing of the strings, not the room.
+    const rise = Math.pow(10, (NOISE_RISE_DB * dt) / 20);
+    this.noiseRms = this.noiseRms === 0 ? low : Math.min(low, this.noiseRms * rise);
+    // The playing: its loudest recent moment, fading slowly when he stops.
+    const fade = Math.pow(10, (-PLAY_FADE_DB * dt) / 20);
+    this.playRms = Math.max(rms, this.playRms * fade, 4 * this.noiseRms);
+    if (this.fixedGain) return;
+    const want = Math.max(GAIN_MIN, Math.min(GAIN_MAX, this.levelRef / Math.max(1e-7, this.playRms), this.noiseCeil / Math.max(1e-7, this.noiseRms)));
+    const now = 20 * Math.log10(this.gain);
+    const to = 20 * Math.log10(Math.max(GAIN_MIN, want));
+    const next = to > now ? Math.min(to, now + GAIN_UP_DB * dt) : Math.max(to, now - GAIN_DOWN_DB * dt);
+    this.gain = Math.pow(10, next / 20);
+  }
+
+  private push(samples: Float32Array, g0 = 1, g1 = g0): void {
+    // The gain glides from its old value to its new one across the block.
+    const n = samples.length;
+    const dg = (g1 - g0) / Math.max(1, n);
     if (this.decimate === 1) {
-      for (let i = 0; i < samples.length; i++) {
-        this.ring[this.count % RING] = samples[i];
+      for (let i = 0; i < n; i++) {
+        this.ring[this.count % RING] = samples[i] * (g0 + dg * i);
         this.count++;
       }
       return;
     }
     const taps = this.taps;
     const tl = this.tail.length;
-    const tmp = new Float32Array(tl + samples.length);
+    const tmp = new Float32Array(tl + n);
     tmp.set(this.tail, 0);
-    tmp.set(samples, tl);
+    for (let i = 0; i < n; i++) tmp[tl + i] = samples[i] * (g0 + dg * i);
     let i = this.phase;
-    for (; i < samples.length; i += 2) {
+    for (; i < n; i += 2) {
       let acc = 0;
       for (let j = 0; j < taps.length; j++) acc += taps[j] * tmp[i + j];
       this.ring[this.count % RING] = acc;
       this.count++;
     }
-    this.phase = i - samples.length;
+    this.phase = i - n;
     this.tail = tmp.slice(tmp.length - tl);
   }
 

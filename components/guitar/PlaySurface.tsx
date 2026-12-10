@@ -420,7 +420,10 @@ export default function PlaySurface(props: SurfaceProps) {
   const withBand = mode === 'listen' && props.band !== undefined && !held;
   const underWay = (mode === 'tempo' && (phase === 'countin' || phase === 'playing')) || withBand;
   // Which part of the song is playing, where the song has named parts: the verse, the chorus.
-  const partNow = withBand && props.band?.parts && current !== null && score.steps[current] ? (props.band.parts.find((p) => score.steps[current].measure + 1 >= p.from && score.steps[current].measure + 1 <= p.to)?.name ?? null) : null;
+  // Under a tune the parts are counted in the band's bars, which begin at the tune's first full bar, after any pickup.
+  const barShift = props.band?.backing && score.pickup > 0 ? 1 : 0;
+  const barNow = current !== null && score.steps[current] ? Math.max(1, score.steps[current].measure + 1 - barShift) : null;
+  const partNow = withBand && props.band?.parts && barNow !== null ? (props.band.parts.find((p) => barNow >= p.from && barNow <= p.to)?.name ?? null) : null;
   useEffect(() => {
     setFocus(underWay);
     return () => setFocus(false);

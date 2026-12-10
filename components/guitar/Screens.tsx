@@ -10,6 +10,7 @@ import { listener } from '@/lib/guitar/input/listen';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { milestones } from '@/lib/guitar/learn/milestones';
 import { DRILL_LABEL, DRILL_LESSON, SONGS_IN_HAND, planDay, planMinutes, type Block, type DrillKind } from '@/lib/guitar/learn/planner';
+import { ERAS, eraLabel } from '@/lib/guitar/learn/songbook';
 import { canSpeak, speak, stopSpeaking } from '@/lib/guitar/audio/speech';
 import { daysAway, daysPlayed, daysThisWeek, exportData, readBackup, textSizeOf, totalMinutes, useGuitar, type ThemeChoice } from '@/lib/guitar/learn/store';
 import { clearTakes, exportTake, loadTake, playTake } from '@/lib/guitar/learn/takes';
@@ -87,6 +88,7 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const drills = useGuitar((s) => s.drills);
   const picked = useGuitar((s) => s.picked);
   const plays = useGuitar((s) => s.plays);
+  const speeds = useGuitar((s) => s.speeds);
   const sessionDoneOn = useGuitar((s) => s.sessionDoneOn);
   const sessionAt = useGuitar((s) => s.sessionAt);
   const doneToday = sessionDoneOn === today;
@@ -94,8 +96,8 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const resume = !doneToday && sessionAt && sessionAt.day === today && sessionAt.index > 0 && sessionAt.index < sessionAt.blocks.length ? sessionAt : null;
   // The plan is made again when the day changes, as when the iPad has sat overnight with the app open.
   const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, picked, plays, again: doneToday, now: new Date(today + 'T12:00:00') }),
-    [profile.minutes, lessons, songs, cards, days, drills, picked, plays, doneToday, today],
+    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, again: doneToday, now: new Date(today + 'T12:00:00') }),
+    [profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, doneToday, today],
   );
   const plan = day.blocks;
   const minutesToday = Math.round((days[today]?.seconds ?? 0) / 60);
@@ -748,6 +750,21 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
             }}
             className="h-12 rounded-2xl border border-os-line bg-os-bg px-3 text-[1.1rem]"
           />
+        </Row>
+        <Row title="When you were twenty" text="Songs from those years come first in the songbook.">
+          <select
+            aria-label="When you were twenty"
+            value={profile.twentyIn ? String(profile.twentyIn) : ''}
+            onChange={(e) => setProfile({ twentyIn: e.target.value ? Number(e.target.value) : 0 })}
+            className="h-12 rounded-2xl border border-os-line bg-os-bg px-3 text-[1.1rem]"
+          >
+            <option value="">Not said</option>
+            {ERAS.map((y) => (
+              <option key={y} value={String(y)}>
+                {eraLabel(y)}
+              </option>
+            ))}
+          </select>
         </Row>
         {native && (
           <Row

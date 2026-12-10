@@ -39,18 +39,24 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
   const logPractice = useGuitar((s) => s.logPractice);
   const away = useFocus();
   useWakeLock(true);
-  useListening(true);
+  // Where the app cannot hear, it says so itself, above the microphone's own message.
+  const { ask } = useListening(true);
   usePracticeTimer((seconds, first) => logPractice(seconds, 0, first ? 1 : 0));
 
+  // A jam is chords, a riff is notes. The words follow what is on the screen.
+  const strummed = song.kind === 'strum';
+  const what = strummed ? 'chords' : 'notes';
   const slow = Math.round(song.slow ?? song.tempo * 0.6);
+  // The best speed is held to the written one, as the ladder is, even where an older version or a backup kept a faster one.
+  const kept = Math.min(song.tempo, record?.best ?? 0);
   // A piece met before starts a little under the best speed, to warm up into it. A new one starts with the notes alone.
-  const [bpm, setBpm] = useState(() => (record ? Math.max(slow, record.best - 2 * STEP) : slow));
+  const [bpm, setBpm] = useState(() => (record ? Math.min(song.tempo, Math.max(slow, kept - 2 * STEP)) : slow));
   const [stage, setStage] = useState<'notes' | 'speed'>(record ? 'speed' : 'notes');
   const [run, setRun] = useState(0);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [misses, setMisses] = useState(0);
   const [today, setToday] = useState(0);
-  const [startBest] = useState(record?.best ?? 0);
+  const [startBest] = useState(kept);
   const [gate, setGate] = useState<(() => void) | null>(null);
   const [hearing, setHearing] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -78,13 +84,17 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
         if (ok) instrument.chime();
         setVerdict(
           ok
-            ? { ok: true, text: 'Those are the notes. Now with the click, slowly.', sub: `It starts at ${slow} beats a minute, and goes up a little each clean time through.`, go: 'Go on' }
-            : { ok: false, text: 'Once more in your own time. The music waits for each note.', sub: null, go: 'Again' },
+            ? { ok: true, text: `Those are the ${what}. Now with the click, slowly.`, sub: `It starts at ${slow} beats a minute, and goes up a little each clean time through.`, go: 'Go on' }
+            : { ok: false, text: `Once more in your own time. The music waits for each ${strummed ? 'chord' : 'note'}.`, sub: null, go: 'Again' },
         );
         if (ok) setStage('speed');
         return;
       }
-      const clean = result.accuracy >= 0.9 && result.onTime >= 0.7 && result.extraStrikes <= 2;
+      // A strum in a rest is the commonest slip in a pattern. A long loop of strums is allowed a few more of them than a short riff.
+      const extrasOk = result.extraStrikes <= Math.max(2, Math.round(result.totalSteps * 0.05));
+      // A note taken on trust, a pluck in time that could not be made out, is fine now and then. Most of a run on trust is not yet clean.
+      const heardOk = result.stoodIn <= Math.floor(result.totalSteps / 4);
+      const clean = result.accuracy >= 0.9 && result.onTime >= 0.7 && extrasOk && heardOk;
       if (clean) {
         const { best, before } = recordSpeed(songId, bpm);
         instrument.chime();
@@ -107,21 +117,28 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
         setMisses(twice ? 0 : misses + 1);
         setVerdict({
           ok: false,
-          text: result.accuracy < 0.9 ? `Not quite clean at ${bpm}.` : `The notes were there at ${bpm}, a little off the click.`,
+          text:
+            result.accuracy < 0.9
+              ? `Not quite clean at ${bpm}.`
+              : !extrasOk
+                ? `The ${what} were all there at ${bpm}, with a few extra strums.`
+                : !heardOk
+                  ? `You were in time at ${bpm}, but I could not make out every note. Pick each one a little more firmly.`
+                  : `The ${what} were there at ${bpm}, a little off the click.`,
           sub: down < bpm ? `Back to ${down} for a moment.` : 'Same speed again.',
           go: 'Again',
         });
         setBpm(down);
       }
     },
-    [bpm, hearing, misses, recordSpeed, slow, song.tempo, songId, stage],
+    [bpm, hearing, misses, recordSpeed, slow, song.tempo, songId, stage, strummed, what],
   );
 
-  const best = Math.max(record?.best ?? 0, today);
+  const best = Math.max(kept, today);
   const primary: PrimaryAction | null = verdict
     ? { label: verdict.go, onClick: next, auto: 3 }
     : gate && !hearing
-      ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: 'or play one note' }
+      ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: strummed ? 'or strum once' : 'or play one note' }
       : null;
 
   if (stopped) {
@@ -137,7 +154,9 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
               </p>
             </>
           ) : (
-            <p className="os-say max-w-2xl">It will be a little easier tomorrow. Fingers learn a pattern overnight.</p>
+            <p className="os-say max-w-2xl">
+              {ask ? 'Nothing was heard this time. Let the app use the microphone, and it can keep your speed.' : 'It will be a little easier tomorrow. Fingers learn a pattern overnight.'}
+            </p>
           )}
         </div>
         <ActionBar
@@ -172,8 +191,18 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
         )}
       </header>
       <StageMessage
-        text={verdict ? verdict.text : hearing ? 'Listen.' : stage === 'notes' ? 'First the notes, in your own time. The music waits for you.' : `Round again at ${bpm} beats a minute.`}
-        sub={verdict ? verdict.sub : stage === 'speed' && !hearing ? (song.note ?? null) : null}
+        text={
+          verdict
+            ? verdict.text
+            : hearing
+              ? 'Listen.'
+              : ask
+                ? 'The app cannot hear your guitar yet. It needs the microphone.'
+                : stage === 'notes'
+                  ? `First the ${what}, in your own time. The music waits for you.`
+                  : `Round again at ${bpm} beats a minute.`
+        }
+        sub={verdict ? verdict.sub : stage === 'speed' && !hearing && !ask ? (song.note ?? null) : null}
         tone={verdict ? (verdict.ok ? 'ok' : 'hint') : undefined}
       />
       <div className="min-h-0 flex-1">
@@ -193,8 +222,9 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
       <ActionBar
         extras={[
           {
-            label: hearing ? 'Stop' : 'Hear it',
-            icon: <Icon.Ear size={20} />,
+            // Its own words while the example plays, so it is never taken for the Stop that ends the visit.
+            label: hearing ? 'Back to playing' : 'Hear it',
+            icon: hearing ? undefined : <Icon.Ear size={20} />,
             onClick: () => {
               setVerdict(null);
               setHearing((h) => !h);
@@ -202,9 +232,16 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
             },
           },
           stage === 'speed' && bpm > slow ? { label: 'Slower', onClick: () => { setVerdict(null); setBpm((b) => Math.max(slow, b - STEP)); setRun((r) => r + 1); } } : null,
-          stage === 'notes' ? { label: 'I know the notes', onClick: () => { setVerdict(null); setStage('speed'); setRun((r) => r + 1); } } : null,
+          stage === 'notes' && !ask ? { label: `I know the ${what}`, onClick: () => { setVerdict(null); setStage('speed'); setRun((r) => r + 1); } } : null,
         ]}
-        skip={{ label: 'Stop', onClick: () => setStopped(true) }}
+        // Stopping ends any example too, so Keep going returns to playing.
+        skip={{
+          label: 'Stop',
+          onClick: () => {
+            setHearing(false);
+            setStopped(true);
+          },
+        }}
         primary={primary}
         retry={verdict && !verdict.ok ? next : null}
       />
