@@ -37,6 +37,12 @@ function x(token: string, n: number): string {
   return [token, ...Array.from({ length: n - 1 }, () => plain)].join(' ');
 }
 
+/** A measure played n times. A fingering is kept on the first only. */
+function rep(measure: string, n: number): string {
+  const plain = measure.replace(/:[1-5]+/g, '');
+  return [measure, ...Array.from({ length: n - 1 }, () => plain)].join(' | ');
+}
+
 function course(id: string): Piece {
   const p = PIECES.find((x) => x.id === id);
   if (!p) throw new Error(`No course piece ${id}`);
@@ -176,6 +182,142 @@ const ENT_LH = [
   'A2e:5 A3+C4+F4e:421 Ab2e:5 Ab3+C4+F4e:421',
   'G2e:5 G3+C4+E4e:421 G2e:5 G3+B3e:21',
   'C3e:1 G2e:2 C2q:5',
+].join(' | ');
+
+// ------------------------------------------------------------ Rondo alla Turca
+// Mozart, Sonata K. 331, third movement, the first section: its measures 1 to 24 with their pickups.
+// The grace notes in measures 5 to 7 and the trill in measure 23 are left out. Nothing else is changed.
+
+const TURCA_1_RH =
+  'B4s:4 A4s:3 G#4s:2 A4s:1 | C5e:3 re D5s:3 C5s:2 B4s:1 C5s:2 | E5e:4 re F5s:4 E5s:3 D#5s:2 E5s:1 | B5s:4 A5s:3 G#5s:2 A5s:1 B5s:4 A5s:3 G#5s:2 A5s:1 | C6q:3 A5e:2 C6e:4 | B5e:5 F#5+A5e:24 E5+G5e:13 F#5+A5e:24 | B5e:5 F#5+A5e E5+G5e F#5+A5e | B5e:5 F#5+A5e:24 E5+G5e:13 D#5+F#5e:12 | E5q:1';
+const TURCA_1_LH =
+  'rq | A3e:5 C4+E4e:31 C4+E4e C4+E4e | A3e C4+E4e C4+E4e C4+E4e | A3e C4+E4e A3e C4+E4e | A3e C4+E4e C4+E4e C4+E4e | E3e:5 B3+E4e:21 B3+E4e B3+E4e | E3e B3+E4e B3+E4e B3+E4e | E3e:5 B3+E4e:21 B2e:5 B3e:1 | E3q:2';
+const TURCA_2_RH =
+  'C5+E5e:13 D5+F5e:24 | E5+G5e:35 E5+G5e A5s:5 G5s:4 F5s:3 E5s:2 | B4+D5e:13 G4e:1 C5+E5e:13 D5+F5e:24 | E5+G5e:35 E5+G5e A5s:5 G5s:4 F5s:3 E5s:2 | B4+D5q:13 A4+C5e:13 B4+D5e:24 | C5+E5e:35 C5+E5e F5s:5 E5s:4 D5s:3 C5s:2 | G#4+B4e:13 E4e:1 A4+C5e:13 B4+D5e:24 | C5+E5e:35 C5+E5e F5s:5 E5s:4 D5s:3 C5s:2 | G#4+B4q:13 B4s:4 A4s:3 G#4s:2 A4s:1 | C5e:3 re D5s:3 C5s:2 B4s:1 C5s:2 | E5e:4 re F5s:4 E5s:3 D#5s:2 E5s:1 | B5s:4 A5s:3 G#5s:2 A5s:1 B5s:4 A5s:3 G#5s:2 A5s:1 | C6e:3 re A5e:1 B5e:2 | C6e:5 B5e:4 A5e:3 G#5e:2 | A5e:3 E5e:1 F5e:2 D5e:1 | C5q:3 B4q:2 | A4q:1';
+const TURCA_2_LH =
+  'rq | C3e:5 C4e:1 E3e:5 E4e:1 | G3q:2 rq | C3e:5 C4e:1 E3e:5 E4e:1 | G3q:2 rq | A2e:5 A3e:1 C3e:5 C4e:1 | E3q:2 rq | A2e:5 A3e:1 C3e:5 C4e:1 | E3q:2 rq | A3e:5 C4+E4e:31 C4+E4e C4+E4e | A3e C4+E4e C4+E4e C4+E4e | A3e C4+E4e A3e C4+E4e | F3e:5 A3+D#4e:31 A3+D#4e A3+D#4e | E3e:5 A3+E4e:21 D3e:5 F3+B3e:31 | C3e:5 E3+A3e:31 D3e:5 F3+B3e:31 | E3+A3e:52 E3+A3e E3+G#3e:53 E3+G#3e | A2+A3q:51';
+const TURCA_NEEDS = ['minor-keys', 'sixteenths', 'accidentals'];
+
+// ----------------------------------------------------------- Mozart, Sonata in C
+// K. 545, first movement, measures 1 to 12, as written. The trill in measure 4 is left out.
+
+const K545_RH =
+  'C5h:1 E5q:3 G5q:5 | B4q.:1 C5s:2 D5s:3 C5q:2 rq | A5h:4 G5q:3 C6q:5 | G5q:3 F5e:2 E5s:1 F5s:2 E5q:1 rq | A4e:1 B4s:2 C5s:3 D5s:1 E5s:2 F5s:3 G5s:4 A5s:5 G5s:4 F5s:3 E5s:2 D5s:1 C5s:3 B4s:2 A4s:1 | G4e:1 A4s:2 B4s:3 C5s:1 D5s:2 E5s:3 F5s:4 G5s:5 F5s:4 E5s:3 D5s:2 C5s:1 B4s:3 A4s:2 G4s:1 | F4e:1 G4s:2 A4s:3 B4s:1 C5s:2 D5s:3 E5s:4 F5s:5 E5s:4 D5s:3 C5s:2 B4s:1 A4s:3 G4s:2 F4s:1 | E4e:1 F4s:2 G4s:3 A4s:1 B4s:2 C5s:3 D5s:4 E5s:5 D5s:4 C5s:3 B4s:2 A4s:1 G4s:3 F4s:2 E4s:1 | D4e:1 E4s:2 F4s:3 G4s:1 A4s:2 B4s:3 C#5s:4 D5s:5 A4s:1 B4s:2 C#5s:3 D5s:1 E5s:2 F5s:3 G5s:4 | A5s:1 B5s:2 C6s:3 B5s:2 A5s:1 G5s:4 F5s:3 E5s:2 F5s:3 G5s:4 A5s:5 G5s:4 F5s:3 E5s:2 D5s:1 C5s:2 | B4e:1 G5e:5 E5e:3 C5e:1 D5e:2 G5e:5 E5e:3 C5e:1 | D5q:2 B4+D5+G5q:125 G4q:1 rq';
+const K545_LH =
+  'C4e:5 G4e:1 E4e:3 G4e:1 C4e G4e E4e G4e | D4e:4 G4e:1 F4e:2 G4e:1 C4e:5 G4e:1 E4e:3 G4e:1 | C4e:5 A4e:1 F4e:2 A4e:1 C4e:5 G4e:1 E4e:3 G4e:1 | B3e:5 G4e:1 D4e:3 G4e:1 C4e:5 G4e:1 E4e:3 G4e:1 | F4q:1 rh F3+C4q:51 | E3+C4q:51 rh E3+C4q | D3+C4q:51 rh D3+B3q:51 | C3+C4q:51 rh C3+E3q:53 | F3+A3w:31 | F3q.:4 G3e:3 A3q.:2 F#3e:3 | G2s:5 B2s:3 D3s:2 G3s:1 G2s:5 C3s:3 E3s:2 G3s:1 G2s B2s D3s G3s G2s C3s E3s G3s | G2q:5 G3q:1 G2q:5 rq';
+
+// ------------------------------------------------ In the Hall of the Mountain King
+// Grieg, Peer Gynt, Op. 46 No. 4, the theme. Grieg begins it deep in the bass. Here the tune is moved up
+// into the right hand and his bass notes into the left hand's reach, and the tune's short notes are
+// written as plain eighth notes. The last measure is an ending made for this.
+
+/** The same music an octave higher. */
+function up(text: string): string {
+  return text.replace(/([A-G](?:##|bb|#|b)?)(\d)/g, (_, name: string, octave: string) => `${name}${Number(octave) + 1}`);
+}
+
+const KING_A_RH =
+  'B3e:1 C#4e:2 D4e:3 E4e:4 F#4e:5 D4e:3 F#4q:5 | E#4e:4 C#4e:2 E#4q:4 E4e:3 C4e:1 E4q:3 | B3e:1 C#4e:2 D4e:3 E4e:1 F#4e:2 D4e:1 F#4e:2 B4e:5 | A4e:4 F#4e:2 D4e:1 F#4e:2 A4h:4';
+const KING_B_RH =
+  'F#4e:1 G#4e:2 A#4e:3 B4e:4 C#5e:5 A#4e:3 C#5q:5 | D5e:5 A#4e:2 D5q:5 C#5e:4 A#4e:2 C#5q:4 | F#4e:1 G#4e:2 A#4e:3 B4e:4 C#5e:5 A#4e:3 C#5q:5 | D5e:5 A#4e:2 D5q:5 C#5h:4';
+const KING_A_LH = 'B1q:5 F#2q:2 B1q F#2q | B1q F#2q B1q F#2q | B1q F#2q B1q F#2q | D2q:5 A2q:2 D2q A2q';
+const KING_B_LH = 'F#2q:5 C#3q:2 F#2q C#3q | D2q:5 A#2q:2 F#2q:5 C#3q:2 | F#2q:5 C#3q:2 F#2q C#3q | D2q:5 A#2q:2 F#2q:5 C#3q:2';
+
+// ---------------------------------------------------------- Carol of the Bells
+// Mykola Leontovych's Shchedryk, a song for four part choir, set out for two hands from the choral score.
+// The right hand has the sopranos throughout, with the altos where they sing in thirds. The left hand has
+// the lower voices: an octave down in measures 5 to 12, where they would land on the right hand's keys,
+// and as written after that. Repeated notes in the lower voices are held, the long bass note under the
+// ending is left out, and it is played once through, without the choir's repeat.
+
+const BELL = 'Bb4q:3 A4e:2 Bb4e:3 G4q:1';
+const BELL_THIRDS = 'Bb4+D5q:24 A4+C5e:13 Bb4+D5e:24 G4+Bb4q:13';
+const BELL_LOW = 'Bb3q:2 A3e:3 Bb3e:2 G3q:4';
+const BELLS_RH = join(
+  rep(BELL, 16),
+  rep(BELL_THIRDS, 4),
+  'G5q:5 G5e G5e F5e:4 Eb5e:3 | D5q:2 D5e D5e C5e:1 Bb4e:2 | C5q:3 C5e C5e D5e:4 C5e:3 | G4q:1 G4e G4e G4q',
+  'D4e:1 E4e:2 F#4e:3 G4e:1 A4e:2 Bb4e:3 | C5e:4 D5e:5 C5q:4 Bb4q:3 | D4e:1 E4e:2 F#4e:3 G4e:1 A4e:2 Bb4e:3 | C5e:4 D5e:5 C5q:4 Bb4q:3',
+  rep(BELL, 4),
+  'D4+G4h.:14~ | D4+G4h.~ | D4+G4h.',
+  'Bb4+D5q:24 A4+C5e:13 Bb4+D5e:24 G4q:1',
+);
+const BELLS_LH = join(
+  rep('rh.', 4),
+  'G3h.:1 | F3h.:2 | Eb3h.:3 | D3h.:4',
+  'Eb3+G3h.:31 | Bb2+F3h.:51 | C3+Eb3h.:42 | G2+D3h.:51',
+  'Eb3+C4h.:51 | G3+D4h.:41 | C4+Eb4h.:21 | G3+D4h.:41',
+  'G3+D4h.:41 | G3+E4h.:41 | F4q:1 Eb4q:2 D4q:3 | G4e:1 F4e:2 Eb4q:3 D4q:4',
+  rep(BELL_LOW, 8),
+  'F3+D4h.:51 | Eb3+C4h.:51 | D3+G3h.:52 | C3+G3h.:51',
+  rep(BELL_LOW, 3),
+  'rh.',
+);
+
+// ------------------------------------------------------------------ First Light
+// Written for the course, in the manner of today's film music: four chords and a falling tune.
+
+function rolling(root: string, fifth: string, top: string): string {
+  return `${root}e:5 ${fifth}e:2 ${top}e:1 ${fifth}e:2 ${root}e ${fifth}e ${top}e ${fifth}e`;
+}
+const LIGHT_AM = rolling('A2', 'E3', 'A3');
+const LIGHT_F = rolling('F2', 'C3', 'F3');
+const LIGHT_C = rolling('C3', 'G3', 'C4');
+const LIGHT_G = rolling('G2', 'D3', 'G3');
+const LIGHT_RH = [
+  'E5q.:5 D5e:4 C5h:3',
+  'C5q.:3 B4e:2 A4h:1',
+  'G4q.:1 A4e:2 C5q:3 E5q:5',
+  'D5h.:4 rq',
+  'E5q.:5 D5e:4 C5h:3',
+  'C5q.:3 B4e:2 A4q:1 C5q:3',
+  'E5q.:5 D5e:4 C5q:3 G4q:1',
+  'B4w:3',
+  'A5q.:5 G5e:4 E5h:2',
+  'F5q.:3 E5e:2 C5h:1',
+  'E5q.:3 D5e:2 C5q:1 G5q:5',
+  'G5h.:5 D5q:3',
+  'E5q.:5 D5e:4 C5h:3',
+  'C5q.:3 B4e:2 A4h:1',
+  'G4q.:1 A4e:2 C5q:4 B4q:3',
+  'A4w:2',
+].join(' | ');
+const LIGHT_LH = [
+  LIGHT_AM, LIGHT_F, LIGHT_C, LIGHT_G,
+  LIGHT_AM, LIGHT_F, LIGHT_C, LIGHT_G,
+  LIGHT_AM, LIGHT_F, LIGHT_C, LIGHT_G,
+  LIGHT_AM, LIGHT_F,
+  'C3e:5 G3e:2 C4e:1 G3e:2 G2e:5 D3e:2 G3e:1 D3e:2',
+  'A2e:5 E3e:2 A3h.:1',
+].join(' | ');
+
+// ------------------------------------------------------------- Left Hand Boogie
+// Written for the course, on the traditional boogie bass and the twelve bar blues.
+
+function boogie(a: string, b: string, c: string, d: string, e: string): string {
+  return `${a}e:5 ${b}e:3 ${c}e:2 ${d}e:1 ${e}e:2 ${d}e:1 ${c}e:2 ${b}e:3`;
+}
+const BOOGIE_C = boogie('C3', 'E3', 'G3', 'A3', 'Bb3');
+const BOOGIE_F = boogie('F2', 'A2', 'C3', 'D3', 'Eb3');
+const BOOGIE_G = boogie('G2', 'B2', 'D3', 'E3', 'F3');
+const BOOGIE_RIFF = 'G4e:2 A4e:3 Bb4e:4 A4e:3 G4q:2 E4q:1 | G4q:3 E4q:2 C4h:1';
+const BOOGIE_RH = [
+  'rq E4+Bb4q:14 rq E4+Bb4q',
+  'rq E4+Bb4q rq E4+Bb4q',
+  BOOGIE_RIFF,
+  'rq Eb4+A4q:14 rq Eb4+A4q',
+  'rq Eb4+A4q rq Eb4+A4q',
+  BOOGIE_RIFF,
+  'rq F4+B4q:14 rq F4+B4q',
+  'rq Eb4+A4q:14 rq Eb4+A4q',
+  'C5q:5 Bb4q:4 G4q:2 E4q:1',
+  'C4q:1 rq E4+G4+C5h:135',
+].join(' | ');
+const BOOGIE_LH = [
+  BOOGIE_C, BOOGIE_C, BOOGIE_C, BOOGIE_C,
+  BOOGIE_F, BOOGIE_F, BOOGIE_C, BOOGIE_C,
+  BOOGIE_G, BOOGIE_F, BOOGIE_C,
+  'C3q:1 rq C2+C3h:51',
 ].join(' | ');
 
 export const BOOK: Piece[] = [
@@ -398,6 +540,182 @@ export const BOOK: Piece[] = [
     work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 'whole' },
     blurb: 'All twenty five measures. A whole piece by Chopin, start to finish.',
     note: 'Two minutes of music with one long line through it. Think of it as a single breath in and out.',
+  },
+  {
+    id: 'turca-1',
+    title: 'Rondo alla Turca, the opening',
+    composer: 'Wolfgang Amadeus Mozart',
+    stage: 6,
+    key: 'Am',
+    time: [2, 4],
+    tempo: 84,
+    pickup: 1,
+    rh: TURCA_1_RH,
+    lh: TURCA_1_LH,
+    sections: [
+      [1, 5],
+      [6, 9],
+    ],
+    shelf: 'classics',
+    needs: TURCA_NEEDS,
+    work: { id: 'turca', title: 'Rondo alla Turca', part: 1 },
+    blurb: 'The Turkish March. Eight measures that run up the keyboard like a drum roll.',
+    note: 'The four quick notes that open it keep coming back, each time a little higher. Learn them as one gesture of the hand, not as four notes. The left hand is a drum: low note, then the same small chord three times.',
+  },
+  {
+    id: 'turca-2',
+    title: 'Rondo alla Turca, the middle and the return',
+    composer: 'Wolfgang Amadeus Mozart',
+    stage: 6,
+    key: 'Am',
+    time: [2, 4],
+    tempo: 84,
+    pickup: 1,
+    rh: TURCA_2_RH,
+    lh: TURCA_2_LH,
+    sections: [
+      [1, 5],
+      [6, 9],
+      [10, 13],
+      [14, 17],
+    ],
+    shelf: 'classics',
+    needs: TURCA_NEEDS,
+    work: { id: 'turca', title: 'Rondo alla Turca', part: 2 },
+    blurb: 'Eight sunny measures in thirds, then the opening returns and this time it finishes.',
+    note: 'The thirds are two fingers moving as one. Keep the hand loose and let the arm carry it. The return is the opening again for three measures, so most of it is already yours.',
+  },
+  {
+    id: 'turca',
+    title: 'Rondo alla Turca, the whole first section',
+    composer: 'Wolfgang Amadeus Mozart',
+    stage: 6,
+    key: 'Am',
+    time: [2, 4],
+    tempo: 84,
+    pickup: 1,
+    rh: join(bars(TURCA_1_RH, 1, 8), 'E5q:1 C5+E5e:13 D5+F5e:24', bars(TURCA_2_RH, 2, 17)),
+    lh: join(bars(TURCA_1_LH, 1, 8), 'E3q:2 rq', bars(TURCA_2_LH, 2, 17)),
+    sections: [
+      [1, 5],
+      [6, 9],
+      [10, 13],
+      [14, 17],
+      [18, 21],
+      [22, 25],
+    ],
+    shelf: 'classics',
+    needs: TURCA_NEEDS,
+    work: { id: 'turca', title: 'Rondo alla Turca', part: 'whole' },
+    blurb: 'Twenty four measures of Mozart at his most playful, from the first note to the close in A minor.',
+    note: 'Play it through without stopping. It wants to dance, so keep it light, and save speed for when every note is sure.',
+  },
+  {
+    id: 'mozart-sonata-c',
+    title: 'Sonata in C, the opening',
+    composer: 'Wolfgang Amadeus Mozart',
+    stage: 6,
+    key: 'C',
+    time: [4, 4],
+    tempo: 80,
+    rh: K545_RH,
+    lh: K545_LH,
+    sections: [
+      [1, 4],
+      [5, 8],
+      [9, 12],
+    ],
+    shelf: 'classics',
+    needs: ['sixteenths', 'major-scale', 'broken-chords'],
+    blurb: 'The sonata Mozart wrote for learners. A tune a child could sing, then scales that pour down the keys like water.',
+    note: 'Four measures of tune over a rocking left hand, then four measures of scales, each one a step lower than the last. The scales all use one fingering, so learn the first and you have all four. It stops where Mozart turns the corner into a new key, which is why the last chord sounds like a question.',
+  },
+  {
+    id: 'mountain-king',
+    title: 'In the Hall of the Mountain King',
+    composer: 'Edvard Grieg',
+    stage: 5,
+    key: 'Bm',
+    time: [4, 4],
+    tempo: 100,
+    rh: join(KING_A_RH, up(KING_A_RH), KING_B_RH, up(KING_B_RH), up(KING_A_RH), 'B4+D5+F#5q:135 rq B4+D5+F#5h'),
+    lh: join(KING_A_LH, KING_A_LH, KING_B_LH, KING_B_LH, KING_A_LH, 'B1+B2q:51 rq B1+B2h'),
+    sections: [
+      [1, 4],
+      [5, 8],
+      [9, 12],
+      [13, 16],
+      [17, 21],
+    ],
+    shelf: 'classics',
+    needs: ['minor-keys', 'accidentals', 'eighth-notes'],
+    blurb: 'One sneaking tune, played again and again, higher each time. Once it is in your fingers you will want to play it faster.',
+    note: 'Play every note short and dry, on tiptoe. The tune is four measures long and the whole piece is that tune, first low, then an octave up, then in a new key. Grieg has it speed up until it falls over. Learn it slowly first, then see how fast you can take it and keep it clean.',
+  },
+  {
+    id: 'carol-of-the-bells',
+    title: 'Carol of the Bells',
+    composer: 'Mykola Leontovych',
+    stage: 5,
+    key: 'Gm',
+    time: [3, 4],
+    tempo: 126,
+    rh: BELLS_RH,
+    lh: BELLS_LH,
+    sections: [
+      [1, 8],
+      [9, 16],
+      [17, 20],
+      [21, 24],
+      [25, 28],
+      [29, 32],
+      [33, 36],
+    ],
+    shelf: 'winter',
+    needs: ['minor-keys', 'eighth-notes', 'accidentals'],
+    blurb: 'Four notes that ring round and round like bells, while the music under them keeps changing.',
+    note: 'This is Shchedryk, a Ukrainian New Year song for choir. Your right hand is the top voice and your left hand is everyone else. The four bell notes never change for sixteen measures, so the work is all in the left hand, which steps down slowly under them. At measure 21 the bells pass to the left hand and the right hand takes the tune.',
+  },
+  {
+    id: 'first-light',
+    title: 'First Light',
+    stage: 4,
+    key: 'Am',
+    time: [4, 4],
+    tempo: 72,
+    rh: LIGHT_RH,
+    lh: LIGHT_LH,
+    chords: 'Am | F | C | G | Am | F | C | G | Am | F | C | G | Am | F | C G | Am',
+    sections: [
+      [1, 4],
+      [5, 8],
+      [9, 12],
+      [13, 16],
+    ],
+    shelf: 'today',
+    needs: ['broken-chords', 'pedal', 'dotted-rhythm'],
+    blurb: 'Four chords that turn like a wheel and a tune that falls over them. The sound of a film score, with very few notes.',
+    note: 'The left hand plays one shape on four chords: bottom, middle, top, middle. Hold the right pedal down through each measure and lift it as the chord changes. In the second half the tune climbs an octave, and then it comes home.',
+  },
+  {
+    id: 'left-hand-boogie',
+    title: 'Left Hand Boogie',
+    stage: 5,
+    key: 'C',
+    time: [4, 4],
+    tempo: 100,
+    rh: BOOGIE_RH,
+    lh: BOOGIE_LH,
+    chords: 'C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | C',
+    sections: [
+      [1, 4],
+      [5, 8],
+      [9, 12],
+    ],
+    shelf: 'today',
+    needs: ['blues', 'seventh-chords', 'eighth-notes'],
+    blurb: 'A rolling bass that never stops, and two notes in the right hand that say the whole chord. This is where rock and roll piano came from.',
+    note: 'Learn the left hand first, on its own, until it rolls without you thinking. It is the same eight notes moved to three places. The right hand plays only two notes of each chord, and to change chord they slide down one key or up two. Play it round and round.',
   },
 ];
 
