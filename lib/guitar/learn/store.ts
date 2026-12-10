@@ -29,6 +29,8 @@ export interface Profile {
   playAt: string | null;
   /** Where the guitar lives between sessions, as the learner said. */
   guitarOut: boolean;
+  /** The songbook song the learner chose for themselves, or "none" once they said not now. */
+  song?: string;
 }
 
 export interface Settings {

@@ -236,7 +236,7 @@ describe('the songs held back', () => {
       const score = scoreOf(s);
       for (const c of score.chords) used.add(c.symbol);
       for (const e of score.events) if (e.kind === 'note' && e.chord) used.add(e.chord);
-      for (const c of used) expect(known, `${s.id} needs ${c}`).toContain(c);
+      for (const c of Array.from(used)) expect(known, `${s.id} needs ${c}`).toContain(c);
     }
   });
 

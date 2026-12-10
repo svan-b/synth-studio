@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
-import { allSongs, allStages, chordsKnown, getLesson, getSong, hasSong, lessonForSong, lessonUnlocked, songChords, songInfo } from '@/lib/guitar/content/catalog';
+import { allSongs, allStages, chordsKnown, courseSongs, getLesson, getSong, hasSong, lessonForSong, lessonUnlocked, songChords, songInfo } from '@/lib/guitar/content/catalog';
 import { NOT_USED, PRINCIPLES, TIPS, type Strength } from '@/lib/guitar/content/method';
 import { Follower } from '@/lib/guitar/engine/follow';
 import { listener } from '@/lib/guitar/input/listen';
@@ -17,6 +17,7 @@ import { isNative, onRemindersOff, setReminder, shareFile } from '@/lib/guitar/n
 import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import { useDeviceVolume, useListening, useToday } from './hooks';
+import { Shelves, SongChoice, YourSong } from './Songbook';
 import Tuner from './Tuner';
 import { Button, Card, Icon, Pill, ProgressBar, Ring, Segmented, Toggle } from './ui';
 
@@ -85,8 +86,8 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const resume = !doneToday && sessionAt && sessionAt.day === today && sessionAt.index > 0 && sessionAt.index < sessionAt.blocks.length ? sessionAt : null;
   // The plan is made again when the day changes, as when the iPad has sat overnight with the app open.
   const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, again: doneToday, now: new Date(today + 'T12:00:00') }),
-    [profile.minutes, lessons, songs, cards, days, drills, doneToday, today],
+    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, again: doneToday, song: profile.song, now: new Date(today + 'T12:00:00') }),
+    [profile.minutes, lessons, songs, cards, days, drills, doneToday, profile.song, today],
   );
   const plan = day.blocks;
   const minutesToday = Math.round((days[today]?.seconds ?? 0) / 60);
@@ -233,6 +234,7 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
               </Card>
             </button>
           )}
+          {!firstTime && <SongChoice onOpen={(id) => onStart({ kind: 'song', id })} onSeeAll={() => onGo('songs')} />}
           <Card className="p-5">
             <div className="text-xs font-semibold uppercase tracking-widest text-os-faint">Tip</div>
             <p className="mt-2 text-[1.05rem] leading-relaxed text-os-muted">{tip}</p>
@@ -330,13 +332,21 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const lessons = useGuitar((s) => s.lessons);
   const songs = useGuitar((s) => s.songs);
   const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
-  const groups = useMemo(() => allStages().map((st) => ({ stage: st, songs: allSongs().filter((s) => s.stage === st.id) })), []);
+  const groups = useMemo(() => allStages().map((st) => ({ stage: st, songs: courseSongs().filter((s) => s.stage === st.id) })).filter((g) => g.songs.length > 0), []);
+  const open = (id: string) => onStart({ kind: 'song', id });
   return (
     <Page title="Songs" subtitle="Any song whose chords you know is open to you, whenever you like.">
       <div className="space-y-8">
+        <YourSong onOpen={open} />
+        <section>
+          <h2 className="font-os-serif text-[1.9rem]">Songbook</h2>
+          <p className="mb-5 text-[1.05rem] text-os-muted">Songs to choose for yourself. The one you choose gets a few minutes of every session, beside the course.</p>
+          <Shelves onOpen={open} />
+        </section>
+        <h2 className="pt-2 font-os-serif text-[1.9rem]">From the lessons</h2>
         {groups.map(({ stage, songs: list }) => (
           <section key={stage.id}>
-            <h2 className="mb-3 font-os-serif text-[1.6rem]">{stage.title}</h2>
+            <h3 className="mb-3 text-[1.25rem] font-semibold">{stage.title}</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               {list.map((song) => {
                 const chords = songChords(song.id);

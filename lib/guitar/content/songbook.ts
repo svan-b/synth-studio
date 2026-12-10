@@ -1,4 +1,4 @@
-import type { Song } from './types';
+import type { Shelf, Song } from './types';
 
 /**
  * The wider songbook: songs a learner picks for themselves, on three shelves.
@@ -43,6 +43,13 @@ import type { Song } from './types';
  * Low Tide and Side Street were written for the course: the chord rounds are
  * common property, and the tunes over them are new.
  */
+
+/** The shelves, in the order the Songs page shows them. */
+export const SHELVES: Array<{ id: Shelf; title: string; note: string }> = [
+  { id: 'sing', title: 'Strum and sing', note: 'Songs people have sung for centuries, on chords you know.' },
+  { id: 'grooves', title: 'Grooves', note: 'Written for this course, on the chord rounds that pop is built on.' },
+  { id: 'fingers', title: 'Tunes and picking', note: 'Melodies and picked chords, from Bach to the boogie.' },
+];
 
 /** One measure of the Romance: a note on the first string, then the open B and G strings, three times, over the open low E. */
 function ripple(a: string, b: string, c: string): string {
@@ -123,7 +130,7 @@ export const BOOK: Song[] = [
     ],
     note: 'The verse walks G, E minor, C and back to G, twice. The chorus starts on D, with every word of "ring dum a doo dum a da" on one note.',
     shelf: 'sing',
-    blurb: 'A highwayman, a betrayal and a chorus to shout: the four chords of stage 3 as a pub song.',
+    blurb: 'A highwayman, a betrayal and a chorus to shout, all on the four chords of stage 3.',
   },
 
   {
@@ -146,7 +153,7 @@ export const BOOK: Song[] = [
       [4, "[G]all I've done for [D]want of wit, to [Am]memory now I [G]can't recall. So"],
       [4, '[Em]fill to me the [G]parting [D]glass, good [Em]night and [D]joy be [Em]with you all.'],
     ],
-    note: 'A farewell song, slow and unhurried. D comes for the last two beats of a bar, on "had", "done" and "glass": change on the third beat.',
+    note: 'A farewell song, slow and unhurried. D comes for the last two beats of a bar, on "had", "done" and "glass", so change on the third beat.',
     shelf: 'sing',
     blurb: 'The song for the end of the night, and four chords you already have.',
   },
@@ -256,9 +263,9 @@ export const BOOK: Song[] = [
       [4, "[Em]rant and we'll roar like [G]true British [Em]sailors, we'll"],
       [4, "[Em]rant and we'll roar all [G]on the salt [D]seas, un"],
       [4, '[Em]til we strike [D]soundings in the [G]channel of old [Em]England: from'],
-      [4, '[C]Ushant to [G]Scilly is [Em]thirty[D]five [Em]leagues.'],
+      [4, '[C]Ushant to [G]Scilly is [Em]thirty [D]five [Em]leagues.'],
     ],
-    note: 'A sailors\' waltz in E minor: bass note, strum, strum. The verse and the chorus share one tune. Near the end of each, D comes for a single beat before E minor closes the line.',
+    note: 'A sailors\' waltz in E minor, with a bass note and two strums to each bar. The verse and the chorus share one tune. Near the end of each, D comes for a single beat before E minor closes the line.',
     shelf: 'sing',
     blurb: 'A song of the old navy in a minor key, with a chorus built for a crowd.',
   },
@@ -281,7 +288,7 @@ export const BOOK: Song[] = [
     ],
     note: 'The rocking start is the open E string against the fourth fret of the B string, with the little finger. Three quick beats to a bar. Let the low notes climb back up to the tune without a gap.',
     shelf: 'fingers',
-    blurb: 'Nine notes that everyone knows, and they all sit in the first four frets.',
+    blurb: 'The opening everyone knows, and all of it sits in the first four frets.',
   },
   {
     id: 'bourree',
@@ -298,9 +305,9 @@ export const BOOK: Song[] = [
       [1, 5],
       [6, 9],
     ],
-    note: 'Two tunes at once: the thumb walks a bass line on the three thick strings, one note to a beat, while the fingers play the melody above it. Where the top line climbs the bass steps down, from the very first two notes. Take it slowly enough that both stay even.',
+    note: 'Two tunes at once. The thumb walks a bass line on the three thick strings, one note to a beat, while the fingers play the melody above it. Where the top line climbs the bass steps down, from the very first two notes. Take it slowly enough that both stay even.',
     shelf: 'fingers',
-    blurb: 'Bach on six strings: a melody and a walking bass that fit under one hand in the first four frets.',
+    blurb: 'Bach on six strings, a melody and a walking bass that fit under one hand in the first four frets.',
   },
   {
     id: 'canon-in-c',
@@ -319,7 +326,7 @@ export const BOOK: Song[] = [
     ],
     note: 'Eight chords that come round again, each for one bar, with the picking pattern you know. The thumb finds a new bass string for nearly every chord, so watch it and let the fingers look after themselves.',
     shelf: 'fingers',
-    blurb: 'Three hundred years old and still under half the wedding music and pop ballads you hear.',
+    blurb: 'Three hundred years old, and its chords still turn up in wedding music and pop ballads.',
   },
   {
     id: 'boogie-in-a',
@@ -357,9 +364,9 @@ export const BOOK: Song[] = [
     melody:
       'G4e A4e B4q D5h | D5q A4q F#4h | E4e F#4e G4q B4h | C5q G4q E4h | B4e C5e D5q G5h | F#5q D5q A4h | G4e A4e B4q E5h | E5q D5q C5h | D5q. B4e D5q B4q | D5q. A4e F#4h | E5q. B4e E5q B4q | E5q. C5e G4h | G4e A4e B4q D5h | D5q A4q F#4q A4q | G4q B4q E5q D5q | C5q A4q G4h',
     study: true,
-    note: 'G, D, E minor, C, round and round, in the order pop uses most. The strum never changes. Keep the hand moving and let the chords go by under it.',
+    note: 'G, D, E minor, C, round and round, in the order a great many pop songs use. The strum never changes. Keep the hand moving and let the chords go by under it.',
     shelf: 'grooves',
-    blurb: 'The four chords of countless hits, in the order the radio likes best.',
+    blurb: 'The four chords of countless hits, round and round.',
   },
   {
     id: 'low-tide',
@@ -393,7 +400,7 @@ export const BOOK: Song[] = [
     melody:
       'F#4q A4q D5h | E5q C5q G4h | G4q B4q D5q B4q | A4h F#4h | F#4q A4q D5q F#5q | E5q. D5e C5h | B4q D5q G4q B4q | A4w | D5e D5e D5q A4h | C5e C5e C5q G4h | B4e B4e B4q D5h | D5q A4q F#4h | F#4q A4q D5h | E5q C5q G4q C5q | B4q D5q B4q G4q | F#4q E4q D4h',
     study: true,
-    note: 'D, then C where the ear expects something brighter, then G and home. That C is the rock sound: a chord built on the flattened seventh note of the scale.',
+    note: 'D, then C where the ear expects something brighter, then G and home. That C is the rock sound, a chord built on the flattened seventh note of the scale.',
     shelf: 'grooves',
     blurb: 'Three chords with a rock swagger, built on the note the major scale leaves out.',
   },

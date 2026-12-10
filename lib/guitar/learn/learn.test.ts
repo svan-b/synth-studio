@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { lessonOrder, songInfo } from '../content/catalog';
+import { allStages, chordsKnown, lessonOrder, songChords, songInfo } from '../content/catalog';
 import type { FollowResult } from '../engine/follow';
 import { applyResult, isKept, jumpTo, newSongState, nextTask, planOutline, skipTask, songProgress, type SongState } from './coach';
 import { milestones } from './milestones';
-import { DRILL_LESSON, openDrills, planDay } from './planner';
+import { DRILL_LESSON, chosenSong, openDrills, planDay, songChoices } from './planner';
 import { isDue, newCard, review } from './srs';
 import { daysAway, daysThisWeek, exportData, readBackup, useGuitar } from './store';
 
@@ -284,5 +284,56 @@ describe('restoring from a backup', () => {
     expect(now.settings.latencyMs).toBe(85);
     expect(Object.keys(now.recordings)).toEqual([]);
     expect(now.lessons['meet-guitar'].done).toBe(true);
+  });
+});
+
+describe('the songbook', () => {
+  const day = (d: string) => new Date(`${d}T10:00:00`);
+  const through = (stage: number) =>
+    Object.fromEntries(
+      allStages()
+        .filter((s) => s.id <= stage)
+        .flatMap((s) => s.lessons)
+        .map((id) => [id, { done: true, doneOn: '2026-11-20', step: 0 }]),
+    );
+
+  it('offers nothing before its chords are taught, then three songs from different shelves', () => {
+    expect(songChoices(through(1), {})).toEqual([]);
+    const lessons = through(3);
+    const choices = songChoices(lessons, {});
+    expect(choices).toHaveLength(3);
+    expect(new Set(choices.map((s) => s.shelf)).size).toBe(3);
+    const known = chordsKnown((id) => lessons[id]?.done === true);
+    for (const s of choices) {
+      // Through stage 3, the next lesson is in stage 4: nothing further on than that is offered.
+      expect(s.stage, s.id).toBeLessThanOrEqual(4);
+      for (const c of songChords(s.id)) expect(known, `${s.id} needs ${c}`).toContain(c);
+    }
+  });
+
+  it('puts a song already begun first, and keeps a choice only while it is a songbook song still to learn', () => {
+    const begun = { 'spanish-ladies': newSongState(songInfo('spanish-ladies')) };
+    expect(songChoices(through(3), begun)[0].id).toBe('spanish-ladies');
+    expect(chosenSong('spanish-ladies', {})).toBe('spanish-ladies');
+    expect(chosenSong(undefined, {})).toBeNull();
+    expect(chosenSong('none', {})).toBeNull();
+    expect(chosenSong('jingle-bells', {})).toBeNull();
+    expect(chosenSong('no-such-song', {})).toBeNull();
+    expect(chosenSong('spanish-ladies', { 'spanish-ladies': { ...begun['spanish-ladies'], learned: true } })).toBeNull();
+  });
+
+  it('gives the chosen song a place beside the course song, and on a short day they take turns', () => {
+    const lessons = through(3);
+    const plan = planDay({ minutes: 20, lessons, songs: {}, cards: {}, days: { '2026-12-01': {} }, song: 'drunken-sailor', now: day('2026-12-02') });
+    const songIds = plan.blocks.filter((b) => b.kind === 'song').map((b) => b.id);
+    expect(songIds).toContain('drunken-sailor');
+    expect(songIds.length).toBeGreaterThanOrEqual(2);
+    const short = ['2026-12-02', '2026-12-03'].map((d) =>
+      planDay({ minutes: 5, lessons, songs: {}, cards: {}, days: { '2026-12-01': {} }, song: 'drunken-sailor', now: day(d) })
+        .blocks.filter((b) => b.kind === 'song')
+        .map((b) => b.id),
+    );
+    expect(short.filter((ids) => ids.includes('drunken-sailor'))).toHaveLength(1);
+    for (const ids of short) expect(ids.length).toBe(1);
   });
 });

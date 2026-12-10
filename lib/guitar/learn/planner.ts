@@ -5,7 +5,8 @@
  * skill for contrast, and ends on something already learned.
  */
 
-import { allSongs, getLesson, getSong, lessonOrder, lessonUnlocked, songInfo } from '../content/catalog';
+import { allSongs, bookSongs, chordsKnown, getLesson, getSong, hasSong, lessonOrder, lessonUnlocked, songChords, songInfo } from '../content/catalog';
+import type { Song } from '../content/types';
 import { dayKey } from '../util/emitter';
 import { songProgress, type SongState } from './coach';
 import { isDue, type StoredCard } from './srs';
@@ -28,6 +29,8 @@ export interface PlanInput {
   drills?: Record<string, { lastOn?: string } | undefined>;
   /** The day's session is done. This is extra practice, with nothing new in it. */
   again?: boolean;
+  /** The songbook song the learner chose, as kept in the profile. */
+  song?: string;
   now?: Date;
 }
 
@@ -81,6 +84,42 @@ export function currentSong(lessons: Record<string, LessonProgress>, songs: Reco
   if (known.length === 0) return null;
   const started = known.filter((id) => songs[id]);
   return started.length > 0 ? started[started.length - 1] : known[0];
+}
+
+/** The songbook song the learner chose, while it is still to learn. A song from the lessons, or one no longer in the book, is no choice. */
+export function chosenSong(song: string | undefined, songs: Record<string, SongState>): string | null {
+  if (!song || song === 'none' || !hasSong(song)) return null;
+  if (!getSong(song).shelf) return null;
+  return songs[song]?.learned ? null : song;
+}
+
+/** The stage the learner is in: the stage of the next lesson, or the last stage once all are taken. */
+function stageNow(lessons: Record<string, LessonProgress>): number {
+  const order = lessonOrder();
+  const next = order.find((id) => !lessons[id]?.done);
+  return getLesson(next ?? order[order.length - 1]).stage;
+}
+
+/** A songbook song the learner could play now: every chord taught, and no further on than the stage they are in. */
+export function songOpen(id: string, lessons: Record<string, LessonProgress>, known = chordsKnown((l) => lessons[l]?.done === true)): boolean {
+  return songChords(id).every((c) => known.includes(c)) && getSong(id).stage <= stageNow(lessons);
+}
+
+/**
+ * Songs from the songbook to offer, for a learner without one of their own: any begun first, then
+ * the nearest to their stage, one from each shelf before a second from any.
+ */
+export function songChoices(lessons: Record<string, LessonProgress>, songs: Record<string, SongState>, count = 3): Song[] {
+  const known = chordsKnown((id) => lessons[id]?.done === true);
+  const stage = stageNow(lessons);
+  const rank = (s: Song) => (songs[s.id] ? 0 : 100) + Math.abs(stage - s.stage) * 10;
+  const open = bookSongs()
+    .filter((s) => !songs[s.id]?.learned && songOpen(s.id, lessons, known))
+    .sort((a, b) => rank(a) - rank(b));
+  const out: Song[] = [];
+  for (const s of open) if (!out.some((o) => o.shelf === s.shelf)) out.push(s);
+  for (const s of open) if (!out.includes(s)) out.push(s);
+  return out.slice(0, count).sort((a, b) => rank(a) - rank(b));
 }
 
 export function waitingSongs(lessons: Record<string, LessonProgress>, songs: Record<string, SongState>): string[] {
@@ -166,9 +205,23 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     };
   }
 
+  // The song the learner chose from the songbook keeps a place beside the course's own.
+  const chosenId = chosenSong(input.song, input.songs);
+  let chosen: Block | null = null;
+  if (chosenId && chosenId !== songId) {
+    const p = songProgress(songInfo(chosenId), input.songs[chosenId]);
+    chosen = {
+      kind: 'song',
+      id: chosenId,
+      minutes: !song && budget >= 20 ? 7 : 5,
+      title: getSong(chosenId).title,
+      detail: p === 0 ? 'The song you chose. Start it today' : `Your song, ${Math.round(p * 100)} percent learned`,
+    };
+  }
+
   const reviewId = songDueForReview(input.songs, input.cards, now);
   const review: Block | null =
-    reviewId && reviewId !== songId ? { kind: 'song', id: reviewId, minutes: 2, title: getSong(reviewId).title, detail: 'Play it through to keep it in your fingers' } : null;
+    reviewId && reviewId !== songId && reviewId !== chosenId ? { kind: 'song', id: reviewId, minutes: 2, title: getSong(reviewId).title, detail: 'Play it through to keep it in your fingers' } : null;
 
   const open = openDrills(input.lessons).filter((k) => k !== 'recall');
   const dayIndex = Math.floor(new Date(today + 'T12:00:00').getTime() / 86400000);
@@ -179,7 +232,7 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const drill = kinds.length > 0 ? drillOf(kinds[0]) : null;
 
   const endId = review ? null : songToEndOn(input.songs, today);
-  const ending: Block | null = endId && endId !== songId ? { kind: 'song', id: endId, minutes: 2, title: getSong(endId).title, detail: 'End on something you play well' } : null;
+  const ending: Block | null = endId && endId !== songId && endId !== chosenId ? { kind: 'song', id: endId, minutes: 2, title: getSong(endId).title, detail: 'End on something you play well' } : null;
 
   // With little time, a new lesson and a song do not both fit. They take the days in turn.
   if (lesson && !second && song && lesson.minutes + song.minutes + tune.minutes > budget + OVER) {
@@ -190,8 +243,15 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     }
   }
 
+  // When the course's song and the chosen one do not both fit beside the lesson, they take the days in turn.
+  const fixed = tune.minutes + (lesson?.minutes ?? 0) + (second?.minutes ?? 0);
+  if (song && chosen && fixed + song.minutes + chosen.minutes > budget + OVER) {
+    if (dayIndex % 2 === 0) song = null;
+    else chosen = null;
+  }
+
   // On a day with no new lesson and time for it, a second song shares the session.
-  const otherId = !lesson && songId && budget >= 20 ? waiting.find((id) => id !== songId) : undefined;
+  const otherId = !lesson && !chosen && songId && budget >= 20 ? waiting.find((id) => id !== songId) : undefined;
   let song2: Block | null = null;
   if (otherId) {
     const p = songProgress(songInfo(otherId), input.songs[otherId]);
@@ -219,14 +279,15 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     total += second.minutes;
   }
   add(song);
+  add(chosen);
   add(song2);
   add(review);
   add(drill);
   add(ending);
 
   let spare = budget - total;
-  const main = blocks.find((b) => b.kind === 'song' && b.id === songId);
-  const also = song2 && blocks.includes(song2) ? song2 : null;
+  const main = blocks.find((b) => b.kind === 'song' && b.id === (song ? songId : chosenId));
+  const also = song2 && blocks.includes(song2) ? song2 : song && chosen && blocks.includes(chosen) ? chosen : null;
   if (main && spare >= 1) {
     const more = Math.min(spare, 8);
     const toOther = also ? Math.floor(more / 2) : 0;

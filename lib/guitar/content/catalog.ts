@@ -4,7 +4,7 @@ import { defaultSections, type SongInfo } from '../learn/coach';
 import { parseScore, sliceScore, chordsUsed, type Score, type ScoreSource } from '../music/score';
 import { measureBeats, type TimeSig } from '../music/theory';
 import { LESSONS, STAGES } from './lessons';
-import { BOOK } from './songbook';
+import { BOOK, SHELVES } from './songbook';
 import { SONGS } from './songs';
 import type { Lesson, Music, MusicRef, Song, Stage } from './types';
 
@@ -38,6 +38,11 @@ export function allSongs(): Song[] {
 /** The wider songbook: songs on a shelf, which the learner picks for themselves. */
 export function bookSongs(): Song[] {
   return ALL.filter((s) => s.shelf !== undefined);
+}
+
+/** The songbook's shelves, in order, each with at least one song. */
+export function bookShelves(): typeof SHELVES {
+  return SHELVES.filter((shelf) => BOOK.some((s) => s.shelf === shelf.id));
 }
 
 /** Songs of the course: the ones a lesson brings. */
