@@ -62,6 +62,25 @@ function micDimsSound(): boolean {
   return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1);
 }
 
+const GAIN_KEY = 'os-guitar-mic-gain';
+
+function keptGain(): number {
+  try {
+    const v = Number(typeof localStorage !== 'undefined' ? localStorage.getItem(GAIN_KEY) : null);
+    return Number.isFinite(v) && v > 0 ? v : 8;
+  } catch {
+    return 8;
+  }
+}
+
+function keepGain(gain: number): void {
+  try {
+    localStorage.setItem(GAIN_KEY, gain.toFixed(3));
+  } catch {
+    /* private browsing: the gain is learned again next time */
+  }
+}
+
 class Listener {
   readonly status = new Emitter<ListenStatus>();
   /** A steady stream of pitch readings while the tuner wants them. */
@@ -91,6 +110,8 @@ class Listener {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private workletFor: BaseAudioContext | null = null;
   private tuning = 0;
+  /** The gain that suited this guitar and this room last time, so the first strums are heard at once. */
+  private gain = keptGain();
   /** For checks on a computer: behave as an iPad does, where the microphone steps aside for the app's own sound. */
   forceAside: boolean | null = null;
 
@@ -181,11 +202,14 @@ class Listener {
       if (this.asides === 0) void this.sync();
     };
     if (!this.stepsAside) return release;
+    // A microphone still opening counts as open: once it has opened, the
+    // opening sees it is no longer wanted and shuts it again, and the iPad
+    // must still be brought back to full sound before anything plays.
+    const wasOpening = this.opening !== null;
     if (this.opening) await this.opening.catch(() => false);
-    if (this.stream) {
-      this.shut();
-      await guitar.toPlayback();
-    }
+    const had = this.stream !== null;
+    if (had) this.shut();
+    if (had || wasOpening) await guitar.toPlayback();
     return release;
   }
 
@@ -245,6 +269,7 @@ class Listener {
     await guitar.resume();
     this.tracker = new GuitarTracker(ctx.sampleRate);
     this.tracker.tuningCents = this.tuning;
+    this.tracker.gain = this.gain;
     this.tracker.expected = this.expected;
     this.tracker.suppressUntil = this.suppressUntil;
     this.tracker.clicks = CLICK_FREQS;
@@ -338,7 +363,11 @@ class Listener {
     this.source = null;
     this.node = null;
     this.sink = null;
-    if (this.tracker) this.tuning = this.tracker.tuningCents;
+    if (this.tracker) {
+      this.tuning = this.tracker.tuningCents;
+      this.gain = this.tracker.gain;
+      keepGain(this.gain);
+    }
     this.tracker = null;
     if (had) guitar.setSessionType('playback');
     this.rest();
@@ -422,6 +451,7 @@ class Listener {
   private onBlock(samples: Float32Array, time: number): void {
     const tracker = this.tracker;
     if (!tracker) return;
+    tracker.clickActive = guitar.clicking(time);
     const found = tracker.process(samples, time);
     for (const d of found) emitNote({ midi: d.midi, velocity: d.strength, time: d.time, source: 'mic', assisted: d.assisted });
     if (this.pitchWanted > 0) this.feedPitch(samples, time);

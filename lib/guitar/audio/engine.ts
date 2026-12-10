@@ -52,6 +52,19 @@ const SETTLE_MS = 280;
 /** How hard the guitar is pushed into the stage that holds its level steady. */
 const DRIVE = 1.6;
 
+/**
+ * How far the band is lifted to sit beside the guitar. The guitar is pushed
+ * up and evened out before the mix, and the drums and bass are not, so left
+ * alone they sit some 15 dB under it and are lost beside a real guitar in
+ * the room. This puts a full kick or snare a little under the guitar's own
+ * peaks, with the volume setting at its usual place.
+ */
+const BAND_LIFT = 2.5;
+/** Below this the band is rolled away. An iPad's speaker gives nothing down there, and it would only use up room the limiter needs. */
+const BAND_FLOOR_HZ = 70;
+/** After the last click, how long the listener still allows for one, in seconds: longer than a beat at the slowest speed. */
+const CLICK_HOLD_S = 2;
+
 /** A curve that leaves quiet sound alone and rounds the loudest moments off below full scale, so the pick's first instant does not set the level for the whole note. */
 function roundOff(knee = 0.8, top = 0.98): Float32Array {
   const n = 2049;
@@ -72,6 +85,7 @@ class GuitarEngine {
   private master: GainNode | null = null;
   private guitarBus: GainNode | null = null;
   private clickBus: GainNode | null = null;
+  private bandBus: GainNode | null = null;
   private mix: GainNode | null = null;
   private meter: AnalyserNode | null = null;
   private meterBuf: Float32Array | null = null;
@@ -79,6 +93,9 @@ class GuitarEngine {
   private voices = new Map<StringNo | 'free', Voice[]>();
   private volume = 1;
   private clickVolume = 0.7;
+  /** Audio time of the latest click played or scheduled. */
+  private lastClick = -Infinity;
+  private bandVolume = 0.8;
   private knownLatency = 0;
   private warmed = false;
   private variant = 0;
@@ -282,6 +299,15 @@ class GuitarEngine {
     this.clickBus = ctx.createGain();
     this.clickBus.gain.value = Math.sqrt(this.clickVolume);
     this.clickBus.connect(this.mix);
+    // The band that plays along: drums and bass. It joins after the guitar's own shaping, and shares the limiter.
+    this.bandBus = ctx.createGain();
+    this.bandBus.gain.value = BAND_LIFT * this.bandVolume * this.bandVolume;
+    const floor = ctx.createBiquadFilter();
+    floor.type = 'highpass';
+    floor.frequency.value = BAND_FLOOR_HZ;
+    floor.Q.value = 0.7;
+    this.bandBus.connect(floor);
+    floor.connect(this.mix);
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2;
     limiter.knee.value = 0;
@@ -312,6 +338,16 @@ class GuitarEngine {
   setVolume(v: number): void {
     this.volume = clamp(v, 0, 1);
     if (this.guitarBus && this.ctx) this.guitarBus.gain.setTargetAtTime(this.volume * this.volume, this.ctx.currentTime, 0.02);
+  }
+
+  /** Where the band's drums and bass are played into, or null before sound has started. */
+  get bandInput(): AudioNode | null {
+    return this.bandBus;
+  }
+
+  setBandVolume(v: number): void {
+    this.bandVolume = clamp(v, 0, 1);
+    if (this.bandBus && this.ctx) this.bandBus.gain.setTargetAtTime(BAND_LIFT * this.bandVolume * this.bandVolume, this.ctx.currentTime, 0.02);
   }
 
   setClickVolume(v: number): void {
@@ -468,6 +504,7 @@ class GuitarEngine {
     const ctx = this.ctx;
     if (!ctx || !this.clickBus) return;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
+    if (t > this.lastClick) this.lastClick = t;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -487,6 +524,11 @@ class GuitarEngine {
         /* gone */
       }
     };
+  }
+
+  /** Is the click playing, and loud enough to hear, around this audio time? The listener then looks for strums away from its pitch. */
+  clicking(time: number): boolean {
+    return this.clickVolume > 0.02 && this.lastClick > time - CLICK_HOLD_S;
   }
 
   /** A small bright pair of notes for something done well. */

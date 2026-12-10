@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasShape } from '../music/chords';
 import { parseChart, parseScore } from '../music/score';
-import { allLessons, allSongs, allStages, chordsKnown, getLesson, getSong, lessonOrder, resolveMusic, songChords, songInfo, songScore } from './catalog';
+import { allLessons, allSongs, allStages, chordsKnown, getLesson, getSong, lessonOrder, resolveMusic, shelfOf, songChords, songInfo, songScore } from './catalog';
 import { NOT_USED, PRINCIPLES, TIPS } from './method';
 import type { Music, Step } from './types';
 
@@ -26,7 +26,7 @@ describe('the songbook', () => {
       const score = songScore(song.id);
       expect(score.measureCount, song.id).toBeGreaterThan(0);
       expect(song.tempo, song.id).toBeGreaterThanOrEqual(50);
-      expect(song.tempo, song.id).toBeLessThanOrEqual(130);
+      expect(song.tempo, song.id).toBeLessThanOrEqual(shelfOf(song) === 'course' ? 130 : 184);
       const info = songInfo(song.id);
       for (const [a, b] of info.sections) {
         expect(a, song.id).toBeGreaterThanOrEqual(0);
@@ -37,6 +37,24 @@ describe('the songbook', () => {
       expect(info.sections[0][0]).toBe(0);
       expect(info.sections[info.sections.length - 1][1]).toBe(score.measureCount - 1);
       for (let i = 1; i < info.sections.length; i++) expect(info.sections[i][0]).toBe(info.sections[i - 1][1] + 1);
+    }
+  });
+
+  it('holds only what it may: songs written for the course, and songs out of copyright everywhere, each with its proof', () => {
+    for (const s of allSongs()) {
+      // A song still in copyright is never part of the app, not even as chords. Nor is anything a learner added.
+      expect(['original', 'public-domain'], `${s.id} rights`).toContain(s.rights);
+      if (s.rights !== 'public-domain') continue;
+      expect(s.source, `${s.id} needs a source`).toBeTruthy();
+      const years = (s.source!.match(/\b1[5-9]\d\d\b/g) ?? []).map(Number);
+      const traditional = /traditional/i.test(s.source!);
+      // First printed in 1930 or earlier, which makes it free in the United States.
+      expect(traditional || years.length > 0, `${s.id} source needs a year, or to be traditional`).toBe(true);
+      for (const y of years) expect(y, `${s.id} printed ${y}`).toBeLessThanOrEqual(1930);
+      // Every writer dead by 1955, which makes it free where the rule is seventy years after death.
+      for (const w of s.writers ?? []) expect(w.died, `${s.id}: ${w.name} died ${w.died}`).toBeLessThanOrEqual(1955);
+      // With no writer named and no claim to be traditional, it must be old enough that any writer is long gone.
+      if (!s.writers && !traditional) expect(Math.max(...years), `${s.id} has no writers named`).toBeLessThanOrEqual(1885);
     }
   });
 
@@ -53,8 +71,9 @@ describe('the songbook', () => {
     }
   });
 
-  it('keeps every melody the learner plays in the first position, with each finger on its own fret', () => {
-    for (const s of allSongs().filter((x) => x.kind === 'melody')) {
+  it('keeps every melody of the course in the first position, with each finger on its own fret', () => {
+    // Pieces on the other shelves may climb the neck, with the string written for each note that does.
+    for (const s of allSongs().filter((x) => x.kind === 'melody' && shelfOf(x) === 'course')) {
       for (const e of songScore(s.id).events) {
         if (e.kind !== 'note') continue;
         expect(e.place.fret, `${s.id} note ${e.midi}`).toBeLessThanOrEqual(4);
@@ -111,7 +130,31 @@ describe('the course', () => {
         expect(getSong(id).stage, id).toBe(l.stage);
       }
     }
-    for (const s of allSongs()) expect(seen.has(s.id), `${s.id} is never brought in`).toBe(true);
+    // The songs the course teaches with each come in with a lesson. The other shelves are open to choose from.
+    for (const s of allSongs().filter((x) => shelfOf(x) === 'course')) expect(seen.has(s.id), `${s.id} is never brought in`).toBe(true);
+  });
+
+  it('gives every song off the course shelf what the songbook needs to show and play it', () => {
+    for (const s of allSongs().filter((x) => shelfOf(x) !== 'course')) {
+      expect(['jams', 'folk', 'styles', 'pieces'], `${s.id} shelf`).toContain(shelfOf(s));
+      expect(s.level, `${s.id} level`).toBeGreaterThanOrEqual(1);
+      expect(s.level, `${s.id} level`).toBeLessThanOrEqual(5);
+      expect(s.about ?? s.note, `${s.id} needs a line about it`).toBeTruthy();
+      // Every chord has a shape the app can draw.
+      if (s.kind !== 'melody') for (const c of songChords(s.id)) expect(hasShape(c), `${s.id} uses ${c}`).toBe(true);
+      // Named parts cover the song once, in order.
+      if (s.parts) {
+        const bars = songScore(s.id).measureCount;
+        expect(s.parts[0].from, `${s.id} parts`).toBe(1);
+        expect(s.parts[s.parts.length - 1].to, `${s.id} parts`).toBe(bars);
+        for (let i = 1; i < s.parts.length; i++) expect(s.parts[i].from, `${s.id} part ${i}`).toBe(s.parts[i - 1].to + 1);
+      }
+      // A piece to play round and round is short, and starts well under its written speed.
+      if (s.loop) {
+        expect(songScore(s.id).measureCount, `${s.id} is a loop`).toBeLessThanOrEqual(16);
+        expect(s.slow ?? s.tempo * 0.6, `${s.id} slow speed`).toBeLessThan(s.tempo);
+      }
+    }
   });
 
   it('never asks for a chord before it is taught', () => {

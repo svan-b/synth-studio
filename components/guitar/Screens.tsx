@@ -10,6 +10,7 @@ import { listener } from '@/lib/guitar/input/listen';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { milestones } from '@/lib/guitar/learn/milestones';
 import { DRILL_LABEL, DRILL_LESSON, SONGS_IN_HAND, planDay, planMinutes, type Block, type DrillKind } from '@/lib/guitar/learn/planner';
+import { ERAS, eraLabel } from '@/lib/guitar/learn/songbook';
 import { canSpeak, speak, stopSpeaking } from '@/lib/guitar/audio/speech';
 import { daysAway, daysPlayed, daysThisWeek, exportData, readBackup, textSizeOf, totalMinutes, useGuitar, type ThemeChoice } from '@/lib/guitar/learn/store';
 import { clearTakes, exportTake, loadTake, playTake } from '@/lib/guitar/learn/takes';
@@ -26,6 +27,12 @@ export type Activity =
   | { kind: 'lesson'; id: string }
   | { kind: 'song'; id: string; minutes?: number }
   | { kind: 'drill'; id: DrillKind }
+  /** A song played along with the band, with nobody listening. */
+  | { kind: 'band'; id: string }
+  /** A piece played round and round, a little faster each clean time. */
+  | { kind: 'loop'; id: string }
+  /** Writing in a song of the learner's own, or changing one. */
+  | { kind: 'edit'; id?: string; as?: 'strum' | 'melody' }
   | { kind: 'tune' }
   | { kind: 'session'; blocks: Block[]; /** The part to pick up at, when a session begun earlier today is carried on. */ from?: number; opened?: number };
 
@@ -50,6 +57,7 @@ const BLOCK_ICON: Record<Block['kind'], JSX.Element> = {
   tune: <Icon.Tuner size={20} />,
   lesson: <Icon.Learn size={20} />,
   song: <Icon.Songs size={20} />,
+  band: <Icon.Play size={20} />,
   drill: <Icon.Train size={20} />,
 };
 
@@ -78,6 +86,9 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const cards = useGuitar((s) => s.cards);
   const days = useGuitar((s) => s.days);
   const drills = useGuitar((s) => s.drills);
+  const picked = useGuitar((s) => s.picked);
+  const plays = useGuitar((s) => s.plays);
+  const speeds = useGuitar((s) => s.speeds);
   const sessionDoneOn = useGuitar((s) => s.sessionDoneOn);
   const sessionAt = useGuitar((s) => s.sessionAt);
   const doneToday = sessionDoneOn === today;
@@ -85,8 +96,8 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const resume = !doneToday && sessionAt && sessionAt.day === today && sessionAt.index > 0 && sessionAt.index < sessionAt.blocks.length ? sessionAt : null;
   // The plan is made again when the day changes, as when the iPad has sat overnight with the app open.
   const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, again: doneToday, now: new Date(today + 'T12:00:00') }),
-    [profile.minutes, lessons, songs, cards, days, drills, doneToday, today],
+    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, again: doneToday, now: new Date(today + 'T12:00:00') }),
+    [profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, doneToday, today],
   );
   const plan = day.blocks;
   const minutesToday = Math.round((days[today]?.seconds ?? 0) / 60);
@@ -152,7 +163,17 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
                   <button
                     disabled={waits}
                     onClick={() =>
-                      onStart(b.kind === 'lesson' ? { kind: 'lesson', id: b.id } : b.kind === 'song' ? { kind: 'song', id: b.id, minutes: b.minutes } : b.kind === 'tune' ? { kind: 'tune' } : { kind: 'drill', id: b.id })
+                      onStart(
+                        b.kind === 'lesson'
+                          ? { kind: 'lesson', id: b.id }
+                          : b.kind === 'song'
+                            ? { kind: 'song', id: b.id, minutes: b.minutes }
+                            : b.kind === 'band'
+                              ? { kind: 'band', id: b.id }
+                              : b.kind === 'tune'
+                                ? { kind: 'tune' }
+                                : { kind: 'drill', id: b.id },
+                      )
                     }
                     className="flex w-full items-center gap-4 rounded-2xl bg-os-bg px-4 py-3.5 text-left active:bg-os-raised"
                   >
@@ -325,61 +346,6 @@ export function LessonsScreen({ onStart }: { onStart: (a: Activity) => void }) {
 }
 
 // ---------------------------------------------------------------------- songs
-
-export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
-  const lessons = useGuitar((s) => s.lessons);
-  const songs = useGuitar((s) => s.songs);
-  const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
-  const groups = useMemo(() => allStages().map((st) => ({ stage: st, songs: allSongs().filter((s) => s.stage === st.id) })), []);
-  return (
-    <Page title="Songs" subtitle="Any song whose chords you know is open to you, whenever you like.">
-      <div className="space-y-8">
-        {groups.map(({ stage, songs: list }) => (
-          <section key={stage.id}>
-            <h2 className="mb-3 font-os-serif text-[1.6rem]">{stage.title}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {list.map((song) => {
-                const chords = songChords(song.id);
-                const missing = chords.filter((c) => !known.includes(c));
-                const from = lessonForSong(song.id);
-                const introduced = from ? lessons[from.id]?.done === true : false;
-                const open = introduced || missing.length === 0;
-                const state = songs[song.id];
-                const p = songProgress(songInfo(song.id), state);
-                return (
-                  <button key={song.id} disabled={!open} onClick={() => onStart({ kind: 'song', id: song.id })} className={`text-left ${open ? '' : 'opacity-55'}`}>
-                    <Card className="flex h-full items-center gap-4 p-5">
-                      <Ring value={p} size={56}>
-                        {state?.learned ? <Icon.Check size={20} /> : open ? `${Math.round(p * 100)}` : <Icon.Lock size={16} />}
-                      </Ring>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[1.2rem] font-semibold">{song.title}</div>
-                        <div className="truncate text-[15px] text-os-muted">{song.origin}</div>
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          {song.kind === 'melody' ? (
-                            <Pill>Tune</Pill>
-                          ) : (
-                            chords.map((c) => (
-                              <Pill key={c} tone={known.includes(c) ? 'muted' : 'hint'}>
-                                {c}
-                              </Pill>
-                            ))
-                          )}
-                          {song.kind === 'pick' && <Pill tone="accent">Picked</Pill>}
-                        </div>
-                        {!open && from && <div className="mt-1 text-[13px] text-os-faint">Opens with the lesson {from.title}</div>}
-                      </div>
-                    </Card>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        ))}
-      </div>
-    </Page>
-  );
-}
 
 // ------------------------------------------------------------------- practice
 
@@ -785,6 +751,21 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
             className="h-12 rounded-2xl border border-os-line bg-os-bg px-3 text-[1.1rem]"
           />
         </Row>
+        <Row title="When you were twenty" text="Songs from those years come first in the songbook.">
+          <select
+            aria-label="When you were twenty"
+            value={profile.twentyIn ? String(profile.twentyIn) : ''}
+            onChange={(e) => setProfile({ twentyIn: e.target.value ? Number(e.target.value) : 0 })}
+            className="h-12 rounded-2xl border border-os-line bg-os-bg px-3 text-[1.1rem]"
+          >
+            <option value="">Not said</option>
+            {ERAS.map((y) => (
+              <option key={y} value={String(y)}>
+                {eraLabel(y)}
+              </option>
+            ))}
+          </select>
+        </Row>
         {native && (
           <Row
             title="Remind me"
@@ -814,6 +795,9 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
         </Row>
         <Row title="Click" text="The metronome.">
           <input type="range" className="os-range w-56" min={0.1} max={1} step={0.05} value={settings.clickVolume} onChange={(e) => setSettings({ clickVolume: Number(e.target.value) })} />
+        </Row>
+        <Row title="The band" text="The drums and bass that play along with you in a song.">
+          <input type="range" className="os-range w-56" min={0.2} max={1} step={0.05} value={settings.bandVolume ?? 0.8} onChange={(e) => setSettings({ bandVolume: Number(e.target.value) })} />
         </Row>
         <Row title="Sound check" text="Hear the app's guitar and its click, and set the iPad's volume. No guitar needed.">
           <SoundCheck />

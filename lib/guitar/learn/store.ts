@@ -9,11 +9,13 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { hasSong } from '../content/catalog';
+import { hasSong, isBuiltIn, setOwnSongs } from '../content/catalog';
+import type { Song } from '../content/types';
 import { saveCopy, savedCopy } from '../native/bridge';
 import { dayKey, daysBetween } from '../util/emitter';
 import type { SongState } from './coach';
 import type { Block } from './planner';
+import { BAND_STEPS } from './songbook';
 import { newCard, review, type Outcome, type StoredCard } from './srs';
 
 export type Experience = 'new' | 'some' | 'returning';
@@ -29,6 +31,8 @@ export interface Profile {
   playAt: string | null;
   /** Where the guitar lives between sessions, as the learner said. */
   guitarOut: boolean;
+  /** The decade the learner was twenty in, as its first year, when they have said. Songs from those years are put first. */
+  twentyIn?: number;
 }
 
 export interface Settings {
@@ -49,6 +53,10 @@ export interface Settings {
   speak?: boolean;
   /** A reminder at the time to play, inside the iPad app. */
   reminder: boolean;
+  /** The band that plays along, 0 to 1. */
+  bandVolume?: number;
+  /** The app's own guitar strums along with the band, to follow. */
+  guide?: boolean;
 }
 
 export interface LessonProgress {
@@ -93,6 +101,31 @@ export interface ChangeRecord {
   history: Array<[string, number]>;
 }
 
+/**
+ * Playing a song along with the band. The app does not listen then, so how it
+ * went is the learner's own word: the speed they played it at, and how it felt.
+ */
+export interface PlayRecord {
+  /** Times played through with the band. */
+  times: number;
+  lastOn: string;
+  /** Percent of the song's speed to offer next. */
+  pct: number;
+  /** The fastest speed, in percent, at which it felt good. 0 until it has. */
+  best: number;
+  /** Times it felt good at the speed it is at now. */
+  good: number;
+}
+
+/** A piece played round and round against the click, a little faster each clean time. */
+export interface SpeedRecord {
+  /** The fastest clean time through, in quarter notes per minute. */
+  best: number;
+  lastOn: string;
+  /** Day and best speed that day, oldest first. */
+  history: Array<[string, number]>;
+}
+
 /** A recording of the learner, kept in the browser's file store under `key`. */
 export interface Recording {
   on: string;
@@ -119,7 +152,28 @@ interface State {
   tunedOn: string | null;
   sessionDoneOn: string | null;
   sessionAt: SessionPlace | null;
+  /** Songs the learner added on this device, by id. They are never part of the app itself. */
+  mySongs: Record<string, Song>;
+  /** Playing along with the band, by song. */
+  plays: Record<string, PlayRecord>;
+  /** Best speeds of pieces played round and round, by song. */
+  speeds: Record<string, SpeedRecord>;
+  /** Songs the learner has chosen to learn, most recent last. */
+  picked: string[];
 
+  saveMySong: (song: Song) => void;
+  deleteMySong: (id: string) => void;
+  /**
+   * A song was played through with the band at `pct` percent of its speed, and this is how it felt.
+   * `whole` is false when only one part of it was played: that moves the speed, but does not make it one of the learner's songs.
+   */
+  recordPlay: (id: string, pct: number, felt: 'rough' | 'nearly' | 'good', whole?: boolean) => PlayRecord;
+  /** A piece was played cleanly at this speed. Returns whether it is a new best, and the best before. */
+  recordSpeed: (id: string, bpm: number) => { best: boolean; before: number };
+  /** Choose a song to learn, or let it go. */
+  pickSong: (id: string, on: boolean) => void;
+  /** A song became one the learner can play, by their own word after playing it with the band. */
+  setSongLearned: (id: string, state: SongState) => void;
   setProfile: (patch: Partial<Profile>) => void;
   setSettings: (patch: Partial<Settings>) => void;
   setLessonStep: (id: string, step: number) => void;
@@ -157,6 +211,8 @@ const defaultSettings: Settings = {
   textSize: 1,
   speak: false,
   reminder: false,
+  bandVolume: 0.8,
+  guide: true,
 };
 
 /** The text size in use: the chosen one, or what the older setting meant. */
@@ -190,6 +246,19 @@ function keepAside(name: string, value: string): void {
 
 function record<T>(value: Record<string, T> | undefined | null): Record<string, T> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+/** The learner's own songs out of a saved copy: only entries that look like songs, under their own kind of id. */
+function ownSongsFrom(value: unknown): Record<string, Song> {
+  const out: Record<string, Song> = {};
+  const all = record(value as Record<string, Song> | undefined);
+  for (const id of Object.keys(all)) {
+    const song = all[id];
+    if (!id.startsWith('my-') || !song || typeof song !== 'object' || song.id !== id || typeof song.title !== 'string') continue;
+    // A song loaded from a file of songs known from records keeps that shelf. Everything else is the learner's own.
+    out[id] = { ...song, shelf: song.shelf === 'records' ? 'records' : 'mine' };
+  }
+  return out;
 }
 
 function only<T>(value: Record<string, T>, keep: (key: string) => boolean): Record<string, T> {
@@ -280,7 +349,54 @@ export const useGuitar = create<State>()(
       tunedOn: null,
       sessionDoneOn: null,
       sessionAt: null,
+      mySongs: {},
+      plays: {},
+      speeds: {},
+      picked: [],
 
+      // A song of the learner's own is kept under its own kind of id, and never under one the songbook uses, where it would never be seen.
+      saveMySong: (song) => {
+        if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || isBuiltIn(song.id)) return;
+        set((s) => ({ mySongs: { ...s.mySongs, [song.id]: song } }));
+      },
+      deleteMySong: (id) =>
+        set((s) => {
+          const mySongs = { ...s.mySongs };
+          delete mySongs[id];
+          const songs = { ...s.songs };
+          delete songs[id];
+          const plays = { ...s.plays };
+          delete plays[id];
+          const speeds = { ...s.speeds };
+          delete speeds[id];
+          return { mySongs, songs, plays, speeds, picked: s.picked.filter((x) => x !== id) };
+        }),
+      recordPlay: (id, pct, felt, whole = true) => {
+        const prev = get().plays[id] ?? { times: 0, lastOn: dayKey(), pct, best: 0, good: 0 };
+        const good = felt === 'good' ? (prev.pct === pct ? prev.good + 1 : 1) : 0;
+        // Felt good twice at a speed: the next step up next time. Rough: the step below. Otherwise the same again.
+        // The speed only ever moves along the steps the band offers.
+        const up = BAND_STEPS.find((p) => p > pct);
+        const down = BAND_STEPS.filter((p) => p < pct).pop();
+        let next = pct;
+        if (felt === 'good' && good >= 2 && up !== undefined) next = up;
+        if (felt === 'rough' && down !== undefined) next = down;
+        const rec: PlayRecord = { times: prev.times + 1, lastOn: dayKey(), pct: next, best: felt === 'good' && whole ? Math.max(prev.best, pct) : prev.best, good: next === pct ? good : 0 };
+        set((s) => ({ plays: { ...s.plays, [id]: rec } }));
+        return rec;
+      },
+      recordSpeed: (id, bpm) => {
+        const prev = get().speeds[id];
+        const before = prev?.best ?? 0;
+        const today = dayKey();
+        const history = (prev?.history ?? []).filter(([d]) => d !== today);
+        const todayBest = Math.max(bpm, (prev?.history ?? []).find(([d]) => d === today)?.[1] ?? 0);
+        history.push([today, todayBest]);
+        set((s) => ({ speeds: { ...s.speeds, [id]: { best: Math.max(before, bpm), lastOn: today, history: history.slice(-60) } } }));
+        return { best: bpm > before && before > 0, before };
+      },
+      pickSong: (id, on) => set((s) => ({ picked: on ? [...s.picked.filter((x) => x !== id), id] : s.picked.filter((x) => x !== id) })),
+      setSongLearned: (id, state) => set((s) => ({ songs: { ...s.songs, [id]: state } })),
       setProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       setLessonStep: (id, step) => set((s) => ({ lessons: { ...s.lessons, [id]: { ...(s.lessons[id] ?? { done: false }), step } } })),
@@ -351,7 +467,15 @@ export const useGuitar = create<State>()(
         const data = readBackup(json);
         if (!data) return false;
         const here = get().settings;
+        // The learner's own songs come first, so what is kept about them is not thrown away as belonging to no song.
+        // Songs written on this iPad stay, as they do through a fresh start: a backup made before they were written holds none of them.
+        const mine = { ...get().mySongs, ...ownSongsFrom(data.mySongs) };
+        setOwnSongs(Object.values(mine));
         set({
+          mySongs: mine,
+          plays: only(record(data.plays), hasSong),
+          speeds: only(record(data.speeds), hasSong),
+          picked: Array.isArray(data.picked) ? data.picked.filter((id) => typeof id === 'string' && hasSong(id)) : [],
           profile: { ...defaultProfile, ...data.profile },
           // How this iPad hears and reminds belongs to this iPad, not to the one the backup came from.
           settings: { ...defaultSettings, ...(data.settings ?? {}), latencyMs: here.latencyMs, reminder: here.reminder },
@@ -382,6 +506,10 @@ export const useGuitar = create<State>()(
           tunedOn: null,
           sessionDoneOn: null,
           sessionAt: null,
+          // The learner's own songs are kept. They are not progress, and they took work to write in.
+          plays: {},
+          speeds: {},
+          picked: [],
         }),
     }),
     {
@@ -405,7 +533,15 @@ export const useGuitar = create<State>()(
           drills: record(old.drills),
           changes: record(old.changes),
           recordings: record(old.recordings),
+          mySongs: ownSongsFrom(old.mySongs),
+          plays: record(old.plays),
+          speeds: record(old.speeds),
+          picked: Array.isArray(old.picked) ? old.picked.filter((id) => typeof id === 'string') : [],
         };
+      },
+      // The catalog is told of the learner's own songs as soon as they are read back in.
+      onRehydrateStorage: () => (state) => {
+        if (state) setOwnSongs(Object.values(state.mySongs ?? {}));
       },
       partialize: (s) => ({
         profile: s.profile,
@@ -420,10 +556,31 @@ export const useGuitar = create<State>()(
         tunedOn: s.tunedOn,
         sessionDoneOn: s.sessionDoneOn,
         sessionAt: s.sessionAt,
+        mySongs: s.mySongs,
+        plays: s.plays,
+        speeds: s.speeds,
+        picked: s.picked,
       }),
     },
   ),
 );
+
+// The catalog follows the learner's own songs as they are added, changed and removed.
+useGuitar.subscribe((s, prev) => {
+  if (s.mySongs !== prev.mySongs) setOwnSongs(Object.values(s.mySongs));
+});
+
+// A song of the learner's own that is removed leaves today's session too, so carrying on never opens a song that is gone.
+useGuitar.subscribe((s, prev) => {
+  const at = s.sessionAt;
+  if (s.mySongs === prev.mySongs || !at) return;
+  const gone = (b: Block) => (b.kind === 'song' || b.kind === 'band') && prev.mySongs[b.id] !== undefined && s.mySongs[b.id] === undefined;
+  if (!at.blocks.some(gone)) return;
+  const blocks = at.blocks.filter((b) => !gone(b));
+  // The place moves back by the parts taken out ahead of it.
+  const index = at.index - at.blocks.slice(0, at.index).filter(gone).length;
+  useGuitar.setState({ sessionAt: blocks.length > 0 ? { ...at, blocks, index } : null });
+});
 
 // In a browser, another tab of the app may save progress. Take it in, so this tab does not later write over it with what it knew before.
 if (typeof window !== 'undefined') {
@@ -449,6 +606,10 @@ export function exportData(): string {
       recordings: s.recordings,
       tunedOn: s.tunedOn,
       sessionDoneOn: s.sessionDoneOn,
+      mySongs: s.mySongs,
+      plays: s.plays,
+      speeds: s.speeds,
+      picked: s.picked,
     },
     null,
     2,

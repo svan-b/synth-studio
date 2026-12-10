@@ -66,6 +66,12 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 > HANDS STAY ON THE GUITAR
 > Large text you can read from your chair. The app moves on by itself after a step that goes well, one strum starts the next run, and a Bluetooth page turning pedal works too. The tuner follows whichever string you pluck.
 >
+> A SONGBOOK TO GROW INTO
+> 78 songs: old songs everyone knows, new songs in the sound of the records you grew up with, jams and short riffs. It puts the songs you can play tonight at the top, and names the one chord that would open the next ones. Add songs of your own from music you own.
+>
+> A BAND BEHIND YOU
+> Play a song with bass and drums at the speed you choose. The band keeps going, so you learn to keep going too and come back in at the next bar.
+>
 > HEAR YOURSELF
 > The first time through each learned song is recorded and kept, with your latest, in the Files app, to play back or send to family.
 >
@@ -80,6 +86,14 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 > No account or sign in is needed, and the app works without an internet connection.
 >
 > The app listens to an acoustic guitar through the iPad's microphone and asks for permission on first start. Without a guitar, a reviewer can still go through every screen: every step can be skipped, and after two runs that are not heard the main button becomes Move on. Recordings and progress are kept on the iPad and shown in the Files app under Fretward.
+
+**What's New in This Version** (1.2)
+
+> A songbook of 78 songs to grow into, with the songs you can play tonight at the top.
+> Play a song with a band behind you, at the speed you choose.
+> Speed loops: a short riff played round and round, a little faster each clean time.
+> Add songs of your own from music you own.
+> The app hears your guitar better from a stand an arm's length away, and hears strums that land right on the click.
 
 ## Screenshots
 

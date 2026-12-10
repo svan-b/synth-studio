@@ -9,11 +9,15 @@
  * learner is playing, such as the chime, are not.
  */
 
+import type { SongFeel, SongPart } from '../content/types';
 import type { Score, Step } from '../music/score';
+import { shapeNoteOn } from '../music/chords';
 import type { StringNo } from '../music/theory';
 import { listener } from '../input/listen';
+import { arrange, band, bandEvents, feelsFor, swung } from './band';
 import { guitar } from './engine';
-import { Transport, playStep, scoreEvents, type TimedEvent } from './transport';
+import { measureBeats, pulseBeats, pulsesPerMeasure } from '../music/theory';
+import { Transport, measureStartFor, playStep, scoreEvents, type TimedEvent } from './transport';
 
 /** How long after the app plays something the microphone keeps ignoring new sounds. The note rings on, but a ringing note starts nothing new. */
 const QUIET = 0.3;
@@ -224,3 +228,103 @@ export function playSong(chords: Score, melody: Score | null, opts: { bpm?: numb
   };
 }
 
+
+/**
+ * Play a song with the band: a drummer and a bass player, and a guitar to
+ * follow that can be turned off. The sticks count in, the band plays the
+ * song through and lands together on the last chord. Nothing listens and
+ * nothing is judged: the microphone is let go while the band plays.
+ *
+ * For a tune, `backing` is the chords under it. The band plays those, and
+ * the guitar to follow plays the tune.
+ *
+ * `onPulse` is told each counted beat, with whether it is the first of its
+ * bar and whether it is still the count in. `onStep` follows the music.
+ */
+export function playAlong(
+  score: Score,
+  opts: {
+    bpm?: number;
+    feel?: SongFeel;
+    parts?: SongPart[];
+    guide?: boolean;
+    backing?: Score | null;
+    onStep?: (index: number) => void;
+    onPulse?: (n: number, accent: boolean, countIn: boolean) => void;
+    onDone?: () => void;
+  } = {},
+): () => void {
+  const bpm = opts.bpm ?? score.tempo;
+  const spb = 60 / bpm;
+  const transport = new Transport();
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  const later = (when: number, fn: () => void) => timers.push(setTimeout(fn, Math.max(0, (when - guitar.now()) * 1000)));
+  const pulse = pulseBeats(score.time);
+  const perBar = pulsesPerMeasure(score.time);
+  const guide = opts.guide !== false;
+  // The band reads the chords: the song's own, or the ones that go under a tune. Those start at the tune's first full bar.
+  const under = opts.backing ?? score;
+  const shift = opts.backing ? score.pickup : 0;
+  const arr = arrange(under, { feel: opts.feel ?? feelsFor(score.time)[0], parts: opts.parts, countIn: false, ending: true });
+  // Off beat eighths lean back with the band when it swings, counted from the bar lines.
+  const lean = (beat: number) => (arr.swing > 0 ? swung(beat - score.pickup, arr.swing) + score.pickup : beat);
+
+  // One bar is counted before the music. A score that starts with a few notes ahead of its first full bar is counted up to them.
+  const countBeats = measureBeats(score.time) + (score.pickup > 0 ? measureBeats(score.time) - score.pickup : 0);
+  const events: TimedEvent[] = [];
+  for (let i = 0; i * pulse < countBeats - 1e-6; i++) {
+    const n = (i % perBar) + 1;
+    events.push({
+      beat: -countBeats + i * pulse,
+      run: (when) => {
+        band.play('stick', when, n === 1 ? 0.9 : 0.7);
+        later(when, () => opts.onPulse?.(n, n === 1, true));
+      },
+    });
+  }
+  const starts = measureStartFor(score);
+  // The beats fall on the bar lines' grid, as the sticks did. A pickup that is not a whole number of beats puts them between the score's own beats.
+  const off = ((score.pickup % pulse) + pulse) % pulse;
+  const firstPulse = off < 1e-6 || pulse - off < 1e-6 ? 0 : off;
+  for (let b = firstPulse; b < score.totalBeats - 1e-6; b += pulse) {
+    const inBar = Math.round((b - starts(b)) / pulse);
+    events.push({ beat: b, run: (when) => later(when, () => opts.onPulse?.(inBar + 1, inBar === 0, false)) });
+  }
+  for (const e of bandEvents(arr, spb)) events.push({ beat: e.beat + shift, run: e.run });
+  for (const step of score.steps) {
+    events.push({
+      beat: lean(step.start),
+      run: (when) => {
+        if (guide) playStep(step, when, spb, opts.backing ? 0.62 : 0.66);
+        later(when, () => opts.onStep?.(step.index));
+      },
+    });
+  }
+  // The guitar lands on the last chord with the band.
+  const last = score.steps.filter((st) => st.strum).pop()?.strum;
+  if (guide && arr.final && last && last.chord === arr.final.chord) {
+    const notes = last.strings.map((string) => ({ string, midi: (shapeNoteOn(last.shape, string) as number) + score.capo }));
+    events.push({ beat: arr.final.beat + shift, run: (when) => guitar.strum(notes, when, { dir: 'down', velocity: 0.72, spread: 0.022 }) });
+  }
+  // The run is held open until the landing has rung, the held bass note and a couple of seconds at the least, so it is not cut off as the question comes up.
+  const ring = arr.final ? arr.final.beat + shift + Math.max(4, 2.5 / spb) : 0;
+  const end = Math.max(score.totalBeats, arr.endBeat + shift, ring) + 0.75;
+  const give = example((finished) => {
+    transport.start(events, end, {
+      bpm,
+      fromBeat: -countBeats,
+      lead: 0.2,
+      onDone: () => {
+        finished();
+        opts.onDone?.();
+      },
+    });
+  });
+  return () => {
+    give();
+    transport.stop();
+    timers.forEach((t) => clearTimeout(t));
+    band.stop();
+    guitar.stopAll();
+  };
+}

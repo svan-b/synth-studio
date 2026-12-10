@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CLICK_FREQS, CLICK_HZ } from '../audio/click';
 import { GuitarTracker, type Detected, type Strike } from './tracker';
 import { chordFit, judgeChord } from './chordmatch';
 import { PitchDetector } from './pitch';
@@ -48,11 +49,57 @@ function readWav(file: string): { data: Float32Array; rate: number } {
       const frames = Math.floor(size / (bits / 8) / channels);
       const data = new Float32Array(frames);
       for (let i = 0; i < frames; i++) data[i] = buf.readInt16LE(pos + 8 + i * channels * 2) / 32768;
-      return { data, rate };
+      return { data: asHeard(data, rate), rate };
     }
     pos += 8 + size + (size % 2);
   }
   throw new Error(`No audio in ${file}`);
+}
+
+/**
+ * The recordings were made close to the guitar. An iPad on a stand an arm's
+ * length away hears it far more quietly, through a small microphone that
+ * gives little below about 120 Hz, over the hiss of the room. These settings
+ * play the recordings as the iPad would hear them:
+ *
+ *   GUITARSET_GAIN_DB=-30   quieter by this much
+ *   GUITARSET_HP_HZ=120     the small microphone's low cut
+ *   GUITARSET_NOISE_DB=-80  room and microphone hiss, in dB below full scale
+ */
+function asHeard(data: Float32Array, rate: number): Float32Array {
+  const gain = Math.pow(10, Number(process.env.GUITARSET_GAIN_DB ?? 0) / 20);
+  const hp = Number(process.env.GUITARSET_HP_HZ ?? 0);
+  const noiseDb = process.env.GUITARSET_NOISE_DB;
+  if (gain === 1 && !hp && !noiseDb) return data;
+  const out = new Float32Array(data.length);
+  // A second order high pass, twice over: twelve decibels an octave below the corner, then more.
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, w1 = 0, w2 = 0;
+  const w = (2 * Math.PI * hp) / rate;
+  const alpha = Math.sin(w) / (2 * Math.SQRT1_2);
+  const cw = Math.cos(w);
+  const a0 = 1 + alpha;
+  const b0 = (1 + cw) / 2 / a0, b1 = -(1 + cw) / a0, b2 = (1 + cw) / 2 / a0, a1 = (-2 * cw) / a0, a2 = (1 - alpha) / a0;
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  const noise = noiseDb ? Math.pow(10, Number(noiseDb) / 20) * Math.sqrt(3) : 0;
+  // Pink-ish noise from a leaky sum, closer to a room than plain hiss.
+  let pink = 0;
+  for (let i = 0; i < data.length; i++) {
+    let v = data[i] * gain;
+    if (hp) {
+      const y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = v; y2 = y1; y1 = y;
+      const u = b0 * y + b1 * z1 + b2 * z2 - a1 * w1 - a2 * w2;
+      z2 = z1; z1 = y; w2 = w1; w1 = u;
+      v = u;
+    }
+    if (noise) {
+      pink = 0.97 * pink + 0.03 * rnd() * 6;
+      v += noise * (0.5 * rnd() + 0.5 * pink);
+    }
+    out[i] = v;
+  }
+  return out;
 }
 
 /** Notes struck together, within 60 ms of the first: a strum. */
@@ -86,8 +133,43 @@ interface Tune {
   fold?: boolean;
 }
 
-function track(data: Float32Array, rate: number, notes: Note[], assisted: boolean, seconds = Infinity, tune: Tune = {}): Run {
+/**
+ * GUITARSET_CLICK_DB=-24 adds the app's click on every beat at this peak
+ * level, as loud as the iPad's own speaker puts it into its microphone.
+ */
+function withClicks(data: Float32Array, rate: number, bpm: number | null, first = 0.25): Float32Array {
+  const db = process.env.GUITARSET_CLICK_DB;
+  if (!db || !bpm) return data;
+  const out = data.slice();
+  const amp = Math.pow(10, Number(db) / 20);
+  // On the player's own beat, as the app's click is when he plays with it: the hardest case, a strum right on the click.
+  const beat = 60 / bpm;
+  for (let t = first - beat * Math.floor(first / beat); t < out.length / rate; t += beat) {
+    const start = Math.round(t * rate);
+    // Shaped as the app plays it: a quick rise, a short hold, a quick fall.
+    for (let i = 0; i < 0.1 * rate && start + i < out.length; i++) {
+      const t = i / rate;
+      const env = t < 0.0015 ? t / 0.0015 : t < 0.012 ? 1 : Math.exp(-(t - 0.012) / 0.007);
+      out[start + i] += amp * env * Math.sin(2 * Math.PI * CLICK_HZ.beat * t);
+    }
+  }
+  return out;
+}
+
+function track(data: Float32Array, rate: number, notes: Note[], assisted: boolean, seconds = Infinity, tune: Tune = {}, bpm: number | null = null): Run {
   const tracker = new GuitarTracker(rate);
+  if (process.env.GUITARSET_CLICK_DB && bpm) {
+    tracker.clicks = CLICK_FREQS;
+    tracker.clickActive = process.env.GUITARSET_CLICK_ACTIVE !== '0';
+    data = withClicks(data, rate, bpm, notes[0]?.[0] ?? 0.25);
+  }
+  if (process.env.GUITARSET_LEVEL_REF) tracker.levelRef = Number(process.env.GUITARSET_LEVEL_REF);
+  if (process.env.GUITARSET_CLICK_NOV) tracker.clickStrikeNovelty = Number(process.env.GUITARSET_CLICK_NOV);
+  if (process.env.GUITARSET_NOISE_CEIL) tracker.noiseCeil = Number(process.env.GUITARSET_NOISE_CEIL);
+  if (process.env.GUITARSET_FIXED_GAIN) {
+    tracker.gain = Number(process.env.GUITARSET_FIXED_GAIN);
+    tracker.fixedGain = true;
+  }
   if (tune.floor !== undefined) tracker.onsetFloor = tune.floor;
   if (tune.ratio !== undefined) tracker.onsetRatio = tune.ratio;
   if (tune.chroma) tracker.chromaMode = tune.chroma;
@@ -136,9 +218,24 @@ function scoreStrums(notes: Note[], run: Run, until: number) {
   let pcCover = 0;
   let noteCover = 0;
   let foreign = 0;
+  // Strums at least a quarter of a second after the last thing played, as a
+  // beginner strums. Not the first instant of a recording, which has nothing
+  // before it; in the app there is always a count in first.
+  let spaced = 0;
+  let spacedHeard = 0;
   for (const g of groups) {
     const t0 = g[0][0];
-    if (run.strikes.some((s) => Math.abs(s.time - t0) <= WINDOW)) heard++;
+    const hit = run.strikes.some((s) => Math.abs(s.time - t0) <= WINDOW);
+    if (hit) heard++;
+    const before = notes.filter((n) => n[0] < t0 - 0.02).pop();
+    if (t0 >= 0.5 && (!before || t0 - before[0] >= 0.25)) {
+      spaced++;
+      if (hit) spacedHeard++;
+      else if (process.env.GUITARSET_SHOW_MISSES) {
+        const near = run.strikes.filter((x) => Math.abs(x.time - t0) < 0.4).map((x) => `${((x.time - t0) * 1000).toFixed(0)}ms`);
+        console.log(`MISS ${t0.toFixed(3)} notes ${g.map((x) => x[1]).join(',')} span ${((g[g.length - 1][0] - t0) * 1000).toFixed(0)}ms gap ${before ? (t0 - before[0]).toFixed(2) : '-'} strikes near ${near.join(' ')}`);
+      }
+    }
     const near = run.found.filter((d) => d.time >= t0 - WINDOW && d.time <= t0 + 0.12);
     const want = new Set(g.map((n) => pitchClass(n[1])));
     const got = new Set(near.map((d) => pitchClass(d.midi)));
@@ -147,7 +244,7 @@ function scoreStrums(notes: Note[], run: Run, until: number) {
     foreign += Array.from(got).filter((pc) => !want.has(pc)).length;
   }
   const n = Math.max(1, groups.length);
-  return { strums: groups.length, heard: heard / n, pitchClasses: pcCover / n, notes: noteCover / n, foreignPerStrum: foreign / n };
+  return { strums: groups.length, heard: heard / n, pitchClasses: pcCover / n, notes: noteCover / n, foreignPerStrum: foreign / n, heardCount: heard, spaced, spacedHeard };
 }
 
 run('the guitar tracker on GuitarSet recordings', () => {
@@ -167,8 +264,8 @@ run('the guitar tracker on GuitarSet recordings', () => {
     for (const name of files) {
       const { data, rate } = readWav(path.join(DIR, 'audio', `${name}_mic.wav`));
       const info = all[name];
-      const a = scoreNotes(info.notes, track(data, rate, info.notes, true, SECONDS).found, SECONDS);
-      const b = scoreNotes(info.notes, track(data, rate, info.notes, false, SECONDS).found, SECONDS);
+      const a = scoreNotes(info.notes, track(data, rate, info.notes, true, SECONDS, {}, info.tempo).found, SECONDS);
+      const b = scoreNotes(info.notes, track(data, rate, info.notes, false, SECONDS, {}, info.tempo).found, SECONDS);
       sums.assisted[0] += a.recall;
       sums.assisted[1] += a.precision;
       sums.assisted[2] += a.octave;
@@ -188,11 +285,18 @@ run('the guitar tracker on GuitarSet recordings', () => {
   it('hears strums and the chord in them', () => {
     const rows: string[] = [];
     const sum = { heard: 0, pcs: 0, notes: 0, foreign: 0 };
+    // Counted over every strum, not file by file: some files have none.
+    const pooled = { strums: 0, heard: 0, spaced: 0, spacedHeard: 0 };
     const files = [...pick('SS', 'comp', 6), ...pick('Rock', 'comp', 4), ...pick('BN', 'comp', 4)];
     for (const name of files) {
       const { data, rate } = readWav(path.join(DIR, 'audio', `${name}_mic.wav`));
       const info = all[name];
-      const s = scoreStrums(info.notes, track(data, rate, info.notes, true, SECONDS), SECONDS);
+      if (process.env.GUITARSET_SHOW_MISSES) console.log(`FILE ${name}`);
+      const s = scoreStrums(info.notes, track(data, rate, info.notes, true, SECONDS, {}, info.tempo), SECONDS);
+      pooled.strums += s.strums;
+      pooled.heard += s.heardCount;
+      pooled.spaced += s.spaced;
+      pooled.spacedHeard += s.spacedHeard;
       sum.heard += s.heard;
       sum.pcs += s.pitchClasses;
       sum.notes += s.notes;
@@ -202,6 +306,7 @@ run('the guitar tracker on GuitarSet recordings', () => {
     const n = files.length;
     console.log(rows.join('\n'));
     console.log(`STRUMS heard ${(sum.heard / n).toFixed(3)}  chord tones named ${(sum.pcs / n).toFixed(3)}  strings ${(sum.notes / n).toFixed(3)}  foreign per strum ${(sum.foreign / n).toFixed(3)}`);
+    console.log(`STRUMS pooled: heard ${pooled.heard} of ${pooled.strums} (${(pooled.heard / Math.max(1, pooled.strums)).toFixed(3)}), spaced a quarter second or more ${pooled.spacedHeard} of ${pooled.spaced} (${(pooled.spacedHeard / Math.max(1, pooled.spaced)).toFixed(3)})`);
     expect(sum.heard / n).toBeGreaterThan(0.5);
   }, 600000);
 
@@ -209,15 +314,17 @@ run('the guitar tracker on GuitarSet recordings', () => {
     const files = [...pick('SS', 'comp', 6), ...pick('Rock', 'comp', 3), ...pick('SS', 'solo', 3)];
     const loaded = files.map((name) => ({ name, ...readWav(path.join(DIR, 'audio', `${name}_mic.wav`)), info: all[name] }));
     for (const tune of [
+      { floor: 3.5, ratio: 1.6 },
+      { floor: 4, ratio: 1.6 },
+      { floor: 3, ratio: 2 },
+      { floor: 3.5, ratio: 2 },
       { floor: 4, ratio: 2 },
-      { floor: 3, ratio: 1.6 },
-      { floor: 2.5, ratio: 1.4 },
       { floor: 3.5, ratio: 1.2 },
     ]) {
       let rec = 0;
       let prec = 0;
       for (const f of loaded) {
-        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune);
+        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune, f.info.tempo);
         const groups = strums(f.info.notes.filter((n) => n[0] > 1 && n[0] < SECONDS - 0.5));
         const onsets = f.info.notes.map((n) => n[0]);
         const strikes = r.strikes.filter((x) => x.time > 1 && x.time < SECONDS - 0.5);
@@ -246,7 +353,7 @@ run('the guitar tracker on GuitarSet recordings', () => {
       const alts: number[][] = [[], [], [], []];
       const covT: number[] = [];
       for (const f of loaded) {
-        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune);
+        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune, f.info.tempo);
         for (const g of strums(f.info.notes.filter((n) => n[0] < SECONDS - 0.5)).filter((g) => g.length >= 3)) {
           const t0 = g[0][0];
           const hit = r.strikes.filter((x) => Math.abs(x.time - t0) <= WINDOW).sort((a, b) => Math.abs(a.time - t0) - Math.abs(b.time - t0))[0];
@@ -297,6 +404,7 @@ run('the guitar tracker on GuitarSet recordings', () => {
     let right = 0;
     let octave = 0;
     let none = 0;
+    let clear = 0;
     for (const name of files) {
       const { data, rate } = readWav(path.join(DIR, 'audio', `${name}_mic.wav`));
       const half = rate / 2;
@@ -317,11 +425,12 @@ run('the guitar tracker on GuitarSet recordings', () => {
           return;
         }
         const m = 69 + 12 * Math.log2(r.freq / 440);
+        if (r.clarity >= 0.86) clear++;
         if (Math.round(m) === midi) right++;
         else if (Math.abs(Math.round(m) - midi) === 12) octave++;
       });
     }
-    console.log(`TUNER sustained notes ${n}: right ${(right / Math.max(1, n)).toFixed(3)} octave ${(octave / Math.max(1, n)).toFixed(3)} no reading ${(none / Math.max(1, n)).toFixed(3)}`);
+    console.log(`TUNER sustained notes ${n}: right ${(right / Math.max(1, n)).toFixed(3)} octave ${(octave / Math.max(1, n)).toFixed(3)} no reading ${(none / Math.max(1, n)).toFixed(3)} clear enough for the needle ${(clear / Math.max(1, n)).toFixed(3)}`);
     expect(right / Math.max(1, n)).toBeGreaterThan(0.85);
   }, 600000);
 });

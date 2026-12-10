@@ -14,7 +14,11 @@ import Drill from './Drills';
 import { useApplySettings, useListening, usePracticeTimer, useTheme, useToday, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
 import Onboarding from './Onboarding';
-import { LessonsScreen, MethodScreen, PracticeScreen, ProgressScreen, SettingsScreen, SongsScreen, TodayScreen, type Activity, type View } from './Screens';
+import { LessonsScreen, MethodScreen, PracticeScreen, ProgressScreen, SettingsScreen, TodayScreen, type Activity, type View } from './Screens';
+import BandRoom from './BandRoom';
+import LoopRoom from './LoopRoom';
+import SongEditor from './SongEditor';
+import { SongsScreen } from './Songbook';
 import SongRoom from './SongRoom';
 import { ActionBar } from './Stage';
 import Tuner from './Tuner';
@@ -58,6 +62,7 @@ function BlockActivity({ block, onClose }: { block: Block; onClose: () => void }
   if (block.kind === 'tune') return <TuneActivity onClose={onClose} />;
   if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} onClose={onClose} />;
   if (block.kind === 'song') return <SongRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
+  if (block.kind === 'band') return <BandRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
   return <Drill kind={block.id} onClose={onClose} />;
 }
 
@@ -107,8 +112,8 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
 /** What tomorrow's session holds, to give the next visit something to come back to. */
 function tomorrow(): string | null {
   const s = useGuitar.getState();
-  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, now: new Date(Date.now() + 86400000) });
-  const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song');
+  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, picked: s.picked, plays: s.plays, speeds: s.speeds, now: new Date(Date.now() + 86400000) });
+  const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song') ?? day.blocks.find((b) => b.kind === 'band');
   if (!first) return null;
   if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
   return day.held === 'songs' ? `Tomorrow carries on with ${first.title}. The next lesson waits until your songs are further along.` : `Tomorrow carries on with ${first.title}.`;
@@ -185,7 +190,7 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
       const used = (performance.now() - blockStarted.current) / 60000;
       const left = block?.kind === 'song' ? Math.floor(block.minutes - used) : 0;
       const justLearned = block?.kind === 'song' && state.songs[block.id]?.learned === true && before.current.songs[block.id]?.learned !== true;
-      const nextSong = justLearned && left >= 3 ? currentSong(state.lessons, state.songs) : null;
+      const nextSong = justLearned && left >= 3 ? currentSong(state.lessons, state.songs, state.plays, state.speeds) : null;
       if (nextSong && !blocks.some((b) => b.kind === 'song' && b.id === nextSong)) {
         const extra: Block = { kind: 'song', id: nextSong, minutes: left, title: songInfo(nextSong).title, detail: 'There is time left, so on to the next song' };
         setBlocks((list) => [...list.slice(0, index + 1), extra, ...list.slice(index + 1)]);
@@ -264,6 +269,8 @@ export default function App() {
   const playedToday = useGuitar((s) => (s.days[today]?.seconds ?? 0) >= 60);
   const [view, setView] = useState<View>('today');
   const [activity, setActivity] = useState<Activity | null>(null);
+  // A song just kept in the editor, to open on the Songs screen so it is never lost from sight.
+  const [songToShow, setSongToShow] = useState<string | null>(null);
   useApplySettings();
 
   // Browsers only let sound start in answer to a deliberate action. On a touch
@@ -374,7 +381,7 @@ export default function App() {
         <main className="min-h-0 min-w-0 flex-1 os-safe-top">
           {view === 'today' && <TodayScreen onStart={setActivity} onGo={setView} />}
           {view === 'lessons' && <LessonsScreen onStart={setActivity} />}
-          {view === 'songs' && <SongsScreen onStart={setActivity} />}
+          {view === 'songs' && <SongsScreen onStart={setActivity} show={songToShow} onShown={() => setSongToShow(null)} />}
           {view === 'practice' && <PracticeScreen onStart={setActivity} />}
           {view === 'progress' && <ProgressScreen />}
           {view === 'settings' && <SettingsScreen onGo={setView} />}
@@ -387,6 +394,22 @@ export default function App() {
       {activity?.kind === 'drill' && <Drill kind={activity.id} onClose={close} />}
       {activity?.kind === 'tune' && <TuneActivity onClose={close} />}
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} opened={activity.opened} onClose={close} />}
+      {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
+      {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} onClose={close} />}
+      {activity?.kind === 'edit' && (
+        <SongEditor
+          key={activity.id ?? 'new'}
+          id={activity.id}
+          kind={activity.as}
+          onClose={(saved) => {
+            setActivity(null);
+            if (saved) {
+              setView('songs');
+              setSongToShow(saved);
+            }
+          }}
+        />
+      )}
       {!onboarded && <Onboarding onDone={() => setView('today')} />}
     </div>
   );

@@ -133,6 +133,11 @@ export interface FollowResult {
   cutShort: boolean;
   /** Tempo: strikes during the count in, before the music began. */
   earlyStrikes: number;
+  /**
+   * Tempo, picked music: steps taken as played on the strength of a pluck in
+   * time, though the note itself could not be made out.
+   */
+  stoodIn: number;
   /** Notes the chord check found missing most often, as pitch classes. */
   quietNotes: number[];
 }
@@ -294,7 +299,13 @@ export class Follower {
   }
 
   private chordPcs(step: Step): number[] {
-    return step.strum ? chordPitchClasses(step.strum.chord) : [];
+    return step.strum ? this.sounding(step.strum.chord) : [];
+  }
+
+  /** The notes a chord shape sounds, above the capo when there is one. */
+  private sounding(chord: string): number[] {
+    const capo = this.score.capo ?? 0;
+    return chordPitchClasses(chord).map((pc) => (pc + capo) % 12);
   }
 
   /** Chords to compare a strum with: the chord before this one, and any the caller named. */
@@ -317,8 +328,8 @@ export class Follower {
     const names = new Set<string>(this.options.confusers);
     if (own) names.delete(own);
     if (before) names.delete(before);
-    const out = Array.from(names).map((symbol) => ({ symbol, pcs: chordPitchClasses(symbol), margin: OTHER_MARGIN }));
-    if (before) out.unshift({ symbol: before, pcs: chordPitchClasses(before), margin: MARGIN });
+    const out = Array.from(names).map((symbol) => ({ symbol, pcs: this.sounding(symbol), margin: OTHER_MARGIN }));
+    if (before) out.unshift({ symbol: before, pcs: this.sounding(before), margin: MARGIN });
     return out;
   }
 
@@ -858,6 +869,7 @@ export class Follower {
         fluency: 1 - hes.count / Math.max(1, total),
         pace: hes.median !== null && hes.median > 0 ? 60 / this.score.tempo / hes.median : null,
         clean: this.wrong === 0 && this.unclear === 0 && this.hinted === 0 && !this.cutShort,
+        stoodIn: 0,
       };
     }
     const errs = Array.from(this.matched.values());
@@ -882,6 +894,7 @@ export class Follower {
       fluency: 1,
       pace: null,
       clean: accuracy >= 0.95 && this.missed.size === 0 && this.usedPlucks.size === 0 && (shared.chordsRight === null || shared.chordsRight >= 0.9),
+      stoodIn: this.usedPlucks.size,
     };
   }
 }

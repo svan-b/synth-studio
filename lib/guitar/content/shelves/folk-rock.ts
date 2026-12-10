@@ -1,0 +1,72 @@
+import type { Song } from '../types';
+
+/** Old songs that folk rock and beat groups took into the charts. */
+export const FOLK_ROCK: Song[] = [
+  {
+    id: 'john-b-sails',
+    title: 'The John B. Sails',
+    origin: 'Traditional, Bahamian',
+    rights: 'public-domain',
+    source: "Traditional, Bahamian. In print in Harper's Monthly, 1916, and The American Songbag, 1927",
+    stage: 3,
+    shelf: 'folk',
+    level: 2,
+    kind: 'strum',
+    key: 'G',
+    time: [4, 4],
+    tempo: 108,
+    pickup: 1,
+    chart:
+      'G | G | G | G | G | G | D7 | D7 | G | G7 | C | Am | G | G . D7 . | G | G | G | G | G | G | G | G | D7 | D7 | G | G7 | C | Am | G | G . D7 . | G | G',
+    strum: 'D.DU.UDU',
+    melody:
+      'D4e D4e | B4e B4q A#4e B4q C5q | B4h rq D4q | B4q. B4e B4q C5q | B4w | B4h B4q C5q | D5h B4qt A4qt G4qt | A4w | rh D4qt E4qt F#4qt | G4w | rq G4q G4qt A4qt B4qt | C5w | rh C5h | B4q A4q G4e B4q. | B4h A4qt A4qt A4qt | G4w | rh rq D4q | B4e B4q A#4e B4q C5q | B4h rh | B4e B4q A#4e B4q C5q | B4h rh | B4e B4q A#4e B4e B4e C5q | D5h B4qt A4qt G4qt | A4w | rh D4qt E4qt F#4qt | G4w~ | G4q rq G4qt A4qt B4qt | C5w~ | C5q rq C5h | B4q A4q G4e B4q. | B4h A4qt A4qt A4qt | G4w~ | G4q rq rh',
+    lyrics: [
+      [4, "Oh, we [G]come on the sloop John B., my gran'fadder an' me."],
+      [4, 'Round Nassau Town we did [D7]roam, drinking all'],
+      [4, '[G]night, [G7]we got in a [C]fight, [Am]I'],
+      [4, '[G]feel so break-up I [D7]want to go [G]home! So'],
+      [4, "hoist up the John B. sails, see how de main-s'l set,"],
+      [4, "send for de Capt'n ashore, lemme go [D7]home! Lemme go"],
+      [4, '[G]home! [G7]Lemme go [C]home! [Am]I'],
+      [4, '[G]feel so break-up I [D7]want to go [G]home!'],
+    ],
+    parts: [
+      { name: 'Verse', from: 1, to: 16 },
+      { name: 'Chorus', from: 17, to: 32 },
+    ],
+    feel: 'folk',
+    artist: 'The Beach Boys',
+    year: 1966,
+    about: 'A song from Nassau about a rough trip on a sloop, which The Beach Boys called Sloop John B and took into the top three in 1966.',
+    note: 'The tune and words are as Carl Sandburg printed them in 1927. Stay on G for a long while, then listen for G7 leading you to C.',
+  },
+  {
+    id: 'whiskey-in-the-jar',
+    title: 'Whiskey in the Jar',
+    origin: 'Traditional, Irish',
+    rights: 'public-domain',
+    source: 'Traditional, Irish. In print in P. W. Joyce, Old Irish Folk Music and Songs, 1909',
+    stage: 3,
+    shelf: 'folk',
+    level: 2,
+    kind: 'strum',
+    key: 'G',
+    time: [4, 4],
+    tempo: 104,
+    pickup: 0.5,
+    chart: 'G | Em | C | G | G | Em | C | G | D | G | C | G D G .',
+    strum: 'D.DU.UDU',
+    melody:
+      'D4e | D4e. D4s D4e E4e D4e B3q D4e | E4e. E4s E4e F#4e E4e B3q D4e | E4e E4e E4e F#4e G4s G4e. F#4e E4e | D4e D4e G4e F#4e E4e D4e B3e C4e | D4e. D4s D4e E4e D4e B3q D4e | E4e. E4s E4e F#4e E4e B3q D4s D4s | E4q E4e F#4e G4e. G4s F#4e E4e | D4e B3e G4e F#4e E4e D4e B3e G3e | A3e A3s A3s A3e A3s A3s A3e re rq | re B3e B3e. A3s B3e D4e D4q | re E4e E4e. D4s E4s F#4e. G4e E4e | D4e B3e A3e B3e G3h',
+    parts: [
+      { name: 'Verse', from: 1, to: 8 },
+      { name: 'Chorus', from: 9, to: 12 },
+    ],
+    feel: 'folk',
+    artist: 'The Dubliners',
+    year: 1967,
+    about: 'An Irish song about a highwayman and the woman who betrays him, a hit for The Dubliners in 1967 and for Thin Lizzy in 1972.',
+    note: 'The verse walks G, E minor, C and back to G, twice. In the chorus the tune sits on one note over D, then stops for four claps.',
+  },
+];

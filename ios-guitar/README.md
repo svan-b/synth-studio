@@ -30,6 +30,8 @@ Set the iPad on a stand or a table in front of you, about an arm's length away, 
 
 An iPad keeps two volumes, one for ordinary sound and one for when an app is listening through the microphone. The app's examples play at the ordinary volume, with the microphone set aside. The click you play along with sounds while the app is listening, so it follows the other one. That is why the sound check plays both, and why the click is best turned up while it is clicking. Settings in the app has the same check.
 
+The songbook can take songs from a file. Put the file in the Files app (on the iPad, or in iCloud Drive), then in the app go to Songs, choose Add a song of your own, then From a file of songs. Songs from records come in as their chords and the shape of the song, and are kept on this iPad only.
+
 Your hands can stay on the guitar. The welcome screens ask which text size you can read from your chair. After a step that goes well the app moves on by itself, and where it waits to begin, one strum begins it. Everything else is in one bar along the bottom of the screen, with the next thing to do as the largest button. A Bluetooth page turning pedal works too: forward for the next thing, back for again. Settings has the text size, and a choice to have the instructions read aloud.
 
 ## How it is put together

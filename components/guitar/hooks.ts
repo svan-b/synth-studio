@@ -105,6 +105,7 @@ export function useApplySettings(): void {
   useEffect(() => {
     guitar.setVolume(settings.volume);
     guitar.setClickVolume(settings.clickVolume);
+    guitar.setBandVolume(settings.bandVolume ?? 0.8);
   }, [settings]);
 }
 

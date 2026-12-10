@@ -90,6 +90,10 @@ const F_MAX = 6000;
 const F_MIN = 45;
 const MAX_PEAKS = 70;
 const MAX_NOTES = 6;
+/** A strike on the click must bring at least this share of new sound beside the click. */
+const CLICK_STRIKE_NOVELTY = 0.35;
+/** And stand this many times above the room. */
+const CLICK_STRIKE_ROOM = 3;
 /** A strike must bring at least this share of new sound to be reported. */
 const STRIKE_NOVELTY = 0.03;
 /** Partials above this say little about which chord was struck, and much about the pick. */
@@ -105,8 +109,37 @@ const GROUP_GAP_S = 0.1;
 const GROUP_MAX_S = 0.3;
 /** Share of the new sound that must sit on the click for an onset to count as a click. */
 const CLICK_SHARE = 0.65;
-/** A click spreads a little beyond the band that is blanked. This allows for the rest. */
-const CLICK_SKIRT = 1.25;
+/** How far either side of its pitch a loud click's sound spreads, in Hz, as measured for a strike. */
+const CLICK_SPREAD_HZ = 400;
+/**
+ * The level the detector works at. It was measured on recordings made close
+ * to the guitar, where a firm strum peaks near this (block RMS). An iPad on a
+ * stand an arm's length away hears the same guitar twenty to thirty decibels
+ * more quietly, so the input is brought to this level first. The gain moves
+ * slowly, so it never changes the sound within the moment a strike is judged.
+ */
+const LEVEL_REF = 0.02;
+const GAIN_MIN = 0.25;
+const GAIN_MAX = 60;
+/** After the gain, the quiet of the room stays below this block RMS, so hiss is never raised to the level of playing. */
+const NOISE_CEIL = 0.004;
+/** How fast the gain may rise, and fall, in decibels a second. */
+const GAIN_UP_DB = 6;
+const GAIN_DOWN_DB = 15;
+/** How fast the remembered level of the playing fades when nothing is played, in decibels a second. */
+const PLAY_FADE_DB = 1.5;
+/**
+ * The windowed level just after a strike, against the loudest fiftieth of a
+ * second around it, which is what the working level is set by.
+ */
+const STRIKE_TO_BLOCK = 2;
+/** The level of a strike is read below this, out of reach of the click. */
+const LEVEL_MAX_HZ = 750;
+/** How fast the level taken for the room may rise, in decibels a second. */
+const NOISE_RISE_DB = 1;
+/** Seconds of history for the quietest level, which is the room. */
+const NOISE_SPAN_S = 8;
+
 /** Semitone distances to the 2nd through 8th harmonics. */
 const HARMONIC_STEPS = [12, 19, 24, 28, 31, 34, 36];
 const HARMONIC_NUMBER: Record<number, number> = { 12: 2, 19: 3, 24: 4, 28: 5, 31: 6, 34: 7, 36: 8 };
@@ -170,6 +203,31 @@ export class GuitarTracker {
   tuningCents = 0;
   /** Input level of the latest block in dBFS, for a level meter. */
   levelDb = -100;
+  /**
+   * The gain that brings the guitar to the level the detector works at. It
+   * starts where an iPad at arm's length usually needs it, and is carried
+   * from one opening of the microphone to the next.
+   */
+  gain = 8;
+  /** Hold the gain where it is, for tests that measure one stage alone. */
+  fixedGain = false;
+  /** The quiet of the room, as block RMS before the gain. */
+  noiseRms = 0;
+  /** The level of recent playing, as block RMS before the gain. */
+  playRms = 0;
+  /** The level of his recent strikes alone, fading when he stops. */
+  private strikeRms = 0;
+  /** The level the gain aims for. Kept adjustable for the evaluation. */
+  levelRef = LEVEL_REF;
+  noiseCeil = NOISE_CEIL;
+  /**
+   * The app's click is playing now. While it is, the fast detector looks for
+   * strikes away from the click's pitch, so a strum on the click is not
+   * hidden by it. The click itself then seldom starts an analysis at all.
+   */
+  clickActive = false;
+  /** How much new sound beside the click makes a click also a strike. */
+  clickStrikeNovelty = CLICK_STRIKE_NOVELTY;
   /** Ignore anything struck before this time (used while the app itself plays). */
   suppressUntil = -Infinity;
   /**
@@ -222,6 +280,10 @@ export class GuitarTracker {
   private groupStart = -Infinity;
   private groupLast = -Infinity;
 
+  private levelSum = 0;
+  private levelCount = 0;
+  private readonly quiet: number[] = [];
+
   private jobs: Array<{ onset: number; due: number; click: boolean }> = [];
   /** Strikes waiting for the longer look that names their chord. */
   private strikeJobs: Array<{ onset: number; due: number; time: number; strength: number; novelty: number; quick: number[] }> = [];
@@ -252,8 +314,8 @@ export class GuitarTracker {
   /** Onset sample indexes found so far, kept for tests and tuning. */
   readonly onsetLog: number[] = [];
   /** How sharp a rise counts as a new strike: a fixed floor plus a multiple of the recent typical level. */
-  onsetFloor = 4;
-  onsetRatio = 2;
+  onsetFloor = 3.5;
+  onsetRatio = 1.6;
   /** How a strike's chroma is made. Kept adjustable for the evaluation. */
   chromaMode: 'compressed' | 'linear' | 'salience' = 'compressed';
   chromaMaxHz = CHROMA_MAX_HZ;
@@ -281,7 +343,9 @@ export class GuitarTracker {
 
     this.blockStartIndex = this.count;
     this.blockStartTime = startTime;
-    this.push(samples);
+    const g0 = this.gain;
+    this.follow(sumSq, samples.length);
+    this.push(samples, g0, this.gain);
 
     const out: Detected[] = [];
     while (this.count >= this.fluxEnd) {
@@ -311,27 +375,95 @@ export class GuitarTracker {
     return this.blockStartTime + (index - this.blockStartIndex) / this.rate;
   }
 
-  private push(samples: Float32Array): void {
+  /**
+   * Follow the level of the room and of the playing, in steps of about a
+   * fiftieth of a second, and move the gain toward what brings the playing
+   * to the working level without raising the room above its ceiling.
+   */
+  private follow(sumSq: number, n: number): void {
+    const inRate = this.rate * this.decimate;
+    this.levelSum += sumSq;
+    this.levelCount += n;
+    const step = 0.02 * inRate;
+    if (this.levelCount < step) return;
+    const rms = Math.sqrt(this.levelSum / this.levelCount);
+    const dt = this.levelCount / inRate;
+    this.levelSum = 0;
+    this.levelCount = 0;
+    // The room: the quietest moments of the last few seconds.
+    this.quiet.push(rms);
+    const keep = Math.round(NOISE_SPAN_S / dt);
+    while (this.quiet.length > keep) this.quiet.shift();
+    let low = Infinity;
+    for (const q of this.quiet) if (q < low) low = q;
+    // It may fall at once, but rises only slowly: in steady strumming the
+    // quietest moment is the ringing of the strings, not the room.
+    const rise = Math.pow(10, (NOISE_RISE_DB * dt) / 20);
+    this.noiseRms = this.noiseRms === 0 ? low : Math.min(low, this.noiseRms * rise);
+    // The playing: the level of his recent strikes (see `heardStrike`),
+    // fading slowly when he stops. Not the loudest sound in the room, which
+    // on an iPad is the app's own click, a few centimetres from the microphone.
+    // Kept apart from the room, so a loud first moment (the count in) that
+    // briefly reads as the room does not hold the playing level up after it.
+    const fade = Math.pow(10, (-PLAY_FADE_DB * dt) / 20);
+    this.strikeRms *= fade;
+    this.playRms = Math.max(this.strikeRms, 4 * this.noiseRms);
+    if (this.fixedGain) return;
+    const want = Math.max(GAIN_MIN, Math.min(GAIN_MAX, this.levelRef / Math.max(1e-7, this.playRms), this.noiseCeil / Math.max(1e-7, this.noiseRms)));
+    const now = 20 * Math.log10(this.gain);
+    const to = 20 * Math.log10(Math.max(GAIN_MIN, want));
+    const next = to > now ? Math.min(to, now + GAIN_UP_DB * dt) : Math.max(to, now - GAIN_DOWN_DB * dt);
+    this.gain = Math.pow(10, next / 20);
+  }
+
+  /**
+   * The level of the sound just read, counting only what lies below the
+   * click's pitch. Most of a guitar's sound is there, and none of the click's,
+   * which where the iPad hears it can be far louder than the guitar.
+   */
+  private lowLevel(postRms: number): number {
+    const top = Math.floor(LEVEL_MAX_HZ / (this.rate / FFT_N));
+    let low = 0;
+    let all = 0;
+    for (let k = 0; k < this.post.length; k++) {
+      const e = this.post[k] * this.post[k];
+      all += e;
+      if (k <= top) low += e;
+    }
+    return postRms * Math.sqrt(low / Math.max(1e-12, all));
+  }
+
+  /** A strike was heard, at this level in the analysis window after the gain. It sets the level of the playing. */
+  private heardStrike(postRms: number): void {
+    const raw = (STRIKE_TO_BLOCK * postRms) / Math.max(1e-6, this.gain);
+    if (raw > this.strikeRms) this.strikeRms = raw;
+    if (raw > this.playRms) this.playRms = raw;
+  }
+
+  private push(samples: Float32Array, g0 = 1, g1 = g0): void {
+    // The gain glides from its old value to its new one across the block.
+    const n = samples.length;
+    const dg = (g1 - g0) / Math.max(1, n);
     if (this.decimate === 1) {
-      for (let i = 0; i < samples.length; i++) {
-        this.ring[this.count % RING] = samples[i];
+      for (let i = 0; i < n; i++) {
+        this.ring[this.count % RING] = samples[i] * (g0 + dg * i);
         this.count++;
       }
       return;
     }
     const taps = this.taps;
     const tl = this.tail.length;
-    const tmp = new Float32Array(tl + samples.length);
+    const tmp = new Float32Array(tl + n);
     tmp.set(this.tail, 0);
-    tmp.set(samples, tl);
+    for (let i = 0; i < n; i++) tmp[tl + i] = samples[i] * (g0 + dg * i);
     let i = this.phase;
-    for (; i < samples.length; i += 2) {
+    for (; i < n; i += 2) {
       let acc = 0;
       for (let j = 0; j < taps.length; j++) acc += taps[j] * tmp[i + j];
       this.ring[this.count % RING] = acc;
       this.count++;
     }
-    this.phase = i - samples.length;
+    this.phase = i - n;
     this.tail = tmp.slice(tmp.length - tl);
   }
 
@@ -355,9 +487,11 @@ export class GuitarTracker {
     const ref = this.fluxHist[0];
     let sum = 0;
     const norm = 4 / FLUX_N;
+    const blank = this.clickActive && this.clicks ? this.clicks.map((f) => [(f - CLICK_SPREAD_HZ) / binHz, (f + CLICK_SPREAD_HZ) / binHz]) : null;
     for (let k = k0; k <= k1; k++) {
       const y = Math.log(1 + 1500 * this.fluxMag[k] * norm);
       cur[k] = y;
+      if (blank && blank.some(([lo, hi]) => k >= lo && k <= hi)) continue;
       const d = y - ref[k];
       if (d > 0) sum += d;
     }
@@ -461,6 +595,14 @@ export class GuitarTracker {
       this.clickBands.push(kp - half, kp + half);
     }
     return energy;
+  }
+
+  /** Is this bin within the spread of a click found by `findClicks`? */
+  private nearClick(): (k: number) => boolean {
+    const spread = CLICK_SPREAD_HZ / (this.rate / FFT_N);
+    const centres: number[] = [];
+    for (let i = 0; i < this.clickBands.length; i += 2) centres.push((this.clickBands[i] + this.clickBands[i + 1]) / 2);
+    return (k) => centres.some((c) => Math.abs(k - c) <= spread);
   }
 
   // --------------------------------------------------------------- analysis
@@ -716,18 +858,39 @@ export class GuitarTracker {
       newEnergy += diff[k] * diff[k];
       allEnergy += this.post[k] * this.post[k];
     }
-    if (this.clicks) {
+    // The level of what was struck, without the click.
+    let level = postRms;
+    if (this.clicks && this.findClicks(diff) > 0) {
       // A click heard inside this stretch is not part of what was struck.
-      const gone = this.findClicks(diff);
-      if (gone > 0) {
-        allEnergy = Math.max(1e-12, allEnergy - gone);
-        newEnergy = Math.max(0, newEnergy - CLICK_SKIRT * gone);
+      // Where the iPad hears it, the click can be thirty decibels louder than
+      // the guitar, and the spread of its sound around its pitch then
+      // outweighs a whole strum. So the click and the band around it are left
+      // out of both sides of the measure, not just the click's own energy.
+      const near = this.nearClick();
+      let fresh = 0;
+      let all = 0;
+      for (let k = 0; k < diff.length; k++) {
+        if (near(k)) continue;
+        fresh += diff[k] * diff[k];
+        all += this.post[k] * this.post[k];
       }
+      level = postRms * Math.sqrt(all / Math.max(1e-12, allEnergy));
+      newEnergy = fresh;
+      allEnergy = Math.max(1e-12, all);
     }
     // A false alarm from the onset detector brings almost nothing new.
     const novelty = allEnergy > 0 ? newEnergy / allEnergy : 0;
-    const strength = Math.max(0, Math.min(1, (20 * Math.log10(postRms + 1e-9) + 48) / 42));
-    if (!loneClick && !sameGroup && novelty >= STRIKE_NOVELTY && this.onStrike) {
+    const strength = Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-9) + 48) / 42));
+    // A strum right on the click is heard as the click, since the click is
+    // louder where the iPad hears it. What is new beside the click says
+    // whether something was struck with it.
+    // Beside a lone click there may be nothing but the hiss of the room, which
+    // always looks a little new, so a strike there must also stand well
+    // above the room.
+    const clear = (level / Math.max(1e-6, this.gain)) * STRIKE_TO_BLOCK >= CLICK_STRIKE_ROOM * this.noiseRms;
+    const struck = !sameGroup && (loneClick ? novelty >= this.clickStrikeNovelty && clear : novelty >= STRIKE_NOVELTY);
+    if (struck) this.heardStrike(this.lowLevel(postRms));
+    if (struck && this.onStrike) {
       if (this.chromaWindow === 'long') {
         // The chord is read from a longer stretch, once it has all arrived. The next strike, if it comes first, cuts it short.
         this.strikeJobs.push({ onset, due: onset + LONG_OFFSET + LONG_WIN, time, strength, novelty, quick: this.chroma(diff) });
@@ -819,13 +982,17 @@ export class GuitarTracker {
       }
     }
 
-    if (loneClick && accepted.length > 0) {
+    if (loneClick && (accepted.length > 0 || struck)) {
       // Something was struck together with the click after all.
       this.groupPre.set(pre);
       this.groupStart = onset;
       this.groupLast = onset;
     }
 
+    // A lone click with nothing beside it that stands above the room has
+    // nothing to look at again. In a very quiet room the gain is high, and the
+    // hiss after a click could otherwise be read as a note.
+    if (loneClick && !clear) return;
     const delay = Math.round(CONFIRM_S * this.rate);
     this.slow.push({
       onset,
@@ -1027,7 +1194,12 @@ export class GuitarTracker {
       }
       diff[k] = v;
     }
-    if (this.clicks) lasting = Math.max(0, lasting - this.findClicks(diff));
+    if (this.clicks && this.findClicks(diff) > 0) {
+      // As in the first look: the click and the spread around it are left out.
+      const near = this.nearClick();
+      lasting = 0;
+      for (let k = 0; k < diff.length; k++) if (!near(k)) lasting += diff[k] * diff[k];
+    }
     const expected = this.expected;
     const isExpected = (m: number) => expected?.has(m) ?? false;
     this.recent = this.recent.filter((r) => time - r.time < 0.3);
