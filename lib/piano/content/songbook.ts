@@ -12,6 +12,7 @@ import type { Piece, Shelf } from './types';
  */
 
 export const SHELVES: Array<{ id: Shelf; title: string; note: string }> = [
+  { id: 'moments', title: 'In one sitting', note: 'Famous moments, short enough to learn today.' },
   { id: 'classics', title: 'The famous ones', note: 'Pieces nearly everyone knows by ear, set out so that a learner can play them.' },
   { id: 'songs', title: 'Old songs the charts borrowed', note: 'Traditional songs that rock and folk records made famous.' },
   { id: 'today', title: 'In the sound of today', note: 'Written for this course, in the styles of film music, pop and the blues.' },
@@ -320,7 +321,107 @@ const BOOGIE_LH = [
   'C3q:1 rq C2+C3h:51',
 ].join(' | ');
 
+// ------------------------------------------------------------ In one sitting
+// Beethoven, Symphony No. 5, the first five measures, which the orchestra plays in octaves as the two hands do here.
+const FIFTH_RH = 're G4e:4 G4e G4e | Eb4h:2 | re F4e:4 F4e F4e | D4h:2~ | D4h';
+const FIFTH_LH = 're G3e:2 G3e G3e | Eb3h:4 | re F3e:2 F3e F3e | D3h:4~ | D3h';
+
+// Mozart, Eine kleine Nachtmusik, K. 525, the first four measures: the viola's part in the right hand
+// and the cello's in the left. The violins play the same notes higher still.
+const NACHT_RH = 'G4q:4 re D4e:1 G4q:4 re D4e:1 | G4e:2 D4e:1 G4e:2 B4e:3 D5q:5 rq | C5q:4 re A4e:2 C5q:4 re A4e:2 | C5e:5 A4e:3 F#4e:2 A4e:3 D4q:1 rq';
+const NACHT_LH = 'G3q:3 re D3e:5 G3q:3 re D3e:5 | G3e:3 D3e:5 G3e:3 B3e:2 D4q:1 rq | C4q:1 re A3e:2 C4q:1 re A3e:2 | C4e:1 A3e:2 F#3e:4 A3e:2 D3q:5 rq';
+
+// Bach, Toccata in D minor, BWV 565, the opening. Bach writes it in free time, with long pauses. Here it
+// is set in plain measures, the three flourishes in octaves between the hands as he has them. The
+// ornament on the first note of each is left out, and the last two chords are gathered under the hands.
+const TOCCATA_RH =
+  'A5q.:5 G5s:5 F5s:4 E5s:3 D5s:2 C#5e:1 D5q:2 | A4q.:5 E4s:2 F4s:3 C#4e:1 D4q:2 re | A3q.:5 G3s:5 F3s:4 E3s:3 D3s:2 C#3e:1 D3q:2 | rh Bb3+C#4+E4h:124~ | Bb3+C#4+E4h F#3+A3+D4h:125';
+const TOCCATA_LH =
+  'A4q.:1 G4s:1 F4s:2 E4s:3 D4s:4 C#4e:5 D4q:4 | A3q.:1 E3s:2 F3s:1 C#3e:4 D3q:3 re | A2q.:1 G2s:1 F2s:2 E2s:3 D2s:4 C#2e:5 D2q:4 | D2q:5 rq C#3+E3+G3h:531~ | C#3+E3+G3h D2+D3h:51';
+
+// ------------------------------------------------------------- For the winter
+// Auld Lang Syne, the traditional Scottish tune as it is sung now, with plain chords under it.
+const SYNE_RH =
+  'D4q:1 | G4q.:1 G4e G4q B4q:3 | A4q.:2 G4e:1 A4q:2 B4q:3 | G4q.:1 G4e B4q:3 D5q:5 | E5h.:5 E5q | D5q.:4 B4e:2 B4q G4q:1 | A4q.:2 G4e:1 A4q:2 B4q:3 | G4q.:4 E4e:2 E4q D4q:1 | G4h.:4 E5q:5 | D5q.:4 B4e:2 B4q G4q:1 | A4q.:2 G4e:1 A4q:2 E5q:5 | D5q.:4 B4e:2 B4q D5q:4 | E5h.:5 E5q | D5q.:4 B4e:2 B4q G4q:1 | A4q.:2 G4e:1 A4q:2 B4q:3 | G4q.:4 E4e:2 E4q D4q:1 | G4h.:4';
+const SYNE_LH =
+  'rq | G2+D3w:51 | D3+A3w:51 | G2+D3w:51 | C3+G3w:51 | G2+D3w | D3+A3w | C3+G3h:51 D3+A3h | G2+D3w | G2+D3w | D3+A3w | G2+D3w | C3+G3w | G2+D3w | D3+A3w | C3+G3h D3+A3h | G2+D3h.';
+
+// Silent Night, Franz Xaver Gruber, 1818, in C, with plain chords under it.
+const SILENT_A = 'G4q.:3 A4e:4 G4q:3 | E4h.:1';
+const SILENT_B = 'A4h:3 A4q | C5q.:5 B4e:4 A4q:3 | G4q.:2 A4e:3 G4q:2 | E4h.:1';
+const SILENT_RH = join(
+  SILENT_A,
+  'G4q.:3 A4e:4 G4q:3 | E4h.:1',
+  'D5h:5 D5q | B4h.:3 | C5h:4 C5q | G4h.:1',
+  SILENT_B,
+  'A4h:3 A4q | C5q.:5 B4e:4 A4q:3 | G4q.:2 A4e:3 G4q:2 | E4h.:1',
+  'D5h:4 D5q | F5q.:5 D5e:3 B4q:1 | C5h.:2 | E5h.:4',
+  'C5q:5 G4q:2 E4q:1 | G4q.:4 F4e:3 D4q:2 | C4h.:1~ | C4h.',
+);
+const SILENT_C = 'C3+G3h.:51';
+const SILENT_G = 'G2+D3h.:51';
+const SILENT_F = 'F2+C3h.:51';
+const SILENT_LH = [
+  SILENT_C, SILENT_C, SILENT_C, SILENT_C,
+  SILENT_G, SILENT_G, SILENT_C, SILENT_C,
+  SILENT_F, SILENT_F, SILENT_C, SILENT_C,
+  SILENT_F, SILENT_F, SILENT_C, SILENT_C,
+  SILENT_G, SILENT_G, SILENT_C, SILENT_C,
+  SILENT_C, SILENT_G, 'C3+G3h.:51~', 'C3+G3h.',
+].join(' | ');
+
 export const BOOK: Piece[] = [
+  {
+    id: 'fifth-opening',
+    title: 'Symphony No. 5, the knock at the door',
+    composer: 'Ludwig van Beethoven',
+    stage: 2,
+    key: 'Cm',
+    time: [2, 4],
+    tempo: 100,
+    rh: FIFTH_RH,
+    lh: FIFTH_LH,
+    sections: [[1, 5]],
+    shelf: 'moments',
+    needs: ['hands-together', 'eighth-notes'],
+    blurb: 'Four notes that everyone on earth knows. Both hands play the same thing, and it takes one sitting to learn.',
+    note: 'Three short notes and a long one, then the same again a step lower. Both hands play the same notes an octave apart, as the whole orchestra does. Hold the long notes for as long as you dare.',
+  },
+  {
+    id: 'nachtmusik-opening',
+    title: 'Eine kleine Nachtmusik, the fanfare',
+    composer: 'Wolfgang Amadeus Mozart',
+    stage: 2,
+    key: 'G',
+    time: [4, 4],
+    tempo: 108,
+    rh: NACHT_RH,
+    lh: NACHT_LH,
+    sections: [[1, 4]],
+    shelf: 'moments',
+    needs: ['hands-together', 'eighth-notes'],
+    blurb: 'The brightest opening in music, four measures long. The hands move together, so it is easier than it sounds.',
+    note: 'Both hands play the same notes an octave apart. The first two measures climb the chord of G and the next two answer on the chord of D. Keep it crisp and leave the rests empty.',
+  },
+  {
+    id: 'toccata-opening',
+    title: 'Toccata in D minor, the opening',
+    composer: 'Johann Sebastian Bach',
+    stage: 4,
+    key: 'Dm',
+    time: [4, 4],
+    tempo: 60,
+    rh: TOCCATA_RH,
+    lh: TOCCATA_LH,
+    sections: [
+      [1, 3],
+      [4, 5],
+    ],
+    shelf: 'moments',
+    needs: ['sixteenths', 'accidentals', 'minor-keys'],
+    blurb: 'The most dramatic ten seconds ever written for a keyboard. One falling flourish, three times, and a chord that shakes the room.',
+    note: 'The same flourish comes three times, each an octave lower, with both hands playing it together. Hold the first note, let the run tumble, and wait before the next. Then one low D, a dark chord built over it with the right pedal down, and the sun comes out on D major.',
+  },
   {
     id: 'moonlight-1',
     title: 'Moonlight Sonata, the opening',
@@ -716,6 +817,50 @@ export const BOOK: Piece[] = [
     needs: ['blues', 'seventh-chords', 'eighth-notes'],
     blurb: 'A rolling bass that never stops, and two notes in the right hand that say the whole chord. This is where rock and roll piano came from.',
     note: 'Learn the left hand first, on its own, until it rolls without you thinking. It is the same eight notes moved to three places. The right hand plays only two notes of each chord, and to change chord they slide down one key or up two. Play it round and round.',
+  },
+  {
+    id: 'auld-lang-syne',
+    title: 'Auld Lang Syne',
+    composer: 'Traditional Scottish',
+    stage: 3,
+    key: 'G',
+    time: [4, 4],
+    tempo: 92,
+    pickup: 1,
+    rh: SYNE_RH,
+    lh: SYNE_LH,
+    chords: '. | G | D | G | C | G | D | C D | G | G | D | G | C | G | D | C D | G',
+    sections: [
+      [1, 5],
+      [6, 9],
+      [10, 13],
+      [14, 17],
+    ],
+    shelf: 'winter',
+    needs: ['dotted-rhythm', 'g-position'],
+    blurb: 'The song the whole world sings at midnight on New Year. Five notes make almost all of it.',
+    note: 'The tune moves in a long note and a short one, over and over. The left hand holds two notes under each measure. The second half is the first half again with a different beginning.',
+  },
+  {
+    id: 'silent-night',
+    title: 'Silent Night',
+    composer: 'Franz Xaver Gruber',
+    stage: 3,
+    key: 'C',
+    time: [3, 4],
+    tempo: 96,
+    rh: SILENT_RH,
+    lh: SILENT_LH,
+    chords: 'C | C | C | C | G | G | C | C | F | F | C | C | F | F | C | C | G | G | C | C | C | G | C | C',
+    sections: [
+      [1, 8],
+      [9, 16],
+      [17, 24],
+    ],
+    shelf: 'winter',
+    needs: ['dotted-rhythm', 'triads'],
+    blurb: 'Three chords and a tune that rocks like a cradle. Play it for someone in December.',
+    note: 'Count three to every measure. The left hand holds two notes while the right hand sings, and it only ever plays three shapes. Keep it soft all the way through.',
   },
 ];
 

@@ -34,7 +34,7 @@ export interface Piece {
 }
 
 /** The shelves of the songbook, in the order they are shown. */
-export type Shelf = 'classics' | 'songs' | 'today' | 'winter';
+export type Shelf = 'moments' | 'classics' | 'songs' | 'today' | 'winter';
 
 export interface MusicInline {
   rh?: string;
