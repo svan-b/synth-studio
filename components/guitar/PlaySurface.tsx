@@ -63,7 +63,7 @@ export interface SurfaceProps {
    * chords of the score in a feel, and lands an ending. `guide` has the app's
    * own guitar strum along. Nothing is listened to or judged.
    */
-  band?: { feel?: SongFeel; parts?: SongPart[]; guide: boolean };
+  band?: { feel?: SongFeel; parts?: SongPart[]; guide: boolean; backing?: Score };
   /** Told the way to start a timed run while it waits to be started, and null otherwise, so the screen's own bar can offer it. */
   onGate?: (start: (() => void) | null) => void;
   /** When the music waits: tries at one step before it is let go. 0 for never. */
@@ -170,6 +170,7 @@ export default function PlaySurface(props: SurfaceProps) {
               feel: band.feel,
               parts: band.parts,
               guide: band.guide,
+              backing: band.backing,
               onStep: (i) => {
                 setCurrent(i);
                 setCount(null);
@@ -451,7 +452,7 @@ export default function PlaySurface(props: SurfaceProps) {
               <span className="os-pulse flex h-10 w-10 items-center justify-center rounded-full bg-white/20">
                 <Icon.Guitar size={24} />
               </span>
-              <span className="text-[1.55rem] font-semibold leading-tight">Strum once to begin</span>
+              <span className="text-[1.55rem] font-semibold leading-tight">{score.steps.some((st) => st.strum) ? 'Strum once to begin' : 'Play one note to begin'}</span>
             </div>
           )}
           {note && <div className={`os-fade-up text-[1.35rem] font-medium leading-snug ${note.tone === 'ok' ? 'text-os-ok-ink' : note.tone === 'bad' ? 'text-os-bad' : 'text-os-hint-ink'}`}>{note.text}</div>}

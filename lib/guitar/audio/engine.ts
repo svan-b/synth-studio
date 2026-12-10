@@ -52,6 +52,17 @@ const SETTLE_MS = 280;
 /** How hard the guitar is pushed into the stage that holds its level steady. */
 const DRIVE = 1.6;
 
+/**
+ * How far the band is lifted to sit beside the guitar. The guitar is pushed
+ * up and evened out before the mix, and the drums and bass are not, so left
+ * alone they sit some 15 dB under it and are lost beside a real guitar in
+ * the room. This puts a full kick or snare a little under the guitar's own
+ * peaks, with the volume setting at its usual place.
+ */
+const BAND_LIFT = 2.5;
+/** Below this the band is rolled away. An iPad's speaker gives nothing down there, and it would only use up room the limiter needs. */
+const BAND_FLOOR_HZ = 70;
+
 /** A curve that leaves quiet sound alone and rounds the loudest moments off below full scale, so the pick's first instant does not set the level for the whole note. */
 function roundOff(knee = 0.8, top = 0.98): Float32Array {
   const n = 2049;
@@ -286,8 +297,13 @@ class GuitarEngine {
     this.clickBus.connect(this.mix);
     // The band that plays along: drums and bass. It joins after the guitar's own shaping, and shares the limiter.
     this.bandBus = ctx.createGain();
-    this.bandBus.gain.value = this.bandVolume * this.bandVolume;
-    this.bandBus.connect(this.mix);
+    this.bandBus.gain.value = BAND_LIFT * this.bandVolume * this.bandVolume;
+    const floor = ctx.createBiquadFilter();
+    floor.type = 'highpass';
+    floor.frequency.value = BAND_FLOOR_HZ;
+    floor.Q.value = 0.7;
+    this.bandBus.connect(floor);
+    floor.connect(this.mix);
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2;
     limiter.knee.value = 0;
@@ -327,7 +343,7 @@ class GuitarEngine {
 
   setBandVolume(v: number): void {
     this.bandVolume = clamp(v, 0, 1);
-    if (this.bandBus && this.ctx) this.bandBus.gain.setTargetAtTime(this.bandVolume * this.bandVolume, this.ctx.currentTime, 0.02);
+    if (this.bandBus && this.ctx) this.bandBus.gain.setTargetAtTime(BAND_LIFT * this.bandVolume * this.bandVolume, this.ctx.currentTime, 0.02);
   }
 
   setClickVolume(v: number): void {

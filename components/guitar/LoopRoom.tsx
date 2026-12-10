@@ -29,7 +29,7 @@ import { Icon, IconButton } from './ui';
 /** Beats a minute added after a clean time through, and taken off after two that fell apart. */
 const STEP = 4;
 
-type Verdict = { ok: boolean; text: string; sub: string | null };
+type Verdict = { ok: boolean; text: string; sub: string | null; /** What the button that carries on says. */ go: string };
 
 export default function LoopRoom({ songId, onClose }: { songId: string; onClose: () => void }) {
   const song = getSong(songId);
@@ -78,8 +78,8 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
         if (ok) instrument.chime();
         setVerdict(
           ok
-            ? { ok: true, text: 'Those are the notes. Now with the click, slowly.', sub: `It starts at ${slow} beats a minute, and goes up a little each clean time through.` }
-            : { ok: false, text: 'Once more in your own time. The music waits for each note.', sub: null },
+            ? { ok: true, text: 'Those are the notes. Now with the click, slowly.', sub: `It starts at ${slow} beats a minute, and goes up a little each clean time through.`, go: 'Go on' }
+            : { ok: false, text: 'Once more in your own time. The music waits for each note.', sub: null, go: 'Again' },
         );
         if (ok) setStage('speed');
         return;
@@ -90,12 +90,15 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
         instrument.chime();
         setMisses(0);
         setToday((t) => Math.max(t, bpm));
-        const up = bpm + STEP;
-        const reached = bpm >= song.tempo && before < song.tempo;
+        // It never goes past the speed the piece is written at. Reaching that is the goal, and it is then one of the learner's own.
+        const top = bpm >= song.tempo;
+        const up = Math.min(song.tempo, bpm + STEP);
+        const reached = top && before < song.tempo;
         setVerdict({
           ok: true,
-          text: reached ? `Clean at ${bpm}. That is the speed it is written at.` : best ? `Clean at ${bpm}. A new best, up from ${before}.` : `Clean at ${bpm}.`,
-          sub: `Next, ${up}.`,
+          text: reached ? `Clean at ${bpm}. That is the speed it is written at.` : top ? `Clean again at ${bpm}, its full speed.` : best && before > 0 ? `Clean at ${bpm}. A new best, up from ${before}.` : `Clean at ${bpm}.`,
+          sub: reached ? 'It is yours now, and on your set list.' : top ? null : `Next, ${up}.`,
+          go: up > bpm ? 'Again, faster' : 'Again',
         });
         setBpm(up);
       } else {
@@ -106,6 +109,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
           ok: false,
           text: result.accuracy < 0.9 ? `Not quite clean at ${bpm}.` : `The notes were there at ${bpm}, a little off the click.`,
           sub: down < bpm ? `Back to ${down} for a moment.` : 'Same speed again.',
+          go: 'Again',
         });
         setBpm(down);
       }
@@ -115,7 +119,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
 
   const best = Math.max(record?.best ?? 0, today);
   const primary: PrimaryAction | null = verdict
-    ? { label: verdict.ok ? 'Again, faster' : 'Again', onClick: next, auto: 3 }
+    ? { label: verdict.go, onClick: next, auto: 3 }
     : gate && !hearing
       ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: 'or play one note' }
       : null;

@@ -12,10 +12,10 @@
  * all their lives.
  */
 
-import { allSongs, isBuiltIn, lessonForSong, shelfOf, songChords } from '../content/catalog';
+import { allSongs, getSong, hasSong, isBuiltIn, lessonForSong, shelfOf, songChords } from '../content/catalog';
 import type { Shelf, Song } from '../content/types';
 import type { SongState } from './coach';
-import type { LessonProgress, PlayRecord, SongRecordings } from './store';
+import type { LessonProgress, PlayRecord, SongRecordings, SpeedRecord } from './store';
 
 /** Percent of a song's full speed at which playing it with the band, and it feeling good, makes it one of the learner's songs. */
 export const BAND_SOLID = 90;
@@ -28,14 +28,22 @@ export interface SongbookInput {
   lessons: Record<string, LessonProgress>;
   songs: Record<string, SongState>;
   plays: Record<string, PlayRecord>;
+  /** Best speeds of pieces played round and round. */
+  speeds?: Record<string, SpeedRecord>;
   picked: string[];
   /** The decade the learner was twenty in, as its first year. */
   twentyIn?: number;
 }
 
-/** A song the learner can play: learned with the coach listening, or played with the band near full speed and feeling good. */
-export function inSet(id: string, songs: Record<string, SongState>, plays: Record<string, PlayRecord>): boolean {
-  return songs[id]?.learned === true || (plays[id]?.best ?? 0) >= BAND_SOLID;
+/**
+ * A song the learner can play: learned with the coach listening, played with
+ * the band near full speed and feeling good, or, for a piece played round and
+ * round, played clean at the speed it is written at.
+ */
+export function inSet(id: string, songs: Record<string, SongState>, plays: Record<string, PlayRecord>, speeds: Record<string, SpeedRecord> = {}): boolean {
+  if (songs[id]?.learned === true || (plays[id]?.best ?? 0) >= BAND_SOLID) return true;
+  const best = speeds[id]?.best;
+  return best !== undefined && hasSong(id) && best >= getSong(id).tempo;
 }
 
 /** Chords of a song the learner has not been taught yet. A tune played note by note needs none. */
@@ -72,7 +80,7 @@ function eraDistance(song: Song, twentyIn: number | undefined): number {
 }
 
 /** Songs people know from records first, then old songs, then pieces, with the easier ones ahead. */
-const SHELF_ORDER: Record<Shelf, number> = { records: 0, mine: 0, folk: 1, jams: 2, pieces: 3, course: 4 };
+const SHELF_ORDER: Record<Shelf, number> = { records: 0, mine: 0, folk: 1, styles: 2, jams: 3, pieces: 4, course: 5 };
 
 function order(twentyIn: number | undefined) {
   return (a: Song, b: Song) =>
@@ -95,11 +103,12 @@ export interface Songbook {
 export function songbook(input: SongbookInput): Songbook {
   const out: Songbook = { set: [], learning: [], ready: [], near: [], later: [] };
   const sort = order(input.twentyIn);
+  const speeds = input.speeds ?? {};
   for (const song of allSongs()) {
     const state = input.songs[song.id];
     const play = input.plays[song.id];
-    if (inSet(song.id, input.songs, input.plays)) out.set.push(song);
-    else if (state || play || input.picked.includes(song.id)) out.learning.push(song);
+    if (inSet(song.id, input.songs, input.plays, speeds)) out.set.push(song);
+    else if (state || play || speeds[song.id] || input.picked.includes(song.id)) out.learning.push(song);
     else if (isOpen(song, input)) out.ready.push(song);
     else {
       const missing = missingChords(song, input.known);
@@ -107,7 +116,7 @@ export function songbook(input: SongbookInput): Songbook {
       else out.later.push(song);
     }
   }
-  const last = (s: Song) => [input.songs[s.id]?.lastOn ?? '', input.plays[s.id]?.lastOn ?? ''].sort().pop() ?? '';
+  const last = (s: Song) => [input.songs[s.id]?.lastOn ?? '', input.plays[s.id]?.lastOn ?? '', speeds[s.id]?.lastOn ?? ''].sort().pop() ?? '';
   out.set.sort((a, b) => last(b).localeCompare(last(a)));
   out.learning.sort((a, b) => input.picked.indexOf(b.id) - input.picked.indexOf(a.id) || last(b).localeCompare(last(a)));
   out.ready.sort(sort);

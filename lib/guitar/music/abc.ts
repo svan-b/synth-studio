@@ -77,6 +77,12 @@ const FIFTH_FRET = 69;
 /** The fifteenth fret of the first string, the last one the app draws. */
 const HIGHEST = 79;
 
+/**
+ * What a note off the guitar costs when an octave is chosen for the tune,
+ * where a note that is only above the first position costs one.
+ */
+const OFF_THE_GUITAR = 4;
+
 /** A section is never played more often than this, however many colons ask for it. */
 const MOST_TIMES = 8;
 /** Measures one bar rest may stand for. Longer waits are for players in a band, not a learner alone. */
@@ -141,6 +147,17 @@ function uncomment(line: string): string {
     else if (line[i] === '%' && !quoted) return line.slice(0, i);
   }
   return line;
+}
+
+/**
+ * Whether a line reads as words. Prose is full of letters that mean nothing
+ * in ABC, and music has next to none of them.
+ */
+function proseLike(line: string): boolean {
+  const bare = line.replace(/"[^"]*"/g, '').replace(/![^!\s]*!/g, '');
+  const stray = (bare.match(/[I-KNQRU-Wh-tw]/g) ?? []).length;
+  const notes = (bare.match(/[A-Ga-gxz]/g) ?? []).length;
+  return stray >= 2 && stray * 2 > notes;
 }
 
 /** The meter of an M: field. "free" for a tune written without one, null when it cannot be read. */
@@ -235,17 +252,18 @@ function parseKey(text: string): Key | 'same' | null {
     label = named;
     sig.F = 1;
     sig.C = 1;
-  } else if (named !== '') {
-    const m = /^([A-G])(#|b)?\s*([A-Za-z]*)$/.exec(named);
+  } else if (named !== '' && !/^exp$/i.test(named)) {
+    // People do write "K:g" or "K:am". The first letter is the key note either way.
+    const m = /^([A-G])(#|b)?(\s*)([A-Za-z]*)$/.exec(named.charAt(0).toUpperCase() + named.slice(1));
     if (!m) return null;
-    const word = m[3].toLowerCase();
+    const word = m[4].toLowerCase();
     let fewer = 0;
     if (word === 'm') fewer = -3;
     else if (word !== '' && word !== 'exp') {
       if (MODES[word.slice(0, 3)] === undefined) return null;
       fewer = MODES[word.slice(0, 3)];
     }
-    label = `${m[1]}${m[2] ?? ''}${m[3]}`;
+    label = `${m[1]}${m[2] ?? ''}${m[3] ? ' ' : ''}${m[4]}`;
     if (word !== 'exp') {
       const count = FIFTHS[m[1]] + (m[2] === '#' ? 7 : m[2] === 'b' ? -7 : 0) + fewer;
       for (let i = 0; i < Math.min(7, Math.abs(count)); i++) sig[(count > 0 ? SHARP_ORDER : FLAT_ORDER)[i]] = count > 0 ? 1 : -1;
@@ -355,6 +373,8 @@ interface Ev {
   chord: string | null;
   /** Written after the meter changed, where measures are not expected to fit. */
   loose: boolean;
+  /** The first note of a part of the tune: what a repeat sign or a double bar leads to, each time it is played. */
+  lead: boolean;
 }
 
 interface BarLine {
@@ -402,6 +422,8 @@ interface Reader {
   firstVoice: string | null;
   voice: string | null;
   loose: boolean;
+  /** Letters the tune gives a meaning of its own with U:, and whether each one stands for an ornament. */
+  marks: Record<string, boolean>;
   // What was met along the way, for the warnings.
   notes: number;
   stray: number;
@@ -461,6 +483,8 @@ function bodyField(r: Reader, letter: string, value: string): void {
     switchVoice(r, value);
   } else if (letter === 'Q') {
     r.tempoChange = true;
+  } else if (letter === 'U') {
+    userMark(r.marks, value);
   }
 }
 
@@ -502,7 +526,7 @@ function addEvent(r: Reader, midi: number | null, num: number, den: number): Ev 
   if (r.broken) ticks = (ticks * r.broken[0]) / r.broken[1];
   r.broken = null;
   if (r.tuplet) ticks = (ticks * r.tuplet.q) / r.tuplet.p;
-  const ev: Ev = { kind: 'ev', midi, ticks: Math.max(1, Math.round(ticks)), tie: false, flats: r.flats, chord: r.chord, loose: r.loose };
+  const ev: Ev = { kind: 'ev', midi, ticks: Math.max(1, Math.round(ticks)), tie: false, flats: r.flats, chord: r.chord, loose: r.loose, lead: false };
   r.chord = null;
   r.items.push(ev);
   r.prev = ev;
@@ -648,6 +672,12 @@ function readBar(text: string, i: number): { bar: BarLine | null; end: number } 
 /** Decorations that add notes of their own, which is worth telling the learner about when they go. */
 const ORNAMENT = /^(trill|roll|turn|turnx|invertedturn|invertedturnx|mordent|lowermordent|uppermordent|pralltriller|slide|arpeggio)$/;
 
+/** A U: field gives a letter a meaning of the writer's own, as in "R = !roll!". From then on the letter is a decoration. */
+function userMark(marks: Record<string, boolean>, value: string): void {
+  const m = /^([H-Wh-w~])\s*=\s*[!+]?([^!+]*)[!+]?$/.exec(value.trim());
+  if (m) marks[m[1]] = ORNAMENT.test(m[2].trim());
+}
+
 /** Reads one line of music. */
 function readMusic(text: string, r: Reader): void {
   const n = text.length;
@@ -775,7 +805,7 @@ function readMusic(text: string, r: Reader): void {
       if (r.overlay) continue;
       for (let k = 0; k < count; k++) {
         if (k > 0) pushBar(r, { kind: 'bar', line: true, times: 0, start: false, section: false, ending: null });
-        const ev: Ev = { kind: 'ev', midi: null, ticks: r.full, tie: false, flats: r.flats, chord: r.chord, loose: r.loose };
+        const ev: Ev = { kind: 'ev', midi: null, ticks: r.full, tie: false, flats: r.flats, chord: r.chord, loose: r.loose, lead: false };
         r.chord = null;
         r.items.push(ev);
         r.prev = ev;
@@ -862,7 +892,9 @@ function readMusic(text: string, r: Reader): void {
     }
 
     // What is left is decoration, spacing, or something that is not ABC.
-    if (c === '~' || c === 'T' || c === 'M' || c === 'P') r.graces = true;
+    if (r.marks[c] !== undefined) {
+      if (r.marks[c]) r.graces = true;
+    } else if (c === '~' || c === 'T' || c === 'M' || c === 'P') r.graces = true;
     else if (/[I-KNQRU-Wh-tw]/.test(c)) r.stray++;
     else if (!/[.HLOSuv)\]}`*;$\\0-9/,']/.test(c)) {
       r.stray++;
@@ -888,30 +920,37 @@ function unroll(items: Item[], repeats: boolean): Ev[][] {
   let times = 1;
   // An ending has been closed by a repeat sign, and the next ending may follow.
   let awaiting = false;
+  // The part being read was opened by a repeat sign of its own.
+  let opened = false;
 
-  const copy = (run: Run): void => {
-    for (const x of run) out.push(x ? { ...x } : null);
+  const copy = (run: Run, part: boolean): void => {
+    let first = part;
+    for (const x of run) {
+      out.push(x ? { ...x, lead: first } : null);
+      if (x) first = false;
+    }
   };
   const emit = (last: { passes: number[]; run: Run } | null): void => {
     const all = last ? endings.concat([last]) : endings;
     if (all.length === 0) {
-      for (let t = 0; t < (repeats ? Math.min(times, MOST_TIMES) : 1); t++) copy(body);
+      for (let t = 0; t < (repeats ? Math.min(times, MOST_TIMES) : 1); t++) copy(body, true);
     } else if (!repeats) {
-      copy(body);
-      copy(all[all.length - 1].run);
+      copy(body, true);
+      copy(all[all.length - 1].run, false);
     } else {
       let most = times;
       for (const e of all) for (const p of e.passes) most = Math.max(most, p);
       for (let p = 1; p <= Math.min(most, MOST_TIMES); p++) {
-        copy(body);
+        copy(body, true);
         const mine = all.filter((e) => e.passes.indexOf(p) >= 0)[0];
-        if (mine) copy(mine.run);
+        if (mine) copy(mine.run, false);
       }
     }
     body = [];
     endings = [];
     times = 1;
     awaiting = false;
+    opened = false;
   };
 
   for (const it of items) {
@@ -938,10 +977,13 @@ function unroll(items: Item[], repeats: boolean): Ev[][] {
     } else if (it.line && !awaiting) {
       (ending ? ending.run : body).push(null);
     }
-    // A new part begins at a repeat sign or a double bar, and a later repeat goes back only this far.
-    if ((it.start || it.section) && !it.ending) {
+    // A new part begins at a repeat sign, and a later repeat goes back only this far. A double bar does the
+    // same where no repeat sign opened the part, or once the endings have begun. Inside an open repeat it is
+    // only a bar line, and the repeat still goes back to its sign.
+    if ((it.start || (it.section && (!opened || endings.length > 0))) && !it.ending) {
       emit(ending);
       ending = null;
+      opened = it.start;
     }
     if (it.ending) {
       if (ending) endings.push(ending);
@@ -973,7 +1015,7 @@ function lengthOf(evs: Ev[]): number {
 }
 
 function restOf(ticks: number, like: Ev): Ev {
-  return { kind: 'ev', midi: null, ticks, tie: false, flats: like.flats, chord: null, loose: like.loose };
+  return { kind: 'ev', midi: null, ticks, tie: false, flats: like.flats, chord: null, loose: like.loose, lead: false };
 }
 
 /** Cuts a run of notes every `full` ticks. A note that runs over a cut is written on both sides, tied. */
@@ -991,7 +1033,7 @@ function chop(seg: Ev[], full: number): Ev[][] {
       const take = Math.min(left, room);
       left -= take;
       room -= take;
-      out[out.length - 1].push({ ...ev, ticks: take, tie: left > 0 ? ev.midi !== null : ev.tie, chord: first ? ev.chord : null });
+      out[out.length - 1].push({ ...ev, ticks: take, tie: left > 0 ? ev.midi !== null : ev.tie, chord: first ? ev.chord : null, lead: first && ev.lead });
       first = false;
     }
   }
@@ -1022,12 +1064,18 @@ function snap(measure: Ev[], total: number): Ev[] {
   return kept.map((k, i) => ({ ...k.ev, ticks: ((i + 1 < kept.length ? kept[i + 1].at : slots) - k.at) * SIXTEENTH }));
 }
 
+/** Whether a short measure is the pickup into a part: it opens the part, and is no longer than half a measure. */
+function isPickup(seg: Ev[], full: number): boolean {
+  return seg[0].lead && !seg[0].loose && lengthOf(seg) * 2 <= full;
+}
+
 interface Laid {
   measures: Ev[][];
   /** Ticks in the pickup measure, 0 for none. */
   pickup: number;
   // Measures that had to be changed, numbered from 1, by what was done to them.
   filled: number[];
+  shortened: number[];
   cut: number[];
   split: number[];
   splitAndFilled: number[];
@@ -1038,17 +1086,43 @@ interface Laid {
  * Makes measures that add up. A short measure at the start is the pickup,
  * short stretches either side of a bar line that make one measure between
  * them are joined, and anything else is filled with a rest, split or cut.
+ * Pickup notes into a part are kept leading into its first full measure.
  */
 function layOut(segments: Ev[][], full: number): Laid {
-  const laid: Laid = { measures: [], pickup: 0, filled: [], cut: [], split: [], splitAndFilled: [], rounded: [] };
+  const laid: Laid = { measures: [], pickup: 0, filled: [], shortened: [], cut: [], split: [], splitAndFilled: [], rounded: [] };
 
   // A part that ends short and the pickup into the next part are two halves of one measure.
   const joined: Ev[][] = [];
-  for (const seg of segments) {
+  // Which of those had their end shortened for a pickup.
+  const trimmed: boolean[] = [];
+  segments.forEach((seg, i) => {
     const before = joined[joined.length - 1];
-    if (before && lengthOf(before) < full && lengthOf(before) + lengthOf(seg) <= full) for (const e of seg) before.push(e);
-    else joined.push(seg.slice());
-  }
+    const a = before ? lengthOf(before) : 0;
+    const b = lengthOf(seg);
+    if (before && a < full && a + b <= full) {
+      for (const e of seg) before.push(e);
+      return;
+    }
+    // The last measure of a part is often written out in full although the part after it opens on pickup notes.
+    // A player holds the last note only until the pickup comes in, so that note gives up the time.
+    const end = before ? before[before.length - 1] : null;
+    const tuneOpening = joined.length === 1 && a < full;
+    if (end && isPickup(seg, full) && i < segments.length - 1 && !tuneOpening && a <= full && !end.loose) {
+      const left = end.ticks - (a + b - full);
+      // A rest of just the pickup's length is where the pickup belongs, and goes altogether. A note is never lost.
+      if (left > 0 ? symbolsFor(left) !== null : left === 0 && end.midi === null) {
+        if (left > 0) end.ticks = left;
+        else {
+          before.pop();
+          if (end.chord && !seg[0].chord) seg[0].chord = end.chord;
+        }
+        for (const e of seg) before.push(e);
+        trimmed[joined.length - 1] = true;
+        return;
+      }
+    }
+    joined.push(seg.slice());
+  });
 
   joined.forEach((seg, i) => {
     const len = lengthOf(seg);
@@ -1058,12 +1132,15 @@ function layOut(segments: Ev[][], full: number): Laid {
     const at = laid.measures.length + 1;
     if (len === full) {
       laid.measures.push(seg);
+      if (trimmed[i]) laid.shortened.push(at);
     } else if (len < full && i === 0 && !last) {
       laid.pickup = len;
       laid.measures.push(seg);
     } else if (len < full) {
       // A short last measure is the other half of the pickup, and needs no remark.
-      laid.measures.push(seg.concat([restOf(full - len, seg[seg.length - 1])]));
+      // Pickup notes that found no room before them still lead into the next measure, so their rest comes first.
+      if (!last && isPickup(seg, full)) laid.measures.push([restOf(full - len, seg[0])].concat(seg));
+      else laid.measures.push(seg.concat([restOf(full - len, seg[seg.length - 1])]));
       if (!last && !quiet) laid.filled.push(at);
     } else {
       const pieces = chop(seg, full);
@@ -1184,7 +1261,9 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
   if (after.some(startsTune)) warnings.push('Only the first tune in the text was read.');
   else if (after.length > 0) warnings.push('The tune was read as far as its first empty line. The text after it was left out.');
 
-  const semis = typeof opts.transpose === 'number' && isFinite(opts.transpose) ? Math.round(opts.transpose) : 0;
+  // Octaves are chosen afterwards, so only the part of a move that is less than an octave matters here.
+  const asked = typeof opts.transpose === 'number' && isFinite(opts.transpose) ? Math.round(opts.transpose) : 0;
+  const semis = (((asked % 12) + 12) % 12 > 6 ? -12 : 0) + (((asked % 12) + 12) % 12);
   let title: string | null = null;
   let time: TimeSig | null = null;
   let meterNote: string | null = 'The tune has no meter (M:) line, so it was read in 4/4.';
@@ -1195,6 +1274,7 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
   let badKey: string | null = null;
   let headVoice: string | null = null;
   let propagate: Reader['propagate'] = 'pitch';
+  const marks: Record<string, boolean> = {};
   let fields = 0;
   let r: Reader | null = null;
 
@@ -1221,6 +1301,7 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
       firstVoice: headVoice,
       voice: null,
       loose: false,
+      marks,
       notes: 0,
       stray: 0,
       unknown: [],
@@ -1238,7 +1319,10 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
     return reader;
   };
 
-  for (const raw of all.slice(start, end)) {
+  const lines = all.slice(start, end);
+  // The header ends at the K: line. Older tunes run a history or a note over several lines before it.
+  const keyed = lines.some((l) => /^K:/.test(l.trim()));
+  for (const raw of lines) {
     const reach = /^\s*%%\s*propagate-accidentals\s+(not|octave|pitch)\b/.exec(raw);
     if (reach) {
       propagate = reach[1] as Reader['propagate'];
@@ -1262,6 +1346,7 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
         } else if (f[1] === 'L') unit = parseUnit(value) ?? unit;
         else if (f[1] === 'Q') tempoText = value;
         else if (f[1] === 'V' && headVoice === null) headVoice = value.split(/\s+/)[0] || null;
+        else if (f[1] === 'U') userMark(marks, value);
         else if (f[1] === 'K') {
           // The key is the last line of the header.
           const key = parseKey(value);
@@ -1274,6 +1359,7 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
         }
         continue;
       }
+      if (keyed && proseLike(line)) continue;
       r = begin();
     }
     if (f) {
@@ -1289,7 +1375,7 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
   const known: Partial<AbcTune> = { title, time: r.time, tempo, key: keyLabel };
 
   // Prose has many letters that mean nothing in ABC, and music has next to none.
-  if (r.stray >= 4 && r.stray * 2 > r.notes) return nothing([NOT_ABC]);
+  if (r.stray >= 3 && r.stray * 2 > r.notes) return nothing([NOT_ABC]);
   if (r.notes === 0) return nothing([fields > 0 ? 'The tune has no notes.' : NOT_ABC], fields > 0 ? known : {});
 
   if (badKey !== null) warnings.push(`The key "${badKey}" was not understood, so the tune was read in C.`);
@@ -1309,6 +1395,7 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
   const laid = layOut(unroll(r.items, opts.repeats !== false), r.full);
   if (laid.rounded.length > 0) warnings.push(measuresSaid(laid.rounded, 'has notes too short for the app to write, so its rhythm was rounded to sixteenth notes.', 'have notes too short for the app to write, so their rhythm was rounded to sixteenth notes.'));
   if (laid.filled.length > 0) warnings.push(measuresSaid(laid.filled, `was too short for ${meter}, so a rest was added to fill it.`, `were too short for ${meter}, so rests were added to fill them.`));
+  if (laid.shortened.length > 0) warnings.push(measuresSaid(laid.shortened, 'was written with no room for the pickup notes that come after it, so its last note or rest was shortened to make room.', 'were written with no room for the pickup notes that come after them, so their last notes or rests were shortened to make room.'));
   if (laid.cut.length > 0) warnings.push(measuresSaid(laid.cut, `was too long for ${meter}, so its last notes were cut.`, `were too long for ${meter}, so their last notes were cut.`));
   if (laid.split.length > 0) warnings.push(measuresSaid(laid.split, `held more than one measure of ${meter}, so bar lines were added.`, `each held more than one measure of ${meter}, so bar lines were added.`));
   if (laid.splitAndFilled.length > 0) warnings.push(measuresSaid(laid.splitAndFilled, `was too long for ${meter}, so it was split and a rest was added to fill what was left.`, `were too long for ${meter}, so they were split and rests were added to fill what was left.`));
@@ -1319,16 +1406,19 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
   if (pitched.length === 0) return nothing(['The tune has no notes.'], known);
 
   // Move by octaves to where the most notes fall in the first position, and of equal choices take the highest.
+  // A note that falls off the guitar counts for more than one that is only up the first string, since it
+  // would have to be moved an octave by itself, and that changes the tune.
   let octaves = 0;
-  let most = -1;
+  let least = Infinity;
   for (let k = -9; k <= 9; k++) {
-    let inside = 0;
+    let cost = 0;
     for (const e of pitched) {
       const m = (e.midi as number) + semis + 12 * k;
-      if (m >= LOWEST && m <= FIRST_POSITION_TOP) inside++;
+      if (m < LOWEST || m > HIGHEST) cost += OFF_THE_GUITAR;
+      else if (m > FIRST_POSITION_TOP) cost += 1;
     }
-    if (inside >= most) {
-      most = inside;
+    if (cost <= least) {
+      least = cost;
       octaves = k;
     }
   }
@@ -1342,10 +1432,10 @@ function convert(abc: string, opts: Options, joinBlank: boolean): AbcTune {
     if (e.midi === null) return;
     let m = e.midi + transposed;
     if (m < LOWEST) {
-      while (m < LOWEST) m += 12;
+      m += 12 * Math.ceil((LOWEST - m) / 12);
       if (!held[i]) raised++;
     } else if (m > HIGHEST) {
-      while (m > HIGHEST) m -= 12;
+      m -= 12 * Math.ceil((m - HIGHEST) / 12);
       if (!held[i]) lowered++;
     }
     if (m > FIFTH_FRET && !held[i]) aboveFifth++;

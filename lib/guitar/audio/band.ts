@@ -486,7 +486,7 @@ function bassBar(pattern: BassStep[], native: number, length: number, segs: Arra
    * and when it is already a step from where the line is going.
    */
   const lead = (own: number | null, t: Tones): number | null => {
-    if (next === null || next === t.root) return own;
+    if (next === null || next === t.root || before === next) return own;
     if (own !== null && own !== next && Math.abs(own - next) <= 2) return own;
     const step = approach(next, before ?? t.root, scale, t.pcs);
     // Where the best step is the note already sounding, a held note is left to ring and not struck again.

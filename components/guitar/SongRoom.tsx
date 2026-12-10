@@ -503,7 +503,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
                 stage === 'verdict'
                   ? { label: 'Continue', onClick: proceed, auto: free ? undefined : verdict?.auto }
                   : stage === 'play' && gate
-                    ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: 'or strum once' }
+                    ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: song.kind === 'melody' ? 'or play one note' : 'or strum once' }
                     : null
               }
             />

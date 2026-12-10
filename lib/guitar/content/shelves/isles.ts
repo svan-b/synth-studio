@@ -1,4 +1,204 @@
 import type { Song } from '../types';
 
 /** Songs of Ireland, Scotland, England and the sea. */
-export const ISLES: Song[] = [];
+export const ISLES: Song[] = [
+  {
+    id: 'drunken-sailor',
+    title: 'Drunken Sailor',
+    origin: 'Traditional sea shanty',
+    rights: 'public-domain',
+    source: 'Traditional sea shanty. In print with its tune in 1891',
+    shelf: 'folk',
+    artist: 'The Irish Rovers',
+    year: 1966,
+    stage: 2,
+    level: 1,
+    kind: 'strum',
+    key: 'Em',
+    time: [4, 4],
+    tempo: 112,
+    feel: 'folk',
+    chart:
+      'Em | Em | D | D | Em | Em | D | Em | Em | Em | D | D | Em | Em | D | Em | Em | Em | D | D | Em | Em | D | Em | Em | Em | D | D | Em | Em | D | Em',
+    strum: 'D.DUD.DU',
+    melody:
+      'B4q B4e B4e B4q B4e B4e | B4q E4q G4q B4q | A4q A4e A4e A4q A4e A4e | A4q D4q F#4q A4q | B4q B4e B4e B4q B4e B4e | B4q C#5q D5q E5q | D5q B4q A4q F#4q | E4h E4h | ' +
+      'B4h B4q. B4e | B4q E4q G4q B4q | A4h A4q. A4e | A4q D4q F#4q A4q | B4h B4q. B4e | B4q C#5q D5q E5q | D5q B4q A4q F#4q | E4h E4h | ' +
+      'B4e B4e B4e B4e B4q B4e B4e | B4q E4q G4q B4q | A4e A4e A4e A4e A4q A4e A4e | A4q D4q F#4q A4q | B4e B4e B4e B4e B4q B4e B4e | B4q C#5q D5q E5q | D5q B4q A4q F#4q | E4h E4h | ' +
+      'B4h B4q. B4e | B4q E4q G4q B4q | A4h A4q. A4e | A4q D4q F#4q A4q | B4h B4q. B4e | B4q C#5q D5q E5q | D5q B4q A4q F#4q | E4h E4h',
+    parts: [
+      { name: 'Verse', from: 1, to: 8 },
+      { name: 'Chorus', from: 9, to: 16 },
+      { name: 'Verse', from: 17, to: 24 },
+      { name: 'Chorus', from: 25, to: 32 },
+    ],
+    lyrics: [
+      [2, '[Em]What shall we do with a drunken sailor?'],
+      [2, '[D]What shall we do with a drunken sailor?'],
+      [2, '[Em]What shall we do with a drunken sailor,'],
+      [2, '[D]Early in the [Em]morning?'],
+      [2, 'Hoorah, and up she rises,'],
+      [2, '[D]Hoorah, and up she rises,'],
+      [2, '[Em]Hoorah, and up she rises,'],
+      [2, '[D]Early in the [Em]morning.'],
+      [2, 'Put him in the longboat and make him bail her,'],
+      [2, '[D]Put him in the longboat and make him bail her,'],
+      [2, '[Em]Put him in the longboat and make him bail her,'],
+      [2, '[D]Early in the [Em]morning.'],
+      [2, 'Hoorah, and up she rises,'],
+      [2, '[D]Hoorah, and up she rises,'],
+      [2, '[Em]Hoorah, and up she rises,'],
+      [2, '[D]Early in the [Em]morning.'],
+    ],
+    about: 'Sailors hauled rope to this on a whaling voyage in 1839, and The Irish Rovers have closed their shows with it for more than fifty years.',
+    note: 'Two chords, two bars each. The whole line drops a step when the chord drops to D, then climbs home.',
+  },
+  {
+    id: 'wild-rover',
+    title: 'The Wild Rover',
+    origin: 'Traditional, English and Irish',
+    rights: 'public-domain',
+    source: 'Traditional. From an English broadside of the 1600s',
+    shelf: 'folk',
+    artist: 'The Dubliners',
+    year: 1964,
+    stage: 2,
+    level: 1,
+    kind: 'strum',
+    key: 'G',
+    time: [3, 4],
+    tempo: 132,
+    feel: 'waltz',
+    pickup: 1,
+    chart:
+      'G | G | G | C | C | G | D7 | D7 | G | G | G | G | G | C | C | G | D7 | D7 | G | D7 | D7 | D7 | D7 | G | G | C | C | G | G | C | C | G | D7 | G | G',
+    strum: 'B.D.D.',
+    melody:
+      'D4q | G4q. A4e G4q | E4q D4q B4q | B4q A4q B4q | C5h.~ | C5h B4e C5e | D5q B4q D5q | C5q A4q F#4q | D4q B4q A4q | G4h. | rh D4q | ' +
+      'G4q A4q. G4e | E4q D4q B4q | B4q A4q B4q | C5h.~ | C5h B4e C5e | D5q B4q D5q | C5q A4q F#4q | D4q B4q A4q | G4q F#4q G4q | ' +
+      'A4h. | A4h. | F#4q D4h~ | D4h. | rq B4q B4q | B4q A4q B4q | C5h.~ | C5q B4q C5q | D5h.~ | D5q B4q G4q | F#4q E4h~ | E4q rq E4q | D4q B4h~ | B4h A4q | G4h.~ | G4h.',
+    parts: [
+      { name: 'Verse', from: 1, to: 19 },
+      { name: 'Chorus', from: 20, to: 35 },
+    ],
+    about: 'It began as an English broadside against drink in the 1600s, and The Dubliners turned it into a hit and a pub favourite with their single of 1964.',
+    note: 'A waltz, with the bass note on one. The tune holds the last note of each line for a bar and more, so count the two bars of C with care.',
+  },
+  {
+    id: 'parting-glass',
+    title: 'The Parting Glass',
+    origin: 'Traditional, Scottish and Irish',
+    rights: 'public-domain',
+    source: 'Traditional, Scottish and Irish. In print in the 1770s',
+    shelf: 'folk',
+    artist: 'The Clancy Brothers',
+    year: 1959,
+    stage: 3,
+    level: 2,
+    kind: 'melody',
+    key: 'Em',
+    time: [4, 4],
+    tempo: 72,
+    feel: 'ballad',
+    pickup: 1,
+    line:
+      'B3e A3e | G3q E3q E3q D3e E3e | G3q G3q A3q G3e A3e | B3q. C4e D4e C4e B3e A3e | G3q E3q D3q B3e A3e | G3q E3q E3q D3e E3e | G3q G3q A3q G3e A3e | B3q E4q D4e C4e B3e A3e | G3q E3q E3q B3e C4e | ' +
+      'D4q. E4e D4e C4e B3e A3e | B3q E4q E4q F#4e G4e | D4q. E4e D4e C4e B3e A3e | G3q E3q D3q B3e A3e | G3q E3q E3q D3e E3e | G3q G3q A3q G3e A3e | B3q E4q D4e C4e B3e A3e | G3q E3q E3h',
+    backing: 'Em . C . | G . D . | G | Em . D . | Em . C . | G . D . | Em . D . | Em | G | Em . . D | G | Em . D . | Em . C . | G . D . | Em . D . | Em',
+    parts: [
+      { name: 'First half', from: 1, to: 9 },
+      { name: 'Second half', from: 10, to: 17 },
+    ],
+    about: 'The old song for the end of a night among friends in Scotland and Ireland, recorded by The Clancy Brothers in 1959 and sung by Ed Sheeran in 2011.',
+    note: 'Every phrase starts with two quick notes that fall into the bar. The second half climbs to the open first string, then comes home the way the first half did.',
+  },
+  {
+    id: 'londonderry-air',
+    title: 'Londonderry Air',
+    origin: 'Traditional, Irish',
+    rights: 'public-domain',
+    source: 'Traditional Irish air. In print in the Petrie collection, 1855',
+    shelf: 'folk',
+    artist: 'Johnny Cash',
+    year: 2002,
+    stage: 5,
+    level: 4,
+    kind: 'melody',
+    key: 'D',
+    time: [4, 4],
+    tempo: 66,
+    feel: 'ballad',
+    pickup: 1.5,
+    line:
+      'C#3e D3e E3e | F#3q. E3e F#3e B3e A3e F#3e | E3e D3e B2q re D3e F#3e G3e | A3q. B3e A3e F#3e D3e F#3e | E3h re C#3e D3e E3e | ' +
+      'F#3q. E3e F#3e B3e A3e F#3e | E3e D3e B2e A#2e B2e C#3e D3e E3e | F#3q. G3e F#3e E3e D3e E3e | D3h re A3e B3e C#4e | ' +
+      'D4q. C#4e C#4e B3e A3e F#3e | A3e F#3e D3q re A3e B3e C#4e | D4q. C#4e C#4e B3e A3e F#3e | E3h re A3e A3e A3e | ' +
+      'F#4q. E4e E4e D4e B3e D4e | A3e F#3e D3q re C#3e D3e E3e | F#3e B3e A3e F#3e E3e D3e B2e C#3e | D3w',
+    backing: 'D | G . D . | D | A7 | D | G | D . . A7 | D | G . A7 . | D | D . A7 . | Em . A7 . | D . G . | D | D . Em A7 | D',
+    parts: [
+      { name: 'First half', from: 1, to: 9 },
+      { name: 'Second half', from: 10, to: 17 },
+    ],
+    about: 'This is the tune of Danny Boy, to which Frederic Weatherly set his words in 1913, and Johnny Cash sang it on his album of 2002.',
+    note: 'It is written low, on the fourth and fifth strings, so that the high phrase near the end still sits in the first position. Let each long note ring before the three quick notes that lead on.',
+  },
+  {
+    id: 'shenandoah',
+    title: 'Shenandoah',
+    origin: 'Traditional, American',
+    rights: 'public-domain',
+    source: "Traditional. In print in Harper's New Monthly Magazine, 1882",
+    shelf: 'folk',
+    artist: 'Bruce Springsteen',
+    year: 2006,
+    stage: 4,
+    level: 3,
+    kind: 'melody',
+    key: 'G',
+    time: [4, 4],
+    tempo: 96,
+    feel: 'ballad',
+    pickup: 1,
+    line:
+      'D3q | G3q G3q G3h~ | G3q A3q B3q C4q | E4w | D4h G4q F#4q | E4w~ | E4q D4q E4q D4q | B3q D4h.~ | D4h. D4q | ' +
+      'E4q E4q E4h~ | E4q B3q D4q B3q | A3w | G3h. A3q | B3w~ | B3q G3q B3q E4q | D4w~ | D4q rq G3q. A3e | B3w~ | B3h. G3q | A3h G3h~ | G3w',
+    backing: 'G | G . . C | C | G | C | C | G | G | Em | Em . G . | D | G | G | Em | D | D7 | G | G | D7 . G . | G',
+    parts: [
+      { name: 'First half', from: 1, to: 9 },
+      { name: 'Second half', from: 10, to: 21 },
+    ],
+    about: 'A song of the Missouri river boatmen that deep sea sailors carried round the world, and Bruce Springsteen sang it on his album of old folk songs in 2006.',
+    note: 'Slow and wide, like the river. Hold the long notes for their full count and let the band move under them.',
+  },
+  {
+    id: 'skye-boat-song',
+    title: 'Skye Boat Song',
+    origin: 'Scottish air, collected by Anne MacLeod, 1884',
+    rights: 'public-domain',
+    source: 'Air collected by Anne MacLeod, words by Harold Boulton, 1884',
+    writers: [
+      { name: 'Anne MacLeod', died: 1921 },
+      { name: 'Harold Boulton', died: 1935 },
+    ],
+    shelf: 'folk',
+    stage: 3,
+    level: 2,
+    kind: 'melody',
+    key: 'G',
+    time: [6, 8],
+    tempo: 72,
+    feel: 'sixeight',
+    line:
+      'D3e. E3s D3e G3q G3e | A3e. B3s A3e D4q. | B3e. A3s B3e E3q E3e | D3h. | D3e. E3s D3e G3q G3e | A3e. B3s A3e D4q. | B3e. A3s B3e E3q E3e | G3h. | ' +
+      'B3e G3e B3e B3q. | A3e E3e A3e A3q. | G3e E3e G3e G3q G3e | E3h. | B3e G3e B3e B3q. | A3e E3e A3e A3q. | G3e E3e G3e G3q G3e | E3q. D3q. | ' +
+      'D3e. E3s D3e G3q G3e | A3e. B3s A3e D4q. | B3e. A3s B3e E3q E3e | D3h. | D3e. E3s D3e G3q G3e | A3e. B3s A3e D4q. | B3e. A3s B3e E3q E3e | G3h.',
+    backing: 'G Em | Am D | G Em | D | G Em | Am D | G Em | G | Em | Am | Em | Em | Em | Am | Em | Em D | G Em | Am D | G Em | D | G Em | Am D | G Em | G',
+    parts: [
+      { name: 'Chorus', from: 1, to: 8 },
+      { name: 'Verse', from: 9, to: 16 },
+      { name: 'Chorus', from: 17, to: 24 },
+    ],
+    about: 'A rowing song of the Hebrides about the flight of Bonnie Prince Charlie to Skye in 1746, and since 2014 the theme of the television series Outlander.',
+    note: 'It rocks like a boat, two slow beats in a bar. The first note of each bar in the chorus is a little long and the second a little short.',
+  },
+];

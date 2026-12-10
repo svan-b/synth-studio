@@ -14,51 +14,7 @@ import type { Song } from './types';
  * chords when you listen. Melodies the learner plays sit in the first
  * position, on the open strings and the first four frets.
  */
-/** Placeholders while the new shelves are written: one chord loop and one riff, to try the screens with. */
-const TRIAL: Song[] = [
-  {
-    id: 'the-four-chords',
-    title: 'The four chords',
-    origin: 'A progression that belongs to everyone',
-    rights: 'original',
-    stage: 3,
-    kind: 'strum',
-    shelf: 'jams',
-    key: 'G',
-    time: [4, 4],
-    tempo: 76,
-    feel: 'ballad',
-    level: 2,
-    chart: 'G | D | Em | C | G | D | Em | C | G | D | Em | C | G | D | C | G',
-    strum: 'D.DU.UDU',
-    parts: [
-      { name: 'Round one', from: 1, to: 8 },
-      { name: 'Round two', from: 9, to: 16 },
-    ],
-    about: 'G, D, E minor and C, in this order, sit under hundreds of songs. Play them round with the band and sing whichever one comes to mind.',
-  },
-  {
-    id: 'low-road-riff',
-    title: 'Low Road Riff',
-    origin: 'Written for the course',
-    rights: 'original',
-    stage: 4,
-    kind: 'melody',
-    shelf: 'pieces',
-    key: 'E minor',
-    time: [4, 4],
-    tempo: 112,
-    slow: 60,
-    loop: true,
-    level: 2,
-    line: 'E2e E2e G2q A2q G2e E2e | E2e E2e G2q A2e B2e A2q',
-    sections: [[1, 2]],
-    note: 'All on the two thickest strings. Let the open E ring under the rest.',
-  },
-];
-
 export const SONGS: Song[] = [
-  ...TRIAL,
   // ------------------------------------------------------------- stage 1
   {
     id: 'first-light',

@@ -17,6 +17,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instrument } from '@/lib/guitar/audio/instrument';
+import { band } from '@/lib/guitar/audio/band';
+import { guitar } from '@/lib/guitar/audio/engine';
 import { getSong, simpleStrum, songScore } from '@/lib/guitar/content/catalog';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { BAND_SOLID, BAND_STEPS, inSet } from '@/lib/guitar/learn/songbook';
@@ -54,6 +56,8 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
   const [stage, setStage] = useState<'ready' | 'playing' | 'after' | 'timeup'>('ready');
   const [run, setRun] = useState(0);
   const [plain, setPlain] = useState<boolean>(() => song.kind === 'strum' && !pattern && !record);
+  // A tune with chords written under it: the band plays the chords and the tune is the learner's.
+  const tune = song.kind === 'melody' && Boolean(song.backing);
   const [part, setPart] = useState<SongPart | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [said, setSaid] = useState<{ felt: Felt; text: string; next: number; joined: boolean } | null>(null);
@@ -66,16 +70,19 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
     const whole =
       song.kind === 'strum' && plain
         ? parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants })
-        : song.kind === 'strum'
+        : song.kind === 'strum' || tune
           ? songScore(songId)
           : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants });
     return part ? sliceScore(whole, part.from - 1, part.to - 1) : whole;
-  }, [part, plain, song, songId]);
+  }, [part, plain, song, songId, tune]);
+  // Under a tune the band plays the chords written for it. Those begin at the tune's first full bar.
+  const backing = useMemo(() => (tune ? parseScore({ time: song.time, tempo: song.tempo, chart: song.backing, strum: simpleStrum(song.time), variants: song.variants }) : undefined), [song, tune]);
   const parts = useMemo(() => {
     if (!song.parts) return undefined;
-    if (!part) return song.parts;
-    return [{ name: part.name, from: 1, to: part.to - part.from + 1 }];
-  }, [part, song.parts]);
+    if (part) return [{ name: part.name, from: 1, to: part.to - part.from + 1 }];
+    if (!tune || !song.pickup) return song.parts;
+    return song.parts.map((p) => ({ name: p.name, from: Math.max(1, p.from - 1), to: p.to - 1 })).filter((p) => p.to >= p.from);
+  }, [part, song.parts, song.pickup, tune]);
   const bpm = Math.round((song.tempo * pct) / 100);
   const stepAt = BAND_STEPS.indexOf(pct);
 
@@ -135,6 +142,13 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
 
   // The band stops when the screen is left.
   useEffect(() => () => instrument.stop(), []);
+  // The band's sounds are made ready while the learner looks the song over.
+  useEffect(() => {
+    void guitar
+      .unlock()
+      .then(() => band.warm())
+      .catch(() => undefined);
+  }, []);
 
   const head = (
     <header className="flex h-16 shrink-0 items-center gap-2 px-3">
@@ -198,12 +212,14 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
       ) : (
         <>
           <StageMessage
-            text={part ? `Just the ${part.name.toLowerCase()}, with the band.` : 'Play along with the band.'}
+            text={part ? `${part.name}, with the band.` : 'Play along with the band.'}
             sub={
               stage === 'ready'
                 ? song.kind === 'strum'
                   ? 'If you lose your place, keep the hand moving and come back in at the next bar. The band will not stop.'
-                  : 'The band plays the chords. Strum along, or pick the tune over it.'
+                  : tune
+                    ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
+                    : 'The band plays the chords. Strum along, or pick over them.'
                 : null
             }
           />
@@ -212,7 +228,7 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
               score={score}
               mode="listen"
               tempoPct={pct}
-              display="chart"
+              display={tune ? 'tab' : 'chart'}
               pattern={song.kind === 'strum' ? (plain ? simpleStrum(song.time) : song.strum) : undefined}
               lyrics={part ? undefined : song.lyrics}
               words={Boolean(song.lyrics) && !part}
@@ -220,7 +236,7 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
               onDone={onDone}
               held={stage !== 'playing'}
               leadIn={150}
-              band={{ feel: song.feel, parts, guide }}
+              band={{ feel: song.feel, parts, guide, backing }}
             />
           </div>
           {stage === 'ready' ? (
@@ -257,7 +273,7 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
           )}
           <div>
             <div className="text-[1.15rem] font-semibold">The guitar in the band</div>
-            <p className="text-[1.05rem] text-os-muted">It strums the chords with you, to follow. Turn it off, and you are the only guitar.</p>
+            <p className="text-[1.05rem] text-os-muted">{tune ? 'It plays the tune with you, to follow. Turn it off, and the tune is yours alone.' : 'It strums the chords with you, to follow. Turn it off, and you are the only guitar.'}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {[
                 { on: true, label: 'Plays along' },
@@ -269,7 +285,7 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
               ))}
             </div>
           </div>
-          {song.parts && song.parts.length > 1 && (
+          {song.parts && song.parts.length > 1 && !tune && (
             <div>
               <div className="text-[1.15rem] font-semibold">How much of it</div>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -280,7 +296,7 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
                   .filter((p, i, all) => all.findIndex((q) => q.name === p.name) === i)
                   .map((p) => (
                     <button key={p.name} onClick={() => setPart(p)} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${part?.name === p.name ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
-                      Just the {p.name.toLowerCase()}
+                      {p.name}
                     </button>
                   ))}
               </div>

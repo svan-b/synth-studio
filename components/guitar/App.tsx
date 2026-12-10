@@ -112,8 +112,8 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
 /** What tomorrow's session holds, to give the next visit something to come back to. */
 function tomorrow(): string | null {
   const s = useGuitar.getState();
-  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, now: new Date(Date.now() + 86400000) });
-  const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song');
+  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, picked: s.picked, plays: s.plays, now: new Date(Date.now() + 86400000) });
+  const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song') ?? day.blocks.find((b) => b.kind === 'band');
   if (!first) return null;
   if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
   return day.held === 'songs' ? `Tomorrow carries on with ${first.title}. The next lesson waits until your songs are further along.` : `Tomorrow carries on with ${first.title}.`;

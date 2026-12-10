@@ -31,6 +31,7 @@ const SHELF_TITLE: Record<Shelf, [string, string]> = {
   jams: ['Chord loops with the band', 'The few progressions that sit under hundreds of songs.'],
   records: ['Songs you know from records', 'The chords and the shape of each song. You bring the tune.'],
   folk: ['Old songs that belong to everyone', 'With their tunes and words.'],
+  styles: ['New songs in the old styles', 'Written for this book, in the sound of the records, with tunes and words of their own.'],
   pieces: ['Pieces and riffs', 'Short things that sound like something, to play round and round.'],
   course: ['From the lessons', 'The songs the course teaches with.'],
   mine: ['Your own', 'Songs you added from music you own.'],
@@ -49,8 +50,9 @@ function SongCard({ song, onOpen, note, mark }: { song: Song; onOpen: () => void
   const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
   const state = useGuitar((s) => s.songs[song.id]);
   const play = useGuitar((s) => s.plays[song.id]);
-  const mine = inSet(song.id, state ? { [song.id]: state } : {}, play ? { [song.id]: play } : {});
-  const p = mine ? 1 : Math.max(songProgress(songInfo(song.id), state), (play?.best ?? 0) / 100 / 1.2);
+  const speed = useGuitar((s) => s.speeds[song.id]);
+  const mine = inSet(song.id, state ? { [song.id]: state } : {}, play ? { [song.id]: play } : {}, speed ? { [song.id]: speed } : {});
+  const p = mine ? 1 : Math.max(songProgress(songInfo(song.id), state), (play?.best ?? 0) / 100 / 1.2, speed ? (speed.best / song.tempo) * 0.9 : 0);
   const chords = song.kind === 'melody' ? [] : songChords(song.id);
   return (
     <button onClick={onOpen} className="text-left">
@@ -200,7 +202,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
               {song.loop ? 'Learn the notes first' : 'Learn it, step by step'}
             </Button>
           )}
-          {song.kind !== 'strum' && song.chart && !song.loop && (
+          {song.kind !== 'strum' && (song.chart || song.backing) && (
             <Button variant="soft" size="lg" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={20} />}>
               Play it with the band
             </Button>
@@ -232,9 +234,10 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const twentyIn = useGuitar((s) => s.profile.twentyIn);
   const setProfile = useGuitar((s) => s.setProfile);
   const saveMySong = useGuitar((s) => s.saveMySong);
+  const speeds = useGuitar((s) => s.speeds);
   const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
   // The learner's own songs are part of the list, so it is made again when they change.
-  const book = useMemo(() => songbook({ known, lessons, songs, plays, picked, twentyIn }), [known, lessons, songs, plays, picked, twentyIn, mySongs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const book = useMemo(() => songbook({ known, lessons, songs, plays, speeds, picked, twentyIn }), [known, lessons, songs, plays, speeds, picked, twentyIn, mySongs]); // eslint-disable-line react-hooks/exhaustive-deps
   const tonight = useMemo(() => readyTonight(book), [book]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -243,7 +246,7 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const open = openId ? allSongs().find((s) => s.id === openId) : undefined;
   const shelves = useMemo(() => {
-    const out: Record<Shelf, Song[]> = { jams: [], records: [], folk: [], pieces: [], course: [], mine: [] };
+    const out: Record<Shelf, Song[]> = { jams: [], records: [], folk: [], styles: [], pieces: [], course: [], mine: [] };
     for (const s of allSongs()) out[shelfOf(s)].push(s);
     return out;
   }, [mySongs]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -344,7 +347,7 @@ export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
             </Button>
           ) : (
             <div className="space-y-8">
-              {(['mine', 'records', 'folk', 'jams', 'pieces', 'course'] as Shelf[])
+              {(['mine', 'records', 'folk', 'styles', 'jams', 'pieces', 'course'] as Shelf[])
                 .filter((k) => shelves[k].length > 0)
                 .map((k) => (
                   <div key={k}>

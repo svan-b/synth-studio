@@ -58,7 +58,7 @@ export function songFaults(song: Song, opts: { pack?: boolean } = {}): string[] 
     if (!song.artist || !song.year) bad('a song from a record names who made it known, and the year');
     if (!song.parts || song.parts.length === 0) bad('a song from a record needs its parts named');
   } else {
-    if (!['jams', 'folk', 'pieces'].includes(song.shelf ?? '')) bad('shelf must be jams, folk or pieces');
+    if (!['jams', 'folk', 'styles', 'pieces'].includes(song.shelf ?? '')) bad('shelf must be jams, folk, styles or pieces');
     if (!['original', 'public-domain'].includes(song.rights ?? '')) bad('rights must be original or public-domain');
     if (song.rights === 'public-domain') {
       const years = ((song.source ?? '').match(/\b1[5-9]\d\d\b/g) ?? []).map(Number);

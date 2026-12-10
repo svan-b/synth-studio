@@ -85,6 +85,8 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const cards = useGuitar((s) => s.cards);
   const days = useGuitar((s) => s.days);
   const drills = useGuitar((s) => s.drills);
+  const picked = useGuitar((s) => s.picked);
+  const plays = useGuitar((s) => s.plays);
   const sessionDoneOn = useGuitar((s) => s.sessionDoneOn);
   const sessionAt = useGuitar((s) => s.sessionAt);
   const doneToday = sessionDoneOn === today;
@@ -92,8 +94,8 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const resume = !doneToday && sessionAt && sessionAt.day === today && sessionAt.index > 0 && sessionAt.index < sessionAt.blocks.length ? sessionAt : null;
   // The plan is made again when the day changes, as when the iPad has sat overnight with the app open.
   const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, again: doneToday, now: new Date(today + 'T12:00:00') }),
-    [profile.minutes, lessons, songs, cards, days, drills, doneToday, today],
+    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, picked, plays, again: doneToday, now: new Date(today + 'T12:00:00') }),
+    [profile.minutes, lessons, songs, cards, days, drills, picked, plays, doneToday, today],
   );
   const plan = day.blocks;
   const minutesToday = Math.round((days[today]?.seconds ?? 0) / 60);
@@ -776,6 +778,9 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
         </Row>
         <Row title="Click" text="The metronome.">
           <input type="range" className="os-range w-56" min={0.1} max={1} step={0.05} value={settings.clickVolume} onChange={(e) => setSettings({ clickVolume: Number(e.target.value) })} />
+        </Row>
+        <Row title="The band" text="The drums and bass that play along with you in a song.">
+          <input type="range" className="os-range w-56" min={0.2} max={1} step={0.05} value={settings.bandVolume ?? 0.8} onChange={(e) => setSettings({ bandVolume: Number(e.target.value) })} />
         </Row>
         <Row title="Sound check" text="Hear the app's guitar and its click, and set the iPad's volume. No guitar needed.">
           <SoundCheck />

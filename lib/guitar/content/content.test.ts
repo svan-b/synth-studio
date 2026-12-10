@@ -136,7 +136,7 @@ describe('the course', () => {
 
   it('gives every song off the course shelf what the songbook needs to show and play it', () => {
     for (const s of allSongs().filter((x) => shelfOf(x) !== 'course')) {
-      expect(['jams', 'folk', 'pieces'], `${s.id} shelf`).toContain(shelfOf(s));
+      expect(['jams', 'folk', 'styles', 'pieces'], `${s.id} shelf`).toContain(shelfOf(s));
       expect(s.level, `${s.id} level`).toBeGreaterThanOrEqual(1);
       expect(s.level, `${s.id} level`).toBeLessThanOrEqual(5);
       expect(s.about ?? s.note, `${s.id} needs a line about it`).toBeTruthy();

@@ -49,7 +49,8 @@ export interface Song {
    * their chords and their shape, loaded by the learner from a file, never
    * part of the app. `folk` are old songs that
    * people know from records, which belong to everyone, so their tunes and
-   * words are here too. `pieces` are short things to play on their own.
+   * words are here too. `styles` are new songs written for this book in the
+   * sound of the records, with tunes and words of their own. `pieces` are short things to play on their own.
    * `mine` are the learner's own, added on this device.
    */
   shelf?: Shelf;
@@ -92,7 +93,7 @@ export interface Song {
  */
 export type Rights = 'original' | 'public-domain' | 'chords-only' | 'own';
 
-export type Shelf = 'course' | 'jams' | 'records' | 'folk' | 'pieces' | 'mine';
+export type Shelf = 'course' | 'jams' | 'records' | 'folk' | 'styles' | 'pieces' | 'mine';
 
 export interface SongPart {
   name: string;
