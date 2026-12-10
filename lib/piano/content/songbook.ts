@@ -384,7 +384,7 @@ export const BOOK: Piece[] = [
     sections: [[1, 5]],
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
-    blurb: 'Four notes that everyone on earth knows. Both hands play the same thing, and it takes one sitting to learn.',
+    blurb: 'Four notes nearly everyone knows. Both hands play the same thing, and it takes one sitting to learn.',
     note: 'Three short notes and a long one, then the same again a step lower. Both hands play the same notes an octave apart, as the whole orchestra does. Hold the long notes for as long as you dare.',
   },
   {
@@ -400,7 +400,7 @@ export const BOOK: Piece[] = [
     sections: [[1, 4]],
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
-    blurb: 'The brightest opening in music, four measures long. The hands move together, so it is easier than it sounds.',
+    blurb: 'One of the brightest openings in music, four measures long. The hands move together, so it is easier than it sounds.',
     note: 'Both hands play the same notes an octave apart. The first two measures climb the chord of G and the next two answer on the chord of D. Keep it crisp and leave the rests empty.',
   },
   {
@@ -419,7 +419,7 @@ export const BOOK: Piece[] = [
     ],
     shelf: 'moments',
     needs: ['sixteenths', 'accidentals', 'minor-keys'],
-    blurb: 'The most dramatic ten seconds ever written for a keyboard. One falling flourish, three times, and a chord that shakes the room.',
+    blurb: 'Ten of the most dramatic seconds written for a keyboard. One falling flourish, three times, and a chord that shakes the room.',
     note: 'The same flourish comes three times, each an octave lower, with both hands playing it together. Hold the first note, let the run tumble, and wait before the next. Then one low D, a dark chord built over it with the right pedal down, and the sun comes out on D major.',
   },
   {

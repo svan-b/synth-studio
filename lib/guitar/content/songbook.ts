@@ -130,7 +130,7 @@ export const BOOK: Song[] = [
     ],
     note: 'The verse walks G, E minor, C and back to G, twice. The chorus starts on D, with every word of "ring dum a doo dum a da" on one note.',
     shelf: 'sing',
-    blurb: 'A highwayman, a betrayal and a chorus to shout, all on the four chords of stage 3.',
+    blurb: 'A highwayman, a betrayal and a chorus to shout, on four chords you know.',
   },
 
   {

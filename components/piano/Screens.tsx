@@ -20,7 +20,7 @@ import {
   type Block,
   type DrillKind,
 } from '@/lib/piano/learn/planner';
-import { COURSE, daysThisWeek, exportData, streak, totalMinutes, usePiano, type Recording, type SessionBase } from '@/lib/piano/learn/store';
+import { COURSE, daysThisWeek, exportData, totalMinutes, usePiano, type Recording, type SessionBase } from '@/lib/piano/learn/store';
 import { describeBackup, readBackup } from '@/lib/piano/learn/backup';
 import { isNative, shareFile } from '@/lib/piano/native/bridge';
 import { parseScore } from '@/lib/piano/music/score';
@@ -523,7 +523,7 @@ export function PiecesScreen({ onStart }: { onStart: (a: Activity) => void }) {
         <section>
           <h2 className="font-mc-serif text-2xl">Songbook</h2>
           <p className="mb-4 text-mc-muted">
-            Music you choose for yourself. Open one and it becomes your song, with a place in every session. Nothing here is locked: a song says which lessons it leans on, and
+            Music you choose for yourself. Open one and it becomes your song, with a place in every session. Nothing here is locked. A song says which lessons it leans on, and
             the choice is yours.
           </p>
           <Shelves onOpen={open} />
@@ -660,7 +660,7 @@ export function ProgressScreen() {
   }, [days]);
   const peak = Math.max(profile.minutes, ...last14.map((d) => d.minutes));
   const stats: Array<[string, string]> = [
-    [`${streak(days)}`, 'days in a row'],
+    [`${daysThisWeek(days)}`, 'days played this week'],
     [`${totalMinutes(days)}`, 'minutes in all'],
     [`${done} of ${total}`, known > 0 ? `lessons done, and ${known} marked as known` : 'lessons done'],
     [`${learned}`, learned === 1 ? 'piece learned' : 'pieces learned'],

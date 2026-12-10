@@ -6,7 +6,8 @@ A guitar teacher for an acoustic guitar and an iPad on a stand. It lives at `/gu
 
 - **Listens through the microphone.** No cable, no pickup. It hears single notes, every strum, and the chord in a strum, and has a tuner that takes you string by string.
 - **A course in six stages**, 24 short lessons: holding and tuning the guitar, a first chord on day one and a first song in the first week, strumming patterns and waltz time, the campfire chords, tab and melodies, fingerpicking, and then the first barre chord, the blues, chords by ear and a song of your own.
-- **24 songs**, traditional, in the public domain, or written for the course. Any song whose chords you know is open to you.
+- **24 songs in the course and 14 in the songbook**, all traditional, in the public domain, or written for the course. Any song whose chords you know is open to you.
+- **A songbook to choose from.** Three shelves. Old songs to strum and sing, such as Drunken Sailor, Whiskey in the Jar and The Parting Glass. Grooves written for the course on the chord rounds that pop is built on. Tunes to pick, from Für Elise and a Bach bourrée to a boogie. Each song opens once its chords are taught. Today offers three, the nearest to where you are, and the one you choose keeps a few minutes of every session beside the course until it is learned.
 - **Chord changes practised as changes.** Most beginners can hold a chord. What stops a song is getting to the next one in time. So new chords come with back and forth changes, and an exercise counts clean changes in a minute and keeps your best for each pair.
 - **A practice coach for songs.** First the chord changes in your own time, since the music waits for you. Then one strum on each beat of a slow click, then the song's own strum, then the whole song faster. A change that keeps catching is taken out, drilled, and put back.
 - **Feedback that says what to fix.** Which chord a strum sounded like when it was not the one asked for, which strings did not ring, changes that came late, and strums that rushed ahead of the click.
@@ -129,7 +130,7 @@ lib/guitar/input/           listening, the note and strike bus
 lib/guitar/dsp/             pitch, note and strike detection, chord matching
 lib/guitar/engine/          the follower (wait and tempo modes), which records each run
 lib/guitar/learn/           progress store, spaced review, coach, planner, milestones, recordings
-lib/guitar/content/         lessons, songs, the method
+lib/guitar/content/         lessons, songs, the songbook, the method
 lib/guitar/native/          the few calls into the iPad app
 lib/guitar/dev/             a robot guitarist for automated checks
 ios-guitar/                 the iPad app: web view shell, progress file, recordings, reminders
@@ -138,7 +139,7 @@ public/guitar-sw.js         offline cache
 scripts/convert_guitarset.py   GuitarSet annotations to one file, for the evaluation
 ```
 
-Music is written in a compact text notation, described at the top of `lib/guitar/music/score.ts`: single notes with their string (`E4q@1`), chords by the beat (`G . . . | C . G .`), strum patterns (`D.DU.UDU`) and picking patterns (`p 3 2 1 2 3`). Every song and lesson is checked by tests: measures must add up, every note must be playable in first position or have a string given, the words must line up with the chords, and no song asks for a chord before the lesson that teaches it.
+Music is written in a compact text notation, described at the top of `lib/guitar/music/score.ts`: single notes with their string (`E4q@1`), chords by the beat (`G . . . | C . G .`), strum patterns (`D.DU.UDU`) and picking patterns (`p 3 2 1 2 3`). Every song and lesson is checked by tests: measures must add up, every note must be playable in first position or have a string given, the words must line up with the chords, and no song asks for a chord before the lesson that teaches it. Songs written but held back over a doubt about their rights sit in `HELD` in `lib/guitar/content/songbook.ts`, outside the catalog, and are checked by the same tests so that one can be moved across the day it is cleared.
 
 ## Tests
 

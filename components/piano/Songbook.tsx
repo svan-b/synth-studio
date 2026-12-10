@@ -100,7 +100,15 @@ function EntryCard({ entry, onOpen }: { entry: BookEntry; onOpen: Open }) {
             <div className="font-mc-serif text-[1.45rem] leading-tight">{entry.title}</div>
             <div className="mt-0.5 truncate text-[1rem] text-mc-muted">{entry.composer ?? 'Written for this course'}</div>
           </div>
-          {learned ? <Pill tone="ok">Learned</Pill> : mine ? <Pill tone="accent">Your song</Pill> : null}
+          {learned ? (
+            <span className="shrink-0">
+              <Pill tone="ok">Learned</Pill>
+            </span>
+          ) : mine ? (
+            <span className="shrink-0">
+              <Pill tone="accent">Your song</Pill>
+            </span>
+          ) : null}
         </div>
         <p className="mt-3 text-[1.05rem] leading-snug text-mc-muted">{entry.blurb}</p>
         <div className="mt-auto w-full pt-4">

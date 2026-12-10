@@ -175,6 +175,14 @@ export const PRINCIPLES: Principle[] = [
     sources: ['McPherson and McCormick, 2006, Psychology of Music', 'Evans, McPherson and Davidson, 2013, Psychology of Music', 'McKay and colleagues, 2022, Meta-Psychology'],
   },
   {
+    title: 'A song of your own',
+    what: 'The songbook holds old songs to strum and sing, tunes to pick, and grooves written for this course. Choose one and it gets a few minutes of every session beside the course until it is yours. Each opens once its chords are taught, and you can change your choice whenever you like.',
+    evidence:
+      'In a close study of one young clarinettist, practice on a piece she chose for herself was longer and more thoughtful than on pieces set for her. A review of experiments on choice found that being given one raised people\'s interest in a task by a modest amount. Neither looked at a learning app, so this is a reasoned step from them. Today offers just three, so that choosing stays quick.',
+    strength: 'moderate',
+    sources: ['Renwick and McPherson, 2002, British Journal of Music Education', 'Patall, Cooper and Robinson, 2008, Psychological Bulletin'],
+  },
+  {
     title: 'End on something that goes well',
     what: 'When there is time, a session closes with a song you already play well.',
     evidence: 'People judge an experience largely by how it ended, and are more willing to repeat one that ended well. That comes from studies of discomfort, not music, so this is a reasoned choice about wanting to come back tomorrow.',
@@ -186,7 +194,11 @@ export const PRINCIPLES: Principle[] = [
 export const NOT_USED: Array<{ title: string; why: string }> = [
   {
     title: 'A count of days in a row',
-    why: 'Such counters reset to zero after one gap, which makes a missed day feel like a loss. One missed day does not undo a habit forming, so the app shows the days played this week instead.',
+    why: 'Such counters reset to zero after one gap, which makes a missed day feel like a loss, and studies of streaks found that people do less once a run is broken. One missed day does not slow a habit forming, so the app counts the days you played this week instead.',
+  },
+  {
+    title: 'Points, badges and prizes',
+    why: 'Rewards that people come to expect for doing something lower how long they keep at it once the rewards stop, while plain word of how they did raises it. Points and badges in apps have been found to lift effort without making the task itself more enjoyable. So a learned song is simply marked as learned, with your recording of it to keep.',
   },
   {
     title: 'Lights to follow on the neck',

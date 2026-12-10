@@ -86,7 +86,17 @@ function SongCard({ song, onOpen }: { song: Song; onOpen: Open }) {
           <div className="font-os-serif text-[1.45rem] leading-tight">{song.title}</div>
           <div className="mt-0.5 truncate text-[15px] text-os-muted">{song.origin}</div>
         </div>
-        {learned ? <Pill tone="ok">Learned</Pill> : mine ? <Pill tone="accent">Your song</Pill> : !open ? <Icon.Lock size={18} className="mt-1 shrink-0 text-os-faint" /> : null}
+        {learned ? (
+          <span className="shrink-0">
+            <Pill tone="ok">Learned</Pill>
+          </span>
+        ) : mine ? (
+          <span className="shrink-0">
+            <Pill tone="accent">Your song</Pill>
+          </span>
+        ) : !open ? (
+          <Icon.Lock size={18} className="mt-1 shrink-0 text-os-faint" />
+        ) : null}
       </div>
       <p className="mt-3 text-[1.05rem] leading-snug text-os-muted">{song.blurb}</p>
       <div className="mt-auto w-full pt-4">
