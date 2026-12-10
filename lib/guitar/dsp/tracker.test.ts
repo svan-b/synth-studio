@@ -24,6 +24,8 @@ interface Sound {
 interface Room {
   noiseDb?: number;
   clicks?: number[];
+  /** The peak of each click. Where the iPad hears it, the click is far louder than the guitar. */
+  clickPeak?: number;
   /** How much more quietly than in the studio the guitar is heard, as from an iPad an arm's length away. */
   gainDb?: number;
   /** The small microphone's low cut. */
@@ -69,7 +71,7 @@ function render(sounds: Sound[], seconds: number, opts: Room = {}): Float32Array
   }
   for (const at of opts.clicks ?? []) {
     const start = Math.round(at * RATE);
-    for (let i = 0; i < 0.05 * RATE && start + i < out.length; i++) out[start + i] += 0.3 * Math.exp(-i / (0.012 * RATE)) * Math.sin((2 * Math.PI * CLICK_HZ.beat * i) / RATE);
+    for (let i = 0; i < 0.05 * RATE && start + i < out.length; i++) out[start + i] += (opts.clickPeak ?? 0.3) * Math.exp(-i / (0.012 * RATE)) * Math.sin((2 * Math.PI * CLICK_HZ.beat * i) / RATE);
   }
   const rnd = mulberry32(5);
   const noise = Math.pow(10, (opts.noiseDb ?? -50) / 20);
@@ -77,10 +79,11 @@ function render(sounds: Sound[], seconds: number, opts: Room = {}): Float32Array
   return out;
 }
 
-function listen(audio: Float32Array, expected?: (t: number) => number[] | null, clicks = false, gain?: number): { notes: Detected[]; strikes: Strike[] } {
+function listen(audio: Float32Array, expected?: (t: number) => number[] | null, clicks = false, gain?: number, clickActive = false): { notes: Detected[]; strikes: Strike[] } {
   const tracker = new GuitarTracker(RATE);
   if (gain !== undefined) tracker.gain = gain;
   if (clicks) tracker.clicks = CLICK_FREQS;
+  tracker.clickActive = clickActive;
   const strikes: Strike[] = [];
   tracker.onStrike = (s) => strikes.push(s);
   const notes: Detected[] = [];
@@ -207,6 +210,21 @@ describe('the listening chain on synthesised guitar', () => {
       }, false, 2);
       const hit = sounds.filter((s) => notes.some((d) => d.midi === s.midis[0] && Math.abs(d.time - s.at) < 0.08)).length;
       expect(hit).toBeGreaterThanOrEqual(tune.length - 1);
+    });
+
+    it('hears strums that land on the click, though the click is far louder', () => {
+      // The iPad's speaker sits beside its microphone. Four clicks to count in, then he strums on each click, a little early or late.
+      const clicks = Array.from({ length: 13 }, (_, i) => i * 1.0);
+      const seq = ['G', 'C', 'D', 'G', 'Em', 'C', 'D', 'G'];
+      const off = [-0.03, 0.02, 0, 0.04, -0.01, 0.01, -0.02, 0.03];
+      const sounds = seq.map((c, i) => ({ at: 4 + i + off[i], midis: shapeMidis(shapeFor(c)) }));
+      const audio = render(sounds, 13, { ...far, velocity: uneven, clicks, clickPeak: 0.1 });
+      const { strikes } = listen(audio, undefined, true, 2, true);
+      const heard = sounds.filter((s) => strikes.some((x) => Math.abs(x.time - s.at) < 0.06)).length;
+      expect(heard).toBeGreaterThanOrEqual(seq.length - 1);
+      // The count in, clicks alone, is not taken for playing.
+      expect(strikes.filter((x) => x.time < 3.9)).toHaveLength(0);
+      expect(strikes.length).toBeLessThanOrEqual(seq.length + 1);
     });
 
     it('does not take the quiet of the room for playing, even as the gain rises', () => {

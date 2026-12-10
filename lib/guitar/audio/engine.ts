@@ -62,6 +62,8 @@ const DRIVE = 1.6;
 const BAND_LIFT = 2.5;
 /** Below this the band is rolled away. An iPad's speaker gives nothing down there, and it would only use up room the limiter needs. */
 const BAND_FLOOR_HZ = 70;
+/** After the last click, how long the listener still allows for one, in seconds: longer than a beat at the slowest speed. */
+const CLICK_HOLD_S = 2;
 
 /** A curve that leaves quiet sound alone and rounds the loudest moments off below full scale, so the pick's first instant does not set the level for the whole note. */
 function roundOff(knee = 0.8, top = 0.98): Float32Array {
@@ -91,6 +93,8 @@ class GuitarEngine {
   private voices = new Map<StringNo | 'free', Voice[]>();
   private volume = 1;
   private clickVolume = 0.7;
+  /** Audio time of the latest click played or scheduled. */
+  private lastClick = -Infinity;
   private bandVolume = 0.8;
   private knownLatency = 0;
   private warmed = false;
@@ -500,6 +504,7 @@ class GuitarEngine {
     const ctx = this.ctx;
     if (!ctx || !this.clickBus) return;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
+    if (t > this.lastClick) this.lastClick = t;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -519,6 +524,11 @@ class GuitarEngine {
         /* gone */
       }
     };
+  }
+
+  /** Is the click playing around this audio time? The listener then looks for strums away from its pitch. */
+  clicking(time: number): boolean {
+    return this.lastClick > time - CLICK_HOLD_S;
   }
 
   /** A small bright pair of notes for something done well. */

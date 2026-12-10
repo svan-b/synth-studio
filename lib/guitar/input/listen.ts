@@ -460,6 +460,7 @@ class Listener {
   private onBlock(samples: Float32Array, time: number): void {
     const tracker = this.tracker;
     if (!tracker) return;
+    tracker.clickActive = guitar.clicking(time);
     const found = tracker.process(samples, time);
     for (const d of found) emitNote({ midi: d.midi, velocity: d.strength, time: d.time, source: 'mic', assisted: d.assisted });
     if (this.pitchWanted > 0) this.feedPitch(samples, time);

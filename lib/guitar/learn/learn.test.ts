@@ -149,10 +149,10 @@ describe('the daily plan', () => {
   const solid = (): PlayRecord => ({ times: 4, lastOn: '2026-11-20', pct: 100, best: 100, good: 2 });
 
   it('lets a picked riff played round at its written speed give way to the pick before it', () => {
-    const speeds = { 'hava-nagila': { best: getSong('hava-nagila').tempo, lastOn: '2026-12-01', history: [] } };
-    expect(pickedSong(['shenandoah', 'hava-nagila'], {}, {}, speeds)).toBe('shenandoah');
-    const plan = planDay({ minutes: 20, lessons: firstFive(), songs: {}, cards: {}, days: { '2026-12-01': {} }, picked: ['shenandoah', 'hava-nagila'], speeds, now: day('2026-12-02') });
-    expect(plan.blocks.some((b) => b.id === 'hava-nagila')).toBe(false);
+    const speeds = { 'minuet-in-g': { best: getSong('minuet-in-g').tempo, lastOn: '2026-12-01', history: [] } };
+    expect(pickedSong(['shenandoah', 'minuet-in-g'], {}, {}, speeds)).toBe('shenandoah');
+    const plan = planDay({ minutes: 20, lessons: firstFive(), songs: {}, cards: {}, days: { '2026-12-01': {} }, picked: ['shenandoah', 'minuet-in-g'], speeds, now: day('2026-12-02') });
+    expect(plan.blocks.some((b) => b.id === 'minuet-in-g')).toBe(false);
     expect(plan.blocks.find((b) => b.id === 'shenandoah')?.detail).toMatch(/^Your choice/);
   });
 
@@ -224,7 +224,7 @@ describe('the songbook as the learner meets it', () => {
   });
 
   it('treats a learner who would rather not say when he was twenty as one who has not said', () => {
-    const song = getSong('hava-nagila');
+    const song = getSong('minuet-in-g');
     expect(eraDistance(song, 0)).toBe(eraDistance(song, undefined));
     expect(eraDistance(song, 1960)).toBe(0);
   });

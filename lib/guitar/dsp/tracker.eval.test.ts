@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CLICK_FREQS, CLICK_HZ } from '../audio/click';
 import { GuitarTracker, type Detected, type Strike } from './tracker';
 import { chordFit, judgeChord } from './chordmatch';
 import { PitchDetector } from './pitch';
@@ -132,9 +133,38 @@ interface Tune {
   fold?: boolean;
 }
 
-function track(data: Float32Array, rate: number, notes: Note[], assisted: boolean, seconds = Infinity, tune: Tune = {}): Run {
+/**
+ * GUITARSET_CLICK_DB=-24 adds the app's click on every beat at this peak
+ * level, as loud as the iPad's own speaker puts it into its microphone.
+ */
+function withClicks(data: Float32Array, rate: number, bpm: number | null, first = 0.25): Float32Array {
+  const db = process.env.GUITARSET_CLICK_DB;
+  if (!db || !bpm) return data;
+  const out = data.slice();
+  const amp = Math.pow(10, Number(db) / 20);
+  // On the player's own beat, as the app's click is when he plays with it: the hardest case, a strum right on the click.
+  const beat = 60 / bpm;
+  for (let t = first - beat * Math.floor(first / beat); t < out.length / rate; t += beat) {
+    const start = Math.round(t * rate);
+    // Shaped as the app plays it: a quick rise, a short hold, a quick fall.
+    for (let i = 0; i < 0.1 * rate && start + i < out.length; i++) {
+      const t = i / rate;
+      const env = t < 0.0015 ? t / 0.0015 : t < 0.012 ? 1 : Math.exp(-(t - 0.012) / 0.007);
+      out[start + i] += amp * env * Math.sin(2 * Math.PI * CLICK_HZ.beat * t);
+    }
+  }
+  return out;
+}
+
+function track(data: Float32Array, rate: number, notes: Note[], assisted: boolean, seconds = Infinity, tune: Tune = {}, bpm: number | null = null): Run {
   const tracker = new GuitarTracker(rate);
+  if (process.env.GUITARSET_CLICK_DB && bpm) {
+    tracker.clicks = CLICK_FREQS;
+    tracker.clickActive = process.env.GUITARSET_CLICK_ACTIVE !== '0';
+    data = withClicks(data, rate, bpm, notes[0]?.[0] ?? 0.25);
+  }
   if (process.env.GUITARSET_LEVEL_REF) tracker.levelRef = Number(process.env.GUITARSET_LEVEL_REF);
+  if (process.env.GUITARSET_CLICK_NOV) tracker.clickStrikeNovelty = Number(process.env.GUITARSET_CLICK_NOV);
   if (process.env.GUITARSET_NOISE_CEIL) tracker.noiseCeil = Number(process.env.GUITARSET_NOISE_CEIL);
   if (process.env.GUITARSET_FIXED_GAIN) {
     tracker.gain = Number(process.env.GUITARSET_FIXED_GAIN);
@@ -219,8 +249,8 @@ run('the guitar tracker on GuitarSet recordings', () => {
     for (const name of files) {
       const { data, rate } = readWav(path.join(DIR, 'audio', `${name}_mic.wav`));
       const info = all[name];
-      const a = scoreNotes(info.notes, track(data, rate, info.notes, true, SECONDS).found, SECONDS);
-      const b = scoreNotes(info.notes, track(data, rate, info.notes, false, SECONDS).found, SECONDS);
+      const a = scoreNotes(info.notes, track(data, rate, info.notes, true, SECONDS, {}, info.tempo).found, SECONDS);
+      const b = scoreNotes(info.notes, track(data, rate, info.notes, false, SECONDS, {}, info.tempo).found, SECONDS);
       sums.assisted[0] += a.recall;
       sums.assisted[1] += a.precision;
       sums.assisted[2] += a.octave;
@@ -244,7 +274,7 @@ run('the guitar tracker on GuitarSet recordings', () => {
     for (const name of files) {
       const { data, rate } = readWav(path.join(DIR, 'audio', `${name}_mic.wav`));
       const info = all[name];
-      const s = scoreStrums(info.notes, track(data, rate, info.notes, true, SECONDS), SECONDS);
+      const s = scoreStrums(info.notes, track(data, rate, info.notes, true, SECONDS, {}, info.tempo), SECONDS);
       sum.heard += s.heard;
       sum.pcs += s.pitchClasses;
       sum.notes += s.notes;
@@ -271,7 +301,7 @@ run('the guitar tracker on GuitarSet recordings', () => {
       let rec = 0;
       let prec = 0;
       for (const f of loaded) {
-        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune);
+        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune, f.info.tempo);
         const groups = strums(f.info.notes.filter((n) => n[0] > 1 && n[0] < SECONDS - 0.5));
         const onsets = f.info.notes.map((n) => n[0]);
         const strikes = r.strikes.filter((x) => x.time > 1 && x.time < SECONDS - 0.5);
@@ -300,7 +330,7 @@ run('the guitar tracker on GuitarSet recordings', () => {
       const alts: number[][] = [[], [], [], []];
       const covT: number[] = [];
       for (const f of loaded) {
-        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune);
+        const r = track(f.data, f.rate, f.info.notes, true, SECONDS, tune, f.info.tempo);
         for (const g of strums(f.info.notes.filter((n) => n[0] < SECONDS - 0.5)).filter((g) => g.length >= 3)) {
           const t0 = g[0][0];
           const hit = r.strikes.filter((x) => Math.abs(x.time - t0) <= WINDOW).sort((a, b) => Math.abs(a.time - t0) - Math.abs(b.time - t0))[0];

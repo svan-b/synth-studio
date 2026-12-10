@@ -3,33 +3,6 @@ import type { Song } from '../types';
 /** Old country and parlour songs. */
 export const COUNTRY: Song[] = [
   {
-    id: 'wildwood-flower',
-    title: 'Wildwood Flower',
-    origin: 'J. P. Webster, 1860',
-    rights: 'public-domain',
-    source: "J. P. Webster and Maud Irving, I'll Twine 'Mid the Ringlets, 1860",
-    writers: [{ name: 'J. P. Webster', died: 1875 }],
-    shelf: 'folk',
-    artist: 'The Carter Family',
-    year: 1928,
-    stage: 4,
-    level: 3,
-    kind: 'melody',
-    key: 'C',
-    time: [4, 4],
-    tempo: 120,
-    pickup: 2,
-    feel: 'country',
-    line: 'E3q F3q | G3h A3q C4q | E3h F3q E3q | D3h E3q D3q | C3h E3q F3q | G3h A3q C4q | E3h F3q E3q | D3h E3q D3q | C3h G3q C4q | E4h E4q D4q | C4h G3q G3q | A3h C4q A3q | G3h rq D3q | E3h E3q D3q | E3h G3q E3q | D3h E3q D3q | C3w',
-    backing: 'C | C | G7 | C | C | C | G7 | C | C | C | F | C | C | C | G7 | C',
-    parts: [
-      { name: 'First half', from: 1, to: 9 },
-      { name: 'Second half', from: 10, to: 17 },
-    ],
-    about: 'A parlour song of 1860 that the Carter Family recorded in 1928, with a guitar break by Maybelle Carter that country pickers have learned ever since.',
-    note: 'The tune sits on the low and middle strings. The first two lines are the same, the third climbs to the open first string, and the last comes home to the low C.',
-  },
-  {
     id: 'keep-on-the-sunny-side',
     title: 'Keep on the Sunny Side',
     origin: 'Ada Blenkhorn and J. Howard Entwisle, 1899',

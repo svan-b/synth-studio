@@ -241,7 +241,7 @@ export const JAMS: Song[] = [
     strum: 'D.D.D.D.',
     loop: true,
     slow: 70,
-    about: "Two chords rocking back and forth are enough for a soul record, and Feelin' Alright as Joe Cocker sang it in 1969 never uses a third.",
+    about: "Two chords rocking back and forth are enough for a soul record, as Joe Cocker showed with Feelin' Alright in 1969.",
     note: 'Four even strums in a bar, with a little more weight on two and four where the snare cracks. With only two chords you are free to listen to the band.',
   },
 ];
