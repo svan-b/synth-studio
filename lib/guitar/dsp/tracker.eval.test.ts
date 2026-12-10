@@ -218,9 +218,24 @@ function scoreStrums(notes: Note[], run: Run, until: number) {
   let pcCover = 0;
   let noteCover = 0;
   let foreign = 0;
+  // Strums at least a quarter of a second after the last thing played, as a
+  // beginner strums. Not the first instant of a recording, which has nothing
+  // before it; in the app there is always a count in first.
+  let spaced = 0;
+  let spacedHeard = 0;
   for (const g of groups) {
     const t0 = g[0][0];
-    if (run.strikes.some((s) => Math.abs(s.time - t0) <= WINDOW)) heard++;
+    const hit = run.strikes.some((s) => Math.abs(s.time - t0) <= WINDOW);
+    if (hit) heard++;
+    const before = notes.filter((n) => n[0] < t0 - 0.02).pop();
+    if (t0 >= 0.5 && (!before || t0 - before[0] >= 0.25)) {
+      spaced++;
+      if (hit) spacedHeard++;
+      else if (process.env.GUITARSET_SHOW_MISSES) {
+        const near = run.strikes.filter((x) => Math.abs(x.time - t0) < 0.4).map((x) => `${((x.time - t0) * 1000).toFixed(0)}ms`);
+        console.log(`MISS ${t0.toFixed(3)} notes ${g.map((x) => x[1]).join(',')} span ${((g[g.length - 1][0] - t0) * 1000).toFixed(0)}ms gap ${before ? (t0 - before[0]).toFixed(2) : '-'} strikes near ${near.join(' ')}`);
+      }
+    }
     const near = run.found.filter((d) => d.time >= t0 - WINDOW && d.time <= t0 + 0.12);
     const want = new Set(g.map((n) => pitchClass(n[1])));
     const got = new Set(near.map((d) => pitchClass(d.midi)));
@@ -229,7 +244,7 @@ function scoreStrums(notes: Note[], run: Run, until: number) {
     foreign += Array.from(got).filter((pc) => !want.has(pc)).length;
   }
   const n = Math.max(1, groups.length);
-  return { strums: groups.length, heard: heard / n, pitchClasses: pcCover / n, notes: noteCover / n, foreignPerStrum: foreign / n };
+  return { strums: groups.length, heard: heard / n, pitchClasses: pcCover / n, notes: noteCover / n, foreignPerStrum: foreign / n, heardCount: heard, spaced, spacedHeard };
 }
 
 run('the guitar tracker on GuitarSet recordings', () => {
@@ -270,11 +285,18 @@ run('the guitar tracker on GuitarSet recordings', () => {
   it('hears strums and the chord in them', () => {
     const rows: string[] = [];
     const sum = { heard: 0, pcs: 0, notes: 0, foreign: 0 };
+    // Counted over every strum, not file by file: some files have none.
+    const pooled = { strums: 0, heard: 0, spaced: 0, spacedHeard: 0 };
     const files = [...pick('SS', 'comp', 6), ...pick('Rock', 'comp', 4), ...pick('BN', 'comp', 4)];
     for (const name of files) {
       const { data, rate } = readWav(path.join(DIR, 'audio', `${name}_mic.wav`));
       const info = all[name];
+      if (process.env.GUITARSET_SHOW_MISSES) console.log(`FILE ${name}`);
       const s = scoreStrums(info.notes, track(data, rate, info.notes, true, SECONDS, {}, info.tempo), SECONDS);
+      pooled.strums += s.strums;
+      pooled.heard += s.heardCount;
+      pooled.spaced += s.spaced;
+      pooled.spacedHeard += s.spacedHeard;
       sum.heard += s.heard;
       sum.pcs += s.pitchClasses;
       sum.notes += s.notes;
@@ -284,6 +306,7 @@ run('the guitar tracker on GuitarSet recordings', () => {
     const n = files.length;
     console.log(rows.join('\n'));
     console.log(`STRUMS heard ${(sum.heard / n).toFixed(3)}  chord tones named ${(sum.pcs / n).toFixed(3)}  strings ${(sum.notes / n).toFixed(3)}  foreign per strum ${(sum.foreign / n).toFixed(3)}`);
+    console.log(`STRUMS pooled: heard ${pooled.heard} of ${pooled.strums} (${(pooled.heard / Math.max(1, pooled.strums)).toFixed(3)}), spaced a quarter second or more ${pooled.spacedHeard} of ${pooled.spaced} (${(pooled.spacedHeard / Math.max(1, pooled.spaced)).toFixed(3)})`);
     expect(sum.heard / n).toBeGreaterThan(0.5);
   }, 600000);
 
