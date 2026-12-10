@@ -72,6 +72,7 @@ class GuitarEngine {
   private master: GainNode | null = null;
   private guitarBus: GainNode | null = null;
   private clickBus: GainNode | null = null;
+  private bandBus: GainNode | null = null;
   private mix: GainNode | null = null;
   private meter: AnalyserNode | null = null;
   private meterBuf: Float32Array | null = null;
@@ -79,6 +80,7 @@ class GuitarEngine {
   private voices = new Map<StringNo | 'free', Voice[]>();
   private volume = 1;
   private clickVolume = 0.7;
+  private bandVolume = 0.8;
   private knownLatency = 0;
   private warmed = false;
   private variant = 0;
@@ -282,6 +284,10 @@ class GuitarEngine {
     this.clickBus = ctx.createGain();
     this.clickBus.gain.value = Math.sqrt(this.clickVolume);
     this.clickBus.connect(this.mix);
+    // The band that plays along: drums and bass. It joins after the guitar's own shaping, and shares the limiter.
+    this.bandBus = ctx.createGain();
+    this.bandBus.gain.value = this.bandVolume * this.bandVolume;
+    this.bandBus.connect(this.mix);
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2;
     limiter.knee.value = 0;
@@ -312,6 +318,16 @@ class GuitarEngine {
   setVolume(v: number): void {
     this.volume = clamp(v, 0, 1);
     if (this.guitarBus && this.ctx) this.guitarBus.gain.setTargetAtTime(this.volume * this.volume, this.ctx.currentTime, 0.02);
+  }
+
+  /** Where the band's drums and bass are played into, or null before sound has started. */
+  get bandInput(): AudioNode | null {
+    return this.bandBus;
+  }
+
+  setBandVolume(v: number): void {
+    this.bandVolume = clamp(v, 0, 1);
+    if (this.bandBus && this.ctx) this.bandBus.gain.setTargetAtTime(this.bandVolume * this.bandVolume, this.ctx.currentTime, 0.02);
   }
 
   setClickVolume(v: number): void {

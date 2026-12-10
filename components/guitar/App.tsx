@@ -14,7 +14,11 @@ import Drill from './Drills';
 import { useApplySettings, useListening, usePracticeTimer, useTheme, useToday, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
 import Onboarding from './Onboarding';
-import { LessonsScreen, MethodScreen, PracticeScreen, ProgressScreen, SettingsScreen, SongsScreen, TodayScreen, type Activity, type View } from './Screens';
+import { LessonsScreen, MethodScreen, PracticeScreen, ProgressScreen, SettingsScreen, TodayScreen, type Activity, type View } from './Screens';
+import BandRoom from './BandRoom';
+import LoopRoom from './LoopRoom';
+import SongEditor from './SongEditor';
+import { SongsScreen } from './Songbook';
 import SongRoom from './SongRoom';
 import { ActionBar } from './Stage';
 import Tuner from './Tuner';
@@ -58,6 +62,7 @@ function BlockActivity({ block, onClose }: { block: Block; onClose: () => void }
   if (block.kind === 'tune') return <TuneActivity onClose={onClose} />;
   if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} onClose={onClose} />;
   if (block.kind === 'song') return <SongRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
+  if (block.kind === 'band') return <BandRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
   return <Drill kind={block.id} onClose={onClose} />;
 }
 
@@ -387,6 +392,9 @@ export default function App() {
       {activity?.kind === 'drill' && <Drill kind={activity.id} onClose={close} />}
       {activity?.kind === 'tune' && <TuneActivity onClose={close} />}
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} opened={activity.opened} onClose={close} />}
+      {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
+      {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} onClose={close} />}
+      {activity?.kind === 'edit' && <SongEditor key={activity.id ?? 'new'} id={activity.id} kind={activity.as} onClose={close} />}
       {!onboarded && <Onboarding onDone={() => setView('today')} />}
     </div>
   );

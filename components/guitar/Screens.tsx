@@ -26,6 +26,12 @@ export type Activity =
   | { kind: 'lesson'; id: string }
   | { kind: 'song'; id: string; minutes?: number }
   | { kind: 'drill'; id: DrillKind }
+  /** A song played along with the band, with nobody listening. */
+  | { kind: 'band'; id: string }
+  /** A piece played round and round, a little faster each clean time. */
+  | { kind: 'loop'; id: string }
+  /** Writing in a song of the learner's own, or changing one. */
+  | { kind: 'edit'; id?: string; as?: 'strum' | 'melody' }
   | { kind: 'tune' }
   | { kind: 'session'; blocks: Block[]; /** The part to pick up at, when a session begun earlier today is carried on. */ from?: number; opened?: number };
 
@@ -50,6 +56,7 @@ const BLOCK_ICON: Record<Block['kind'], JSX.Element> = {
   tune: <Icon.Tuner size={20} />,
   lesson: <Icon.Learn size={20} />,
   song: <Icon.Songs size={20} />,
+  band: <Icon.Play size={20} />,
   drill: <Icon.Train size={20} />,
 };
 
@@ -152,7 +159,17 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
                   <button
                     disabled={waits}
                     onClick={() =>
-                      onStart(b.kind === 'lesson' ? { kind: 'lesson', id: b.id } : b.kind === 'song' ? { kind: 'song', id: b.id, minutes: b.minutes } : b.kind === 'tune' ? { kind: 'tune' } : { kind: 'drill', id: b.id })
+                      onStart(
+                        b.kind === 'lesson'
+                          ? { kind: 'lesson', id: b.id }
+                          : b.kind === 'song'
+                            ? { kind: 'song', id: b.id, minutes: b.minutes }
+                            : b.kind === 'band'
+                              ? { kind: 'band', id: b.id }
+                              : b.kind === 'tune'
+                                ? { kind: 'tune' }
+                                : { kind: 'drill', id: b.id },
+                      )
                     }
                     className="flex w-full items-center gap-4 rounded-2xl bg-os-bg px-4 py-3.5 text-left active:bg-os-raised"
                   >
@@ -325,61 +342,6 @@ export function LessonsScreen({ onStart }: { onStart: (a: Activity) => void }) {
 }
 
 // ---------------------------------------------------------------------- songs
-
-export function SongsScreen({ onStart }: { onStart: (a: Activity) => void }) {
-  const lessons = useGuitar((s) => s.lessons);
-  const songs = useGuitar((s) => s.songs);
-  const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
-  const groups = useMemo(() => allStages().map((st) => ({ stage: st, songs: allSongs().filter((s) => s.stage === st.id) })), []);
-  return (
-    <Page title="Songs" subtitle="Any song whose chords you know is open to you, whenever you like.">
-      <div className="space-y-8">
-        {groups.map(({ stage, songs: list }) => (
-          <section key={stage.id}>
-            <h2 className="mb-3 font-os-serif text-[1.6rem]">{stage.title}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {list.map((song) => {
-                const chords = songChords(song.id);
-                const missing = chords.filter((c) => !known.includes(c));
-                const from = lessonForSong(song.id);
-                const introduced = from ? lessons[from.id]?.done === true : false;
-                const open = introduced || missing.length === 0;
-                const state = songs[song.id];
-                const p = songProgress(songInfo(song.id), state);
-                return (
-                  <button key={song.id} disabled={!open} onClick={() => onStart({ kind: 'song', id: song.id })} className={`text-left ${open ? '' : 'opacity-55'}`}>
-                    <Card className="flex h-full items-center gap-4 p-5">
-                      <Ring value={p} size={56}>
-                        {state?.learned ? <Icon.Check size={20} /> : open ? `${Math.round(p * 100)}` : <Icon.Lock size={16} />}
-                      </Ring>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[1.2rem] font-semibold">{song.title}</div>
-                        <div className="truncate text-[15px] text-os-muted">{song.origin}</div>
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          {song.kind === 'melody' ? (
-                            <Pill>Tune</Pill>
-                          ) : (
-                            chords.map((c) => (
-                              <Pill key={c} tone={known.includes(c) ? 'muted' : 'hint'}>
-                                {c}
-                              </Pill>
-                            ))
-                          )}
-                          {song.kind === 'pick' && <Pill tone="accent">Picked</Pill>}
-                        </div>
-                        {!open && from && <div className="mt-1 text-[13px] text-os-faint">Opens with the lesson {from.title}</div>}
-                      </div>
-                    </Card>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        ))}
-      </div>
-    </Page>
-  );
-}
 
 // ------------------------------------------------------------------- practice
 

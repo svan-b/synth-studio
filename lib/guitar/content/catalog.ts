@@ -5,20 +5,60 @@ import { parseScore, sliceScore, chordsUsed, type Score, type ScoreSource } from
 import { measureBeats, type TimeSig } from '../music/theory';
 import { LESSONS, STAGES } from './lessons';
 import { SONGS } from './songs';
-import type { Lesson, Music, MusicRef, Song, Stage } from './types';
+import type { Lesson, Music, MusicRef, Shelf, Song, Stage } from './types';
 
 const songById = new Map(SONGS.map((s) => [s.id, s]));
 const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 const scoreCache = new Map<string, Score>();
+/** Songs the learner has added on this device. They live beside the songbook, never in it. */
+let ownSongs: Song[] = [];
+const ownById = new Map<string, Song>();
 
 export function getSong(id: string): Song {
-  const s = songById.get(id);
+  const s = songById.get(id) ?? ownById.get(id);
   if (!s) throw new Error(`Unknown song: ${id}`);
   return s;
 }
 
 export function hasSong(id: string): boolean {
+  return songById.has(id) || ownById.has(id);
+}
+
+/** Is this one of the songbook's own songs, as against one the learner added? */
+export function isBuiltIn(id: string): boolean {
   return songById.has(id);
+}
+
+/**
+ * The learner's own songs, as the store holds them now. Any that cannot be
+ * read as music are left out, so one bad entry never stops the app.
+ */
+export function setOwnSongs(list: Song[]): void {
+  ownSongs = [];
+  ownById.clear();
+  // Music made from an earlier version of one of these songs is forgotten.
+  for (const key of Array.from(scoreCache.keys())) if (key.startsWith('my-')) scoreCache.delete(key);
+  for (const song of list) {
+    if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || songById.has(song.id)) continue;
+    try {
+      parseScore(songSource(song, false));
+    } catch {
+      continue;
+    }
+    ownSongs.push(song);
+    ownById.set(song.id, song);
+  }
+}
+
+/** Why a song cannot be read as music, in words for the person who wrote it, or null when it can. */
+export function songProblem(song: Song): string | null {
+  try {
+    const score = parseScore(songSource(song, false));
+    if (score.measureCount === 0) return 'There is no music in it yet.';
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 export function getLesson(id: string): Lesson {
@@ -27,8 +67,14 @@ export function getLesson(id: string): Lesson {
   return l;
 }
 
+/** Every song: the songbook's, then the learner's own. */
 export function allSongs(): Song[] {
-  return SONGS;
+  return ownSongs.length > 0 ? [...SONGS, ...ownSongs] : SONGS;
+}
+
+/** The songs on one shelf. A song with no shelf named came with the course. */
+export function shelfOf(song: Song): Shelf {
+  return song.shelf ?? 'course';
 }
 
 export function allLessons(): Lesson[] {
@@ -73,7 +119,12 @@ export function songScore(id: string, opts: { simple?: boolean } = {}): Score {
 export function songInfo(id: string): SongInfo {
   const song = getSong(id);
   const score = songScore(id);
-  const sections: Array<[number, number]> = song.sections ? song.sections.map(([a, b]) => [a - 1, b - 1]) : defaultSections(score.measureCount, score.pickup > 0);
+  // A song with named parts is practised part by part: a verse, a chorus. Otherwise in phrases of four bars.
+  const sections: Array<[number, number]> = song.sections
+    ? song.sections.map(([a, b]) => [a - 1, b - 1])
+    : song.parts && song.parts.length > 0
+      ? song.parts.map((p) => [p.from - 1, p.to - 1] as [number, number])
+      : defaultSections(score.measureCount, score.pickup > 0);
   return { id, title: song.title, kind: song.kind, sections, measures: score.measureCount };
 }
 

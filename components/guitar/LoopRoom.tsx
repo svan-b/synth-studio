@@ -1,0 +1,209 @@
+'use client';
+
+/**
+ * A short piece, played round and round, a little faster each clean time.
+ *
+ * This is the oldest practice game there is, and the one players of every
+ * instrument cannot leave alone: a riff they can nearly play, a click, and
+ * their own best speed to beat. The app keeps the count. A clean time through
+ * moves the click up a few beats a minute. A time that falls apart stays where
+ * it is, and two in a row step it back. Nothing is lost by a miss, and the
+ * best speed is only ever raised.
+ *
+ * The first time, the notes are learned with no click at all: the music
+ * waits. Then the speeds begin, well under the written one.
+ */
+
+import { useCallback, useMemo, useState } from 'react';
+import { instrument } from '@/lib/guitar/audio/instrument';
+import { getSong, songScore } from '@/lib/guitar/content/catalog';
+import { notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
+import { useGuitar } from '@/lib/guitar/learn/store';
+import { useFocus } from './Stage';
+import { useListening, usePracticeTimer, useWakeLock } from './hooks';
+import PlaySurface from './PlaySurface';
+import { byLine } from './Songbook';
+import { ActionBar, StageMessage, type PrimaryAction } from './Stage';
+import { Icon, IconButton } from './ui';
+
+/** Beats a minute added after a clean time through, and taken off after two that fell apart. */
+const STEP = 4;
+
+type Verdict = { ok: boolean; text: string; sub: string | null };
+
+export default function LoopRoom({ songId, onClose }: { songId: string; onClose: () => void }) {
+  const song = getSong(songId);
+  const score = useMemo(() => songScore(songId), [songId]);
+  const record = useGuitar((s) => s.speeds[songId]);
+  const recordSpeed = useGuitar((s) => s.recordSpeed);
+  const logPractice = useGuitar((s) => s.logPractice);
+  const away = useFocus();
+  useWakeLock(true);
+  useListening(true);
+  usePracticeTimer((seconds, first) => logPractice(seconds, 0, first ? 1 : 0));
+
+  const slow = Math.round(song.slow ?? song.tempo * 0.6);
+  // A piece met before starts a little under the best speed, to warm up into it. A new one starts with the notes alone.
+  const [bpm, setBpm] = useState(() => (record ? Math.max(slow, record.best - 2 * STEP) : slow));
+  const [stage, setStage] = useState<'notes' | 'speed'>(record ? 'speed' : 'notes');
+  const [run, setRun] = useState(0);
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [misses, setMisses] = useState(0);
+  const [today, setToday] = useState(0);
+  const [startBest] = useState(record?.best ?? 0);
+  const [gate, setGate] = useState<(() => void) | null>(null);
+  const [hearing, setHearing] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const onGate = useCallback((start: (() => void) | null) => setGate(() => start), []);
+
+  const next = useCallback(() => {
+    setVerdict(null);
+    setRun((r) => r + 1);
+  }, []);
+
+  const onDone = useCallback(
+    (result: FollowResult | null) => {
+      if (hearing) {
+        setHearing(false);
+        setRun((r) => r + 1);
+        return;
+      }
+      if (!result) return;
+      if (notAttempted(result)) {
+        setRun((r) => r + 1);
+        return;
+      }
+      if (stage === 'notes') {
+        const ok = result.accuracy >= 0.7;
+        if (ok) instrument.chime();
+        setVerdict(
+          ok
+            ? { ok: true, text: 'Those are the notes. Now with the click, slowly.', sub: `It starts at ${slow} beats a minute, and goes up a little each clean time through.` }
+            : { ok: false, text: 'Once more in your own time. The music waits for each note.', sub: null },
+        );
+        if (ok) setStage('speed');
+        return;
+      }
+      const clean = result.accuracy >= 0.9 && result.onTime >= 0.7 && result.extraStrikes <= 2;
+      if (clean) {
+        const { best, before } = recordSpeed(songId, bpm);
+        instrument.chime();
+        setMisses(0);
+        setToday((t) => Math.max(t, bpm));
+        const up = bpm + STEP;
+        const reached = bpm >= song.tempo && before < song.tempo;
+        setVerdict({
+          ok: true,
+          text: reached ? `Clean at ${bpm}. That is the speed it is written at.` : best ? `Clean at ${bpm}. A new best, up from ${before}.` : `Clean at ${bpm}.`,
+          sub: `Next, ${up}.`,
+        });
+        setBpm(up);
+      } else {
+        const twice = misses + 1 >= 2;
+        const down = twice ? Math.max(slow, bpm - STEP) : bpm;
+        setMisses(twice ? 0 : misses + 1);
+        setVerdict({
+          ok: false,
+          text: result.accuracy < 0.9 ? `Not quite clean at ${bpm}.` : `The notes were there at ${bpm}, a little off the click.`,
+          sub: down < bpm ? `Back to ${down} for a moment.` : 'Same speed again.',
+        });
+        setBpm(down);
+      }
+    },
+    [bpm, hearing, misses, recordSpeed, slow, song.tempo, songId, stage],
+  );
+
+  const best = Math.max(record?.best ?? 0, today);
+  const primary: PrimaryAction | null = verdict
+    ? { label: verdict.ok ? 'Again, faster' : 'Again', onClick: next, auto: 3 }
+    : gate && !hearing
+      ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: 'or play one note' }
+      : null;
+
+  if (stopped) {
+    return (
+      <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
+          <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">{song.title}</div>
+          {today > 0 ? (
+            <>
+              <div className="os-pop font-os-serif text-[7rem] font-semibold leading-none tabular-nums">{today}</div>
+              <p className="os-say max-w-2xl">
+                {today > startBest && startBest > 0 ? `Your fastest clean time through today, up from ${startBest}.` : startBest > today ? `Your fastest clean time through today. Your best is ${startBest}.` : 'Beats a minute, clean. That is your speed to beat next time.'}
+              </p>
+            </>
+          ) : (
+            <p className="os-say max-w-2xl">It will be a little easier tomorrow. Fingers learn a pattern overnight.</p>
+          )}
+        </div>
+        <ActionBar
+          again={{
+            label: 'Keep going',
+            onClick: () => {
+              setStopped(false);
+              next();
+            },
+          }}
+          primary={{ label: 'Done', onClick: onClose, auto: 10 }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
+      <header className="flex h-16 shrink-0 items-center gap-2 px-3">
+        <IconButton label="Close" onClick={onClose} className="h-14 w-14">
+          <Icon.Close size={26} />
+        </IconButton>
+        <div className={`min-w-0 flex-1 transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>
+          <div className="truncate font-os-serif text-[1.5rem] leading-tight">{song.title}</div>
+          <div className="truncate text-[14px] text-os-muted">{byLine(song)}</div>
+        </div>
+        {stage === 'speed' && (
+          <div className="mr-3 flex items-baseline gap-4">
+            {best > 0 && <span className="text-[1.05rem] text-os-muted">best {best}</span>}
+            <span className="font-os-serif text-[2.6rem] font-semibold leading-none tabular-nums">{bpm}</span>
+          </div>
+        )}
+      </header>
+      <StageMessage
+        text={verdict ? verdict.text : hearing ? 'Listen.' : stage === 'notes' ? 'First the notes, in your own time. The music waits for you.' : `Round again at ${bpm} beats a minute.`}
+        sub={verdict ? verdict.sub : stage === 'speed' && !hearing ? (song.note ?? null) : null}
+        tone={verdict ? (verdict.ok ? 'ok' : 'hint') : undefined}
+      />
+      <div className="min-h-0 flex-1">
+        <PlaySurface
+          score={score}
+          mode={hearing ? 'listen' : stage === 'notes' ? 'wait' : 'tempo'}
+          tempoPct={hearing ? Math.round((Math.max(bpm, slow) / song.tempo) * 100) : (bpm / song.tempo) * 100}
+          display={song.kind === 'strum' ? 'chart' : 'tab'}
+          hints={stage === 'notes' ? 'delay' : 'never'}
+          pattern={song.strum}
+          runId={`${stage}-${run}-${hearing ? 'h' : 'p'}`}
+          onDone={onDone}
+          onGate={onGate}
+          held={verdict !== null}
+        />
+      </div>
+      <ActionBar
+        extras={[
+          {
+            label: hearing ? 'Stop' : 'Hear it',
+            icon: <Icon.Ear size={20} />,
+            onClick: () => {
+              setVerdict(null);
+              setHearing((h) => !h);
+              setRun((r) => r + 1);
+            },
+          },
+          stage === 'speed' && bpm > slow ? { label: 'Slower', onClick: () => { setVerdict(null); setBpm((b) => Math.max(slow, b - STEP)); setRun((r) => r + 1); } } : null,
+          stage === 'notes' ? { label: 'I know the notes', onClick: () => { setVerdict(null); setStage('speed'); setRun((r) => r + 1); } } : null,
+        ]}
+        skip={{ label: 'Stop', onClick: () => setStopped(true) }}
+        primary={primary}
+        retry={verdict && !verdict.ok ? next : null}
+      />
+    </div>
+  );
+}

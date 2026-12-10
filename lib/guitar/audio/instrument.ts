@@ -9,11 +9,13 @@
  * learner is playing, such as the chime, are not.
  */
 
+import type { SongFeel, SongPart } from '../content/types';
 import type { Score, Step } from '../music/score';
 import type { StringNo } from '../music/theory';
 import { listener } from '../input/listen';
 import { guitar } from './engine';
-import { Transport, playStep, scoreEvents, type TimedEvent } from './transport';
+import { measureBeats, pulseBeats, pulsesPerMeasure } from '../music/theory';
+import { Transport, measureStartFor, playStep, scoreEvents, type TimedEvent } from './transport';
 
 /** How long after the app plays something the microphone keeps ignoring new sounds. The note rings on, but a ringing note starts nothing new. */
 const QUIET = 0.3;
@@ -176,3 +178,74 @@ export function playSong(chords: Score, melody: Score | null, opts: { bpm?: numb
   };
 }
 
+
+/**
+ * Play a score with the band behind it, for the learner to play along with.
+ * The band counts in, follows the chords, and lands an ending. With `guide`
+ * the app's own guitar strums along too. The microphone steps aside for all
+ * of it, so the sound is at full strength, and nothing is listened to.
+ *
+ * `onPulse` is told each counted beat, with whether it is the first of its
+ * bar and whether it is still the count in. `onStep` follows the music.
+ */
+export function playAlong(
+  score: Score,
+  opts: {
+    bpm?: number;
+    feel?: SongFeel;
+    parts?: SongPart[];
+    guide?: boolean;
+    onStep?: (index: number) => void;
+    onPulse?: (n: number, accent: boolean, countIn: boolean) => void;
+    onDone?: () => void;
+  } = {},
+): () => void {
+  const bpm = opts.bpm ?? score.tempo;
+  const spb = 60 / bpm;
+  const transport = new Transport();
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  const later = (when: number, fn: () => void) => timers.push(setTimeout(fn, Math.max(0, (when - guitar.now()) * 1000)));
+  const pulse = pulseBeats(score.time);
+  const perBar = pulsesPerMeasure(score.time);
+  // One bar is counted before the music. A score that starts with a few notes ahead of its first full bar is counted up to them.
+  const countBeats = measureBeats(score.time) + (score.pickup > 0 ? measureBeats(score.time) - score.pickup : 0);
+  const events: TimedEvent[] = [];
+  for (let i = 0; i * pulse < countBeats - 1e-6; i++) {
+    const n = (i % perBar) + 1;
+    events.push({
+      beat: -countBeats + i * pulse,
+      run: (when) => {
+        guitar.click(when, n === 1);
+        later(when, () => opts.onPulse?.(n, n === 1, true));
+      },
+    });
+  }
+  const starts = measureStartFor(score);
+  for (let b = 0; b < score.totalBeats - 1e-6; b += pulse) {
+    const inBar = Math.round((b - starts(b)) / pulse);
+    events.push({ beat: b, run: (when) => later(when, () => opts.onPulse?.(inBar + 1, inBar === 0, false)) });
+  }
+  events.push(
+    ...scoreEvents(score, spb, {
+      velocity: opts.guide === false ? 0 : 0.7,
+      onStep: (index, when) => later(when, () => opts.onStep?.(index)),
+    }),
+  );
+  const give = example((finished) => {
+    transport.start(events, score.totalBeats + 0.5, {
+      bpm,
+      fromBeat: -countBeats,
+      lead: 0.2,
+      onDone: () => {
+        finished();
+        opts.onDone?.();
+      },
+    });
+  });
+  return () => {
+    give();
+    transport.stop();
+    timers.forEach((t) => clearTimeout(t));
+    guitar.stopAll();
+  };
+}

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { whenQuiet } from '@/lib/guitar/audio/speech';
-import { instrument, playSong } from '@/lib/guitar/audio/instrument';
+import { instrument, playAlong, playSong } from '@/lib/guitar/audio/instrument';
+import type { SongFeel, SongPart } from '@/lib/guitar/content/types';
 import { Follower, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
 import { strikeBus } from '@/lib/guitar/input/bus';
 import { listener } from '@/lib/guitar/input/listen';
@@ -57,6 +58,12 @@ export interface SurfaceProps {
   extra?: ReactNode;
   /** A tune the app plays over the chords when listening. */
   melody?: Score | null;
+  /**
+   * Play along with the band, when listening. The band counts in, plays the
+   * chords of the score in a feel, and lands an ending. `guide` has the app's
+   * own guitar strum along. Nothing is listened to or judged.
+   */
+  band?: { feel?: SongFeel; parts?: SongPart[]; guide: boolean };
   /** Told the way to start a timed run while it waits to be started, and null otherwise, so the screen's own bar can offer it. */
   onGate?: (start: (() => void) | null) => void;
   /** When the music waits: tries at one step before it is let go. 0 for never. */
@@ -148,6 +155,7 @@ export default function PlaySurface(props: SurfaceProps) {
     setPhase('listening');
     let stop: (() => void) | null = null;
     let cancelled = false;
+    const band = props.band;
     const t = setTimeout(() => {
       void guitar
         .unlock()
@@ -156,6 +164,26 @@ export default function PlaySurface(props: SurfaceProps) {
         .then(() => {
           // Sound may take a moment to wake. If this run was left meanwhile, it does not play.
           if (cancelled) return;
+          if (band) {
+            stop = playAlong(score, {
+              bpm,
+              feel: band.feel,
+              parts: band.parts,
+              guide: band.guide,
+              onStep: (i) => {
+                setCurrent(i);
+                setCount(null);
+                const st = score.steps[i];
+                if (st) setSlot(Math.round((st.start - (score.measureStarts[st.measure] ?? 0)) * 2));
+              },
+              onPulse: (n, accent, countIn) => {
+                setPulse({ n, accent });
+                setCount(countIn ? n : null);
+              },
+              onDone: () => onDoneRef.current(null),
+            });
+            return;
+          }
           stop = playSong(score, props.melody ?? null, {
             bpm,
             onStep: (i) => setCurrent(i),
@@ -388,7 +416,10 @@ export default function PlaySurface(props: SurfaceProps) {
   useRemoteKey('forward', gateOpen ? begin : null, 5);
 
   // While a run with the beat is under way, everything but the music steps back.
-  const underWay = mode === 'tempo' && (phase === 'countin' || phase === 'playing');
+  const withBand = mode === 'listen' && props.band !== undefined && !held;
+  const underWay = (mode === 'tempo' && (phase === 'countin' || phase === 'playing')) || withBand;
+  // Which part of the song is playing, where the song has named parts: the verse, the chorus.
+  const partNow = withBand && props.band?.parts && current !== null && score.steps[current] ? (props.band.parts.find((p) => score.steps[current].measure + 1 >= p.from && score.steps[current].measure + 1 <= p.to)?.name ?? null) : null;
   useEffect(() => {
     setFocus(underWay);
     return () => setFocus(false);
@@ -399,13 +430,13 @@ export default function PlaySurface(props: SurfaceProps) {
   const flashClass = flash ? (flash.tone === 'ok' ? 'os-flash-ok' : 'os-flash-warn') : '';
   const wrongNow = heardAs !== null && mode === 'wait';
   const beatNow = current !== null && steps[current] ? steps[current].start : null;
-  const changeSoon = Boolean(nextUp?.soon) && mode === 'tempo' && phase === 'playing' && current !== null;
+  const changeSoon = Boolean(nextUp?.soon) && ((mode === 'tempo' && phase === 'playing') || withBand) && current !== null;
 
   return (
     <div className={`relative flex h-full min-h-0 flex-col ${props.veil ? 'os-veil' : ''}`}>
       {/* What is happening now: the beat, and what was heard. */}
       <div className="flex min-h-[3.25rem] shrink-0 items-center gap-4 px-7">
-        {mode === 'tempo' && phase !== 'gate' && (
+        {((mode === 'tempo' && phase !== 'gate') || withBand) && (
           <div className="flex items-center gap-3" aria-hidden>
             {Array.from({ length: pulses }, (_, i) => (
               <span key={i} className={`os-beat-dot ${pulse && pulse.n === i + 1 ? 'is-on' : ''} ${i === 0 ? 'is-accent' : ''}`} />
@@ -413,6 +444,7 @@ export default function PlaySurface(props: SurfaceProps) {
           </div>
         )}
         <div className="min-w-0 flex-1">
+          {partNow && <div className="text-[1.55rem] font-semibold leading-tight">{partNow}</div>}
           {/* Waiting to begin: one plain line, large, and a strum is all it takes. */}
           {gateOpen && !note && (
             <div className="os-fade-up inline-flex items-center gap-3 rounded-full bg-os-accent py-2 pl-2 pr-6 text-white">
@@ -461,7 +493,7 @@ export default function PlaySurface(props: SurfaceProps) {
                   <div className="flex min-h-0 flex-col gap-4">
                     {props.pattern && mode !== 'wait' && (
                       <div className="flex shrink-0 justify-center landscape:justify-start">
-                        <PatternView pattern={props.pattern} time={score.time} now={mode === 'tempo' && phase === 'playing' ? slot : null} large />
+                        <PatternView pattern={props.pattern} time={score.time} now={(mode === 'tempo' && phase === 'playing') || withBand ? slot : null} large />
                       </div>
                     )}
                     <div className="os-scroll min-h-0 flex-1">
@@ -525,7 +557,7 @@ export default function PlaySurface(props: SurfaceProps) {
       </div>
 
       {/* The count in, in the middle of everything, where the eyes already are. */}
-      {phase === 'countin' && count !== null && (
+      {(phase === 'countin' || withBand) && count !== null && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
           <span key={count} className="os-count-big flex h-[15rem] w-[15rem] items-center justify-center rounded-full bg-os-ink/90 font-os-serif text-[10rem] font-semibold leading-none text-os-bg shadow-2xl">
             {count}

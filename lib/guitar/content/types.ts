@@ -32,6 +32,8 @@ export interface Song {
   lyrics?: Array<[number, string]>;
   /** The tune, for the app to play over the chords when you listen. Never asked of the learner in a strummed song. */
   melody?: string;
+  /** For a tune: the chords that go under it, as a chart with the same bars as the line, for the band to play while the learner picks. */
+  backing?: string;
   /** Phrases as 1 based measure numbers, inclusive. Defaults to groups of four. */
   sections?: Array<[number, number]>;
   /** What to listen for, one or two sentences. */
@@ -40,7 +42,66 @@ export interface Song {
   study?: boolean;
   /** Capo fret that puts it in an easier singing key, when there is one. */
   capo?: number;
+  /**
+   * Which shelf of the songbook it sits on. `course` songs come with the
+   * lessons. `jams` are the chord loops that sit under hundreds of songs, to
+   * play round with the band. `records` are songs known from a record: only
+   * their chords and their shape, loaded by the learner from a file, never
+   * part of the app. `folk` are old songs that
+   * people know from records, which belong to everyone, so their tunes and
+   * words are here too. `pieces` are short things to play on their own.
+   * `mine` are the learner's own, added on this device.
+   */
+  shelf?: Shelf;
+  /** Who made it known, for a song people know from a record: "The Beatles". Shown under the title. */
+  artist?: string;
+  /** The year of the record people know it from, for putting the songs of a learner's own youth first. */
+  year?: number;
+  /** The named parts of a song, in order, as 1 based measure numbers, inclusive: Intro, Verse, Chorus. They cover the song once. */
+  parts?: SongPart[];
+  /** How the band plays it. Left out, the band picks a feel that suits the time signature. */
+  feel?: SongFeel;
+  /** How hard it is for a beginner, 1 to 5. */
+  level?: number;
+  /** A piece to be played round and round, a little faster each clean time, with the best speed kept. */
+  loop?: boolean;
+  /** The speed to start a loop at, in quarter notes per minute. The written tempo is the one to reach. */
+  slow?: number;
+  /** One line on why people know it, or what makes it worth playing. */
+  about?: string;
+  /**
+   * Why the app may hold what it holds of this song. Every song in the
+   * songbook says, and a test keeps it honest: a tune or words may be here
+   * only for a song written for the course, or one shown to be out of
+   * copyright everywhere, with where it was first published and when its
+   * writers died.
+   */
+  rights?: Rights;
+  /** Where it was first published, and the year: "Slave Songs of the United States, 1867". */
+  source?: string;
+  /** Who wrote the tune and the words, with the year each died. Left out for a song with no known writer. */
+  writers?: Array<{ name: string; died: number }>;
 }
+
+/**
+ * `original`: written for the course. `public-domain`: old enough to belong
+ * to everyone, in every country. `chords-only`: a song still in copyright, of
+ * which only the chords and the order of its parts are held, never its tune
+ * or words; these are not part of the app, and reach a device only as a file
+ * its owner loads. `own`: written in by the learner on their own device.
+ */
+export type Rights = 'original' | 'public-domain' | 'chords-only' | 'own';
+
+export type Shelf = 'course' | 'jams' | 'records' | 'folk' | 'pieces' | 'mine';
+
+export interface SongPart {
+  name: string;
+  from: number;
+  to: number;
+}
+
+/** The ways the band can play. Kept in step with the band's own list in audio/band.ts. */
+export type SongFeel = 'rock' | 'ballad' | 'shuffle' | 'folk' | 'country' | 'waltz' | 'sixeight' | 'latin' | 'reggae' | 'rocknroll' | 'motown';
 
 /** Things a lesson can show: a chord, the neck with marks, a strum pattern, a line of tab, or the guitar itself. */
 export type Figure =
