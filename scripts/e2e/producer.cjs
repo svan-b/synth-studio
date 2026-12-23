@@ -67,7 +67,7 @@ const LESSON = 'studio-producer-07-frequency-slots';
     await tap(p.getByRole('button', { name: /tap for sound/i })).catch(() => undefined);
 
     // ---- find the Producer path ------------------------------------------------
-    await tap(p.getByRole('button', { name: /^Lessons/ }));
+    await tap(p.getByRole('button', { name: /^Learn/ }));
     await p.getByText('Producer path', { exact: true }).waitFor({ timeout: 15000 });
     await wait(400);
     await p.screenshot({ path: `${out}-01-lessons.png` });
@@ -202,7 +202,7 @@ const LESSON = 'studio-producer-07-frequency-slots';
     check('finish: the lesson is completed', done.includes(LESSON), done);
 
     // ---- the saved studio is listed under Lessons -------------------------------------------------------
-    await tap(p.getByRole('button', { name: /^Lessons/ }));
+    await tap(p.getByRole('button', { name: /^Learn/ }));
     await p.getByText('Saved studios').waitFor({ timeout: 5000 });
     log.saved = await p.getByRole('button', { name: 'Bring it back' }).count();
     check('lessons: the saved studio is listed with "Bring it back"', log.saved === 1, log.saved);

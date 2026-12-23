@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Lesson } from '@/types';
 import { useStudioStore } from '@/store/studio';
 import { loadProducerLessons, producerLessonsNow } from '@/lib/studio/producerIndex';
@@ -25,9 +25,11 @@ interface Props {
   deviceName: string;
   completed: string[];
   onStart: (lesson: Lesson) => void;
+  /** What stands above the list: today's plan, given the lesson to go on with */
+  today: (next: Lesson | undefined) => ReactNode;
 }
 
-export default function LessonBrowser({ lessons, studioLessons = [], deviceName, completed, onStart }: Props) {
+export default function LessonBrowser({ lessons, studioLessons = [], deviceName, completed, onStart, today }: Props) {
   const [difficulty, setDifficulty] = useState<'all' | Lesson['difficulty']>('all');
   // The Producer path loads on demand (its lessons are long)
   const [producer, setProducer] = useState<Lesson[] | null>(producerLessonsNow());
@@ -77,30 +79,22 @@ export default function LessonBrowser({ lessons, studioLessons = [], deviceName,
   byPath.sort((a, b) => (a.id === 'device' ? -1 : b.id === 'device' ? 1 : tail(a.id) - tail(b.id)));
 
   return (
-    <div className="flex flex-col min-h-0">
-      {recommended && (
-        <button
-          onClick={() => onStart(recommended)}
-          className="text-left p-3 mb-3 rounded-lg border border-teaching-current bg-[#132013] hover:bg-[#183018]"
-        >
-          <span className="text-[10px] uppercase tracking-wider text-teaching-current font-bold">Recommended next</span>
-          <span className="block font-bold text-white text-sm mt-0.5">{recommended.name}</span>
-          {recommended.objective && <span className="block text-[11px] text-gray-300 mt-0.5">{recommended.objective}</span>}
-        </button>
-      )}
+    <div className="overflow-y-auto min-h-0 flex-1 pr-1">
+      {today(recommended)}
       <SavedStudios />
-      <div className="flex gap-1 mb-3">
+      <div className="flex flex-wrap items-center gap-1 mb-3">
+        <h4 className="mr-auto text-xs font-bold uppercase tracking-wider text-gray-300">All {deviceName} lessons</h4>
         {(['all', 'beginner', 'intermediate', 'advanced'] as const).map(d => (
           <button
             key={d}
             onClick={() => setDifficulty(d)}
-            className={`px-3 py-1 rounded-full text-xs capitalize ${difficulty === d ? 'bg-white text-black' : 'bg-[#262626] text-gray-300'}`}
+            className={`coarse:min-h-[44px] px-3 py-1 rounded-full text-xs capitalize ${difficulty === d ? 'bg-white text-black' : 'bg-[#262626] text-gray-300'}`}
           >
             {d}
           </button>
         ))}
       </div>
-      <div className="space-y-4 overflow-y-auto min-h-0 flex-1 pr-1">
+      <div className="space-y-4">
         {byPath.map(p => {
           const done = p.lessons.filter(l => completed.includes(l.id)).length;
           return (
@@ -135,7 +129,6 @@ export default function LessonBrowser({ lessons, studioLessons = [], deviceName,
                         {lesson.start?.studio && <Tag className="bg-[#16242a] text-teal-200">loads its own studio</Tag>}
                         {kinds.has('patch') && <Tag className="bg-[#2a1f12] text-orange-300">patching</Tag>}
                         {kinds.has('match') && <Tag className="bg-[#26162e] text-purple-300">ear challenge</Tag>}
-                        {kinds.has('predict') && <Tag className="bg-[#14222e] text-sky-300">predict</Tag>}
                         {(lesson.concepts ?? []).slice(0, 3).map(c => <Tag key={c} className="bg-[#1c2430] text-sky-200">{conceptLabel(c)}</Tag>)}
                         {lesson.estimatedMinutes && <span className="text-[10px] text-gray-500 px-1">~{lesson.estimatedMinutes} min</span>}
                       </div>
@@ -147,7 +140,7 @@ export default function LessonBrowser({ lessons, studioLessons = [], deviceName,
           );
         })}
         {!producer && !producerError && <p className="text-[11px] text-gray-500" role="status">Loading the Producer path…</p>}
-        {producerError && <p className="text-[11px] text-orange-200">The Producer path didn&apos;t load (offline?). Close and open Lessons to try again.</p>}
+        {producerError && <p className="text-[11px] text-orange-200">The Producer path didn&apos;t load (offline?). Close and open Learn to try again.</p>}
         {!byPath.length && <p className="text-sm text-gray-500 text-center py-6">No lessons at this level yet.</p>}
       </div>
     </div>

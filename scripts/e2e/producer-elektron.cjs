@@ -90,7 +90,7 @@ const RYTM = 'analog-rytm';
     await tap(p.getByRole('button', { name: /tap for sound/i })).catch(() => undefined);
 
     // ---- L1 · First beat, from the Lessons dialog ------------------------------------
-    await tap(p.getByRole('button', { name: /^Lessons/ }));
+    await tap(p.getByRole('button', { name: /^Learn/ }));
     await p.getByText('Producer path', { exact: true }).waitFor({ timeout: 15000 });
     await wait(400);
     const card = p.getByRole('button', { name: /First beat/ });

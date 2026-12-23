@@ -117,7 +117,7 @@ export default function ReviewSession({ onClose }: { onClose: () => void }) {
           <p className={`text-[12px] ${correct ? 'text-green-200' : 'text-orange-100'}`} role="status">
             {correct ? 'Recalled - it comes back later, at a longer gap.' : 'Missed - it comes back tomorrow.'} {item.mc.explain}
           </p>
-          <button onClick={() => { setAnswer(null); setIndex(i => i + 1); }} className="coarse:min-h-[44px] mt-3 w-full py-2 rounded bg-teaching-current text-black font-bold text-sm">
+          <button onClick={() => { if (index + 1 >= items.length) useStudioStore.getState().logPractice('review'); setAnswer(null); setIndex(i => i + 1); }} className="coarse:min-h-[44px] mt-3 w-full py-2 rounded bg-teaching-current text-black font-bold text-sm">
             {index + 1 < items.length ? 'Next question' : 'Finish'}
           </button>
         </div>

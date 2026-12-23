@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "validate": "tsx scripts/validate-devices.ts && tsx scripts/lesson-audit.ts",
+    "validate": "tsx scripts/validate-devices.ts && tsx scripts/lesson-audit.ts && tsx scripts/practice-check.ts",
     "audit:lessons": "tsx scripts/lesson-audit.ts",
     "test:seq": "tsx scripts/test-sequencer.ts",
     "test:e2e": "node scripts/e2e/run.cjs"

@@ -15,7 +15,14 @@ import BounceDialog from './BounceDialog';
 import AudioSettings from './AudioSettings';
 
 /** Studio transport: one Play for everything that follows the studio clock */
-export default function TransportBar() {
+export default function TransportBar({ simple = false }: {
+  /** One instrument and no song: only what plays and records it. The studio's tools are under More */
+  simple?: boolean;
+}) {
+  const [more, setMore] = useState(false);
+  useEffect(() => { try { setMore(localStorage.getItem('synth-studio-bar-more') === '1'); } catch { /* private mode */ } }, []);
+  const toggleMore = () => setMore(m => { try { localStorage.setItem('synth-studio-bar-more', m ? '0' : '1'); } catch { /* */ } return !m; });
+  const full = !simple || more;
   const bpm = useStudioStore(s => s.studio.bpm);
   const swing = useStudioStore(s => s.studio.swing);
   const metro = useStudioStore(s => s.studio.metronome);
@@ -86,7 +93,7 @@ export default function TransportBar() {
       >
         {playing ? '■' : '▶'}
       </button>
-      <Position songOn={songOn} />
+      {full && <Position songOn={songOn} />}
 
       <div className="flex items-center gap-1">
         <button className="w-8 h-9 rounded bg-[#242424] text-gray-300" onClick={() => setBpm(bpm - 1)} aria-label="Slower">−</button>
@@ -103,10 +110,10 @@ export default function TransportBar() {
           <span className="text-[10px] text-gray-500">BPM</span>
         </label>
         <button className="w-8 h-9 rounded bg-[#242424] text-gray-300" onClick={() => setBpm(bpm + 1)} aria-label="Faster">+</button>
-        <button className="px-2 h-9 rounded bg-[#242424] text-gray-300 text-[11px]" onClick={tap} title="Tap at least three times">TAP</button>
+        {full && <button className="px-2 h-9 rounded bg-[#242424] text-gray-300 text-[11px]" onClick={tap} title="Tap at least three times">TAP</button>}
       </div>
 
-      <label className="relative flex items-center" title="Swing delays every second 16th note - the shuffle in house and hip-hop">
+      {full && <><label className="relative flex items-center" title="Swing delays every second 16th note - the shuffle in house and hip-hop">
         <span className="absolute left-1.5 top-[3px] text-[8px] leading-none uppercase tracking-wide text-gray-500 pointer-events-none">swing</span>
         <select
           value={String(Math.round(50 + swing * 50))}
@@ -128,7 +135,7 @@ export default function TransportBar() {
         >
           Loop
         </Toggle>
-      </div>
+      </div></>}
 
       <div className="flex items-center gap-1">
         <button
@@ -140,7 +147,7 @@ export default function TransportBar() {
           <span className={`w-2.5 h-2.5 rounded-full ${recording ? 'bg-white animate-pulse motion-reduce:animate-none' : 'bg-red-500'}`} />
           {recording ? `${Math.floor(recTime / 60)}:${String(Math.floor(recTime % 60)).padStart(2, '0')}` : 'REC'}
         </button>
-        <Toggle
+        {full && <><Toggle
           on={stems}
           onClick={() => setStems(s => !s)}
           title="Also record every channel strip and the returns as separate, sample-aligned WAV stems (one .zip)"
@@ -155,8 +162,13 @@ export default function TransportBar() {
           title="Bounce the song from bar 1 to the end (with tails) to WAV, optionally with stems and loudness normalising"
         >
           Bounce…
-        </button>
+        </button></>}
       </div>
+      {simple && (
+        <button onClick={toggleMore} aria-expanded={more} className="px-2.5 h-9 rounded bg-[#242424] text-gray-300 text-[11px]" title="Tap tempo, swing, click, count-in, loop, stems and bounce">
+          {more ? 'Less' : 'More'}
+        </button>
+      )}
       <AudioSettings />
       <BounceDialog open={bounceOpen} onOpenChange={setBounceOpen} />
     </div>

@@ -5,6 +5,7 @@ import type { ControlValue, DeviceSpec, Lesson, LessonPatternPatch, LessonStep, 
 import { useStudioStore, stepKind, buildCheckState, getSpec, type StepSession } from '@/store/studio';
 import { describeValue, knobClock, pressTargetOf, pressesNeeded } from '@/lib/controls/mapping';
 import { hub } from '@/lib/studio/hub';
+import { EAR_LEVELS, earResult, isEarPractice } from '@/lib/studio/earPractice';
 import { getLessonLive, onLessonLive } from '@/lib/studio/lessonLive';
 import { captureInto, goTo, isStudioListen, setPatternSettings, studioAB } from '@/lib/studio/lessonRuntime';
 import { withPatternPatch } from '@/lib/studio/elektronEdits';
@@ -113,7 +114,9 @@ export default function Instructions({ spec, onNextLesson }: InstructionsProps) 
   const kindNow = step ? stepKind(step) : undefined;
   const quiet = finished || kindNow === 'quiz' || kindNow === 'reflect' || (kindNow === 'predict' && session?.answer === undefined);
   // An ear challenge keeps the panel in reach but needs its Check button on screen: a little taller
-  const coachMax = quiet ? 'coarse-lg:max-h-[88dvh]' : kindNow === 'match' ? 'coarse-lg:max-h-[70dvh]' : 'coarse-lg:max-h-[58dvh]';
+  // A comparison with a question: its answers must be on screen, and there is nothing to touch on the panel
+  const asks = kindNow === 'listen' && !!step?.listen?.question;
+  const coachMax = quiet || asks ? 'coarse-lg:max-h-[88dvh]' : kindNow === 'match' ? 'coarse-lg:max-h-[70dvh]' : 'coarse-lg:max-h-[58dvh]';
 
   if (collapsed) {
     return (
@@ -144,7 +147,7 @@ export default function Instructions({ spec, onNextLesson }: InstructionsProps) 
         <div className="flex gap-1 shrink-0">
           <button onClick={() => setSide(s => (s === 'right' ? 'left' : 'right'))} className="coarse:min-h-[44px] coarse:min-w-[40px] hidden coarse-lg:inline-block text-gray-400 hover:text-white px-2 py-1 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300" aria-label="Move the lesson coach to the other side" title="Move to the other side">⇆</button>
           <button onClick={() => setCollapsed(true)} className="coarse:min-h-[44px] coarse:min-w-[40px] text-gray-400 hover:text-white px-2 py-1 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300" aria-label="Collapse lesson panel" title="Collapse">—</button>
-          <button onClick={store.resetLesson} className="coarse:min-h-[44px] coarse:min-w-[40px] text-gray-400 hover:text-white px-2 py-1 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300" aria-label="Stop lesson" title="Stop lesson">✕</button>
+          <button onClick={store.pauseLesson} className="coarse:min-h-[44px] coarse:min-w-[40px] text-gray-400 hover:text-white px-2 py-1 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300" aria-label="Stop lesson" title="Put this lesson down. Your place is kept">✕</button>
         </div>
       </div>
 
@@ -174,7 +177,9 @@ export default function Instructions({ spec, onNextLesson }: InstructionsProps) 
 
       <div aria-live="polite" aria-atomic="true" className="sr-only">{announce}</div>
 
-      {finished ? (
+      {finished && isEarPractice(lesson) ? (
+        <EarSummary lesson={lesson} session={sessionAll} onFinish={() => store.completeLesson()} onNext={nextLesson ? () => { store.completeLesson(); nextLesson(); } : undefined} />
+      ) : finished ? (
         <LessonSummary
           lesson={lesson}
           session={sessionAll}
@@ -818,7 +823,7 @@ function StudioBanner({ lesson, own, saved, first }: { lesson: Lesson; own: bool
   return (
     <div className="mt-2 text-[11px] text-gray-300 bg-[#151d24] border border-[#24313d] rounded px-2 py-1.5 leading-snug">
       <p>
-        This lesson set up its own studio.{saved ? ' Yours is saved: bring it back at the end, or any time from Lessons.' : ''}
+        This lesson set up its own studio.{saved ? ' Yours is saved: bring it back at the end, or any time from Learn.' : ''}
       </p>
       {first && ownText && (
         <button onClick={() => useStudioStore.getState().useOwnStudio()} className="coarse:min-h-[44px] mt-1 text-sky-300 hover:text-sky-100 underline underline-offset-2">
@@ -991,6 +996,31 @@ export function lessonStats(lesson: Lesson, session: Record<number, StepSession>
   return { predicted, predictedRight, quizzed, quizzedRight, matched, matches, matchTries, challenges, challengesDone, shown, hints, skipped, ratings, reviewCount, missed };
 }
 
+/** The end of an ear practice: how it went, where the level goes, and one tap for another set */
+function EarSummary({ lesson, session, onFinish, onNext }: { lesson: Lesson; session: Record<number, StepSession>; onFinish: () => void; onNext?: () => void }) {
+  const r = earResult(lesson, session);
+  const up = r.to > r.from, down = r.to < r.from;
+  return (
+    <div className="mt-3 p-3 bg-[#0d1a0d] border border-teaching-current rounded" role="region" aria-label="Practice summary" data-ear-summary>
+      <p className="text-sm text-teaching-current font-bold">{r.right} of {r.rounds} heard at the first or second try</p>
+      <div className="mt-2 flex gap-1" aria-hidden="true">
+        {EAR_LEVELS.map((_, i) => <span key={i} className={`flex-1 h-1.5 rounded-full ${i < r.to ? 'bg-teaching-current' : 'bg-[#2a2a2a]'}`} />)}
+      </div>
+      <p className="text-[12px] text-gray-200 mt-2 leading-snug">
+        {up ? `On to level ${r.to}: ${EAR_LEVELS[r.to - 1].text}.`
+          : down ? `Back to level ${r.to} for now: ${EAR_LEVELS[r.to - 1].text}. Bigger changes are where the ear learns what to listen for.`
+          : r.from === EAR_LEVELS.length && r.right >= r.rounds - 1 ? 'That is the top level, and it held. Try another instrument.'
+          : `Level ${r.to} again: four of five moves you up.`}
+      </p>
+      <p className="text-[11px] text-gray-400 mt-1 leading-snug">Your own patch comes back when you leave.</p>
+      <div className="flex gap-2 mt-3">
+        {onNext && <button onClick={onNext} className="coarse:min-h-[44px] flex-1 py-2 bg-teaching-current text-black font-bold rounded text-xs hover:brightness-110">Another five</button>}
+        <button onClick={onFinish} className="coarse:min-h-[44px] flex-1 py-2 bg-[#2d2d2d] text-white font-bold rounded text-xs hover:bg-[#3a3a3a]">Finish</button>
+      </div>
+    </div>
+  );
+}
+
 function LessonSummary({ lesson, session, snapshot, studio, onFinish, onNext, onRestore }: {
   lesson: Lesson;
   session: Record<number, StepSession>;
@@ -1060,7 +1090,7 @@ function LessonSummary({ lesson, session, snapshot, studio, onFinish, onNext, on
           </button>
         )}
         {snapshot && studio && (
-          <p className="text-[10px] text-gray-400 leading-snug">This lesson&apos;s studio is kept as a copy too, under Lessons, so you can come back to it.</p>
+          <p className="text-[10px] text-gray-400 leading-snug">This lesson&apos;s studio is kept as a copy too, under Learn, so you can come back to it.</p>
         )}
       </div>
     </div>

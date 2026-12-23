@@ -22,6 +22,22 @@ to a feature of the lesson engine. Use this document when writing or reviewing l
 | **Motivation (self-determination theory).** Competence, autonomy and relatedness drive learning. | Give a quick win in the first minute, visible progress, a creative open ending, and real music context. | First step makes sound; closing challenge |
 | **Universal Design for Learning.** Offer multiple ways to see, hear and do (CAST). | Use text, sound and visuals together, keep language plain, never rely on colour alone, and support keyboard and screen readers. | Writing rules below |
 
+## Between lessons: Today, ear practice, and carrying on
+
+**Today** (`components/teaching/Today.tsx`, the top of the Learn panel) answers "what now?" in about ten minutes: carry on with a lesson that was put down, recall what is due, train the ear, then one new lesson. A newcomer gets the lesson first. It shows the last seven days and how far the learner is on each instrument. It counts days practised and never an unbroken streak: a day off takes nothing away.
+
+**Ear practice** (`lib/studio/earPractice.ts`) is endless. Each set is five rounds built from the instrument's own authored ear challenges, because those were written at settings where the control can be heard. A round moves the same control over the same ground, from another place and sometimes the other way.
+- Rounds 1 and 2 ask what changed from A to B (discrimination). The options are two controls and both directions, so no option stands out.
+- Rounds 3 to 5 ask for the target by ear (production), with the usual feedback ladder.
+- Six levels: smaller changes, a finer tolerance, then two and three controls. Four of five at the first or second try moves up; one or none moves down.
+- The set's id holds instrument, level and seed, and always builds the same set, so a reload carries on.
+- Practice does not count as a lesson done, adds no review questions, and gives the learner's own patch back at the end.
+- What can be heard was measured on the running instruments (long spectrum, and spectrum over time, against the same sound played twice). Controls whose smaller changes did not clear that are in `DeviceModule.earSkip`: the DFAM's NOISE level, the Sub 37's filter RELEASE and the Rytm clap's filter FRQ. A new ear challenge in a lesson joins practice by itself, so choose settings where the change is plain.
+
+**Carrying on.** A running lesson is saved with the studio (`pausedLesson` in `store/studio.ts`). A reload, which an iPad does to background tabs by itself, returns to the same step. Closing a lesson keeps the place and gives the learner's own patch back. "Next lesson" keeps the patch from before the first lesson of the run.
+
+**The way in.** `DeviceModule.keyControls` names the five to seven controls that change an instrument's sound most, shown as **Start here** above its panel. A tap plays the instrument while that control moves from low to high and back (`lib/studio/hear.ts`). **Hear it** on the readout does the same for any control the learner touches. Both are hidden during a lesson.
+
 ## Anatomy of a lesson
 
 ```

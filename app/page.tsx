@@ -11,6 +11,8 @@ import { hub } from '@/lib/studio/hub';
 import { arranger } from '@/lib/studio/arranger';
 import { STUDIO_LESSONS } from '@/lib/studio/lessons';
 import { lessonAfter, recommendedLesson } from '@/lib/studio/lessonSequence';
+import { earPractice, isEarPractice } from '@/lib/studio/earPractice';
+import { findLesson } from '@/lib/studio/findLesson';
 import { downloadProject, importProject, newProject, lastProjectExport } from '@/lib/studio/project';
 import { history } from '@/lib/studio/history';
 import { showNotice } from '@/lib/studio/notices';
@@ -34,6 +36,7 @@ const Instructions = dynamic(() => import('@/components/teaching/Instructions'),
 });
 const LessonBrowser = dynamic(() => import('@/components/teaching/LessonBrowser'), { ssr: false });
 const ReviewSession = dynamic(() => import('@/components/teaching/ReviewSession'), { ssr: false });
+const Today = dynamic(() => import('@/components/teaching/Today'), { ssr: false });
 const Welcome = dynamic(() => import('@/components/onboarding/Welcome'), { ssr: false });
 
 type View = 'instrument' | 'studio';
@@ -166,9 +169,12 @@ function App() {
   const onModuleLoaded = useCallback((m: DeviceModule) => setModule(m), []);
   const lessons = useMemo(() => (module?.spec.id === focusDevice ? module.lessons : []), [module, focusDevice]);
   const dueCount = dueReviewItems(review).length;
+  const paused = useStudioStore(s => s.pausedLesson);
+  const songOn = useStudioStore(s => s.studio.arrangement.enabled && s.studio.arrangement.sections.length > 0);
 
   const nextLesson = useMemo(() => {
     if (!currentLesson) return undefined;
+    if (isEarPractice(currentLesson)) return undefined;
     // The next lesson that is ready (prerequisites done, not finished yet), in the recommended order
     const pool = currentLesson.device === 'studio' ? STUDIO_LESSONS : lessons;
     return lessonAfter(pool, currentLesson, completed);
@@ -212,6 +218,41 @@ function App() {
     setView(lesson.device === 'studio' ? 'studio' : 'instrument');
   };
 
+  /** A new set of ear challenges at the learner's level on this instrument */
+  const beginEar = () => {
+    if (!module) return;
+    const level = useStudioStore.getState().ear[module.spec.id]?.level ?? 1;
+    const l = earPractice(module, level, Math.floor(Math.random() * 1e9));
+    if (l) begin(l);
+  };
+
+  /** Carry on with the lesson that was put down */
+  const resuming = useRef(false);
+  const resume = async () => {
+    const p = useStudioStore.getState().pausedLesson;
+    if (!p || resuming.current) return;
+    setLessonsOpen(false);
+    resuming.current = true; // its lessons may still be loading: a second tap must not start it over
+    const lesson = await findLesson(p.lesson, p.device).catch(() => undefined);
+    resuming.current = false;
+    if (useStudioStore.getState().isTeachingMode) return; // the learner started another meanwhile
+    if (!lesson) { useStudioStore.getState().dropPausedLesson(); return; }
+    // Its instrument may have been swapped for another since: open it again
+    if (p.device !== 'studio' && !useStudioStore.getState().studio.rack.some(x => x.id === p.instance)) openInstrument(p.device);
+    if (useStudioStore.getState().resumeLesson(lesson)) setView(p.device === 'studio' ? 'studio' : 'instrument');
+    else begin(lesson);
+  };
+  // The page went away in the middle of a lesson (iPad Safari drops background tabs): be back
+  // at the same step. After half a day it waits under Learn instead, and the learner's own patch returns.
+  const resumeRef = useRef(resume);
+  resumeRef.current = resume;
+  useEffect(() => {
+    const p = useStudioStore.getState().pausedLesson;
+    if (!p?.live) return;
+    if (Date.now() - p.at < 12 * 3_600_000) void resumeRef.current();
+    else useStudioStore.getState().settlePausedLesson();
+  }, []);
+
   // Welcome → "Start the first lesson": the recommended one (as the lesson browser picks it)
   const beginRef = useRef(begin);
   beginRef.current = begin;
@@ -240,11 +281,20 @@ function App() {
           <h1 className="text-lg xl:text-xl font-bold text-white leading-none">SYNTH STUDIO</h1>
           <p className="text-[11px] text-hardware-label mt-0.5 hidden xl:block">Play it. Patch it. Understand it.</p>
         </div>
-        <TransportBar />
+        <TransportBar simple={view === 'instrument' && rack.length <= 1 && !songOn} />
       </header>
 
       <div className="max-w-[1800px] mx-auto"><SystemNotices /></div>
       {projectMsg && <p className="max-w-[1800px] mx-auto text-xs text-sky-300 mb-2">{projectMsg}</p>}
+
+      {/* A lesson was put down: one tap carries on. Anywhere else it is a line under Learn */}
+      {paused && !paused.live && !isTeaching && (
+        <div className="max-w-[1800px] mx-auto mb-2 flex items-center gap-3 px-3 py-1.5 rounded-lg bg-[#132013] border border-green-900 text-[13px] text-gray-200" role="status" data-carry-on>
+          <span className="min-w-0 flex-1 truncate">You stopped at step {paused.step + 1} of {paused.steps} in <b className="text-white">{paused.name}</b>.{paused.work ? ' Your own patch is back.' : ''}</span>
+          <button onClick={() => void resume()} className="shrink-0 coarse:min-h-[44px] px-3 py-1.5 rounded-lg bg-teaching-current text-black font-bold text-xs">Carry on</button>
+          <button onClick={() => useStudioStore.getState().dropPausedLesson()} className="shrink-0 coarse:min-h-[44px] coarse:min-w-[44px] text-gray-400 hover:text-white" aria-label="Leave this lesson">✕</button>
+        </div>
+      )}
 
       {/* Rack tabs: Studio overview + one tab per instrument */}
       <div className="max-w-[1800px] mx-auto mb-3 flex items-center gap-2">
@@ -267,18 +317,13 @@ function App() {
         <div className="shrink-0 flex items-center gap-2">
           <UndoRedo />
           <button
-            onClick={() => setReviewOpen(true)}
-            className={`px-3 py-2 rounded-lg text-sm border ${dueCount ? 'border-sky-500 text-sky-200 bg-sky-950/40' : 'border-[#3a3a3a] text-gray-300'}`}
-            title="Spaced review of what you've learned"
-          >
-            Review{dueCount ? ` (${dueCount})` : ''}
-          </button>
-          <button
             onClick={() => setLessonsOpen(true)}
             className="px-4 py-2 bg-teaching-current text-black font-bold rounded-lg text-sm hover:brightness-110"
+            title="Today's practice, your lessons, and your progress"
           >
-            Lessons
-            {lessons.length > 0 && <span className="ml-2 text-[11px] font-normal">{lessons.filter(l => completed.includes(l.id)).length}/{lessons.length}</span>}
+            Learn
+            {dueCount > 0 && <span className="ml-2 text-[11px] font-normal">{dueCount} to recall</span>}
+            {!dueCount && lessons.length > 0 && <span className="ml-2 text-[11px] font-normal">{lessons.filter(l => completed.includes(l.id)).length}/{lessons.length}</span>}
           </button>
           <button onClick={() => setWelcomeOpen(true)} className="px-3 py-2 rounded-lg text-sm border border-[#3a3a3a] text-gray-300" title="Getting started">
             ?
@@ -314,7 +359,7 @@ function App() {
           ) : null}
         </div>
         {coachVisible && (
-          <Instructions spec={module?.spec ?? null} onNextLesson={nextLesson ? () => begin(nextLesson) : undefined} />
+          <Instructions spec={module?.spec ?? null} onNextLesson={isEarPractice(currentLesson) ? beginEar : nextLesson ? () => begin(nextLesson) : undefined} />
         )}
       </main>
 
@@ -390,12 +435,19 @@ function App() {
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40" />
           <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-hardware-panel border-2 border-[#3a3a3a] rounded-lg p-5 w-[calc(100%-2rem)] max-w-2xl shadow-2xl z-50 max-h-[90dvh] flex flex-col">
-            <Dialog.Title className="text-lg font-bold text-white">{entry?.name ?? 'Instrument'} lessons</Dialog.Title>
+            <Dialog.Title className="text-lg font-bold text-white">Learn</Dialog.Title>
             <Dialog.Description className="text-xs text-hardware-label mb-3">
-              Short, hands-on lessons. You will predict, listen, match sounds by ear and explain ideas in your own words - the
-              things that make learning stick.
+              Ten minutes a day: recall what is fading, train your ear, then one new idea.
             </Dialog.Description>
-            <LessonBrowser lessons={lessons} studioLessons={STUDIO_LESSONS} deviceName={entry?.name ?? 'Instrument'} completed={completed} onStart={begin} />
+            <LessonBrowser
+              lessons={lessons} studioLessons={STUDIO_LESSONS} deviceName={entry?.name ?? 'Instrument'} completed={completed} onStart={begin}
+              today={next => (
+                <Today
+                  module={module?.spec.id === focusDevice ? module : null} next={next} onStart={begin} onResume={() => void resume()} onEar={beginEar}
+                  onReview={() => { setLessonsOpen(false); setReviewOpen(true); }} onDevice={openInstrument}
+                />
+              )}
+            />
             <div className="mt-3 flex justify-end">
               <Dialog.Close asChild><button className="px-4 py-2 bg-[#3a3a3a] text-white rounded text-sm">Close</button></Dialog.Close>
             </div>

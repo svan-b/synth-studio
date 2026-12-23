@@ -102,6 +102,15 @@ const mother32: DeviceModule = {
    * Lessons' "listen to the target": the pattern from step 1 at the current TEMPO. If the
    * sequencer is already running it simply keeps playing with the target settings.
    */
+  keyControls: [
+    { id: 'frequency', say: 'higher pitch' },
+    { id: 'mix', say: 'oscillator into noise' },
+    { id: 'cutoff', say: 'brighter' },
+    { id: 'resonance', say: 'whistles at the cutoff' },
+    { id: 'vcf_mod_amount', say: 'filter moves more' },
+    { id: 'attack', say: 'slower start' },
+    { id: 'decay', say: 'longer notes' },
+  ],
   audition: api => {
     api.event('audition');
     return () => api.event('audition:stop');

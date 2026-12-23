@@ -56,6 +56,15 @@ const xone96: DeviceModule = {
     stereo: true,
   },
   /** Lessons' "listen": the decks from bar 17, where every part of the tracks plays */
+  keyControls: [
+    { id: 'ch1_gain', say: 'level going in', name: 'CH 1 GAIN' },
+    { id: 'ch1_lo', say: 'bass, or none', name: 'CH 1 LO' },
+    { id: 'ch1_hi', say: 'treble, or none', name: 'CH 1 HI' },
+    { id: 'ch1_fader', say: 'brings it in', name: 'CH 1 FADER' },
+    { id: 'f1_freq', say: 'sweeps filter 1', name: 'FILTER 1 FREQ' },
+    { id: 'f1_res', say: 'sharper filter', name: 'FILTER 1 RES' },
+    { id: 'xfader', say: 'side X to side Y', name: 'CROSSFADER' },
+  ],
   audition: api => {
     api.event('audition');
     return () => api.event('audition:stop');

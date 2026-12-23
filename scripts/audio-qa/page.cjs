@@ -553,6 +553,7 @@ function pageLib(args) {
     return lv > 0 ? 20 * Math.log10(lv) : null;
   }
 
+  window.__synthStudioQuiet = true; // a loaded preset must not play itself: only what is measured sounds
   window.__qa = { setup, reset, waitQuiet, applyFallback, verify, capture, idleLevelDb };
   return { installed: true };
 }

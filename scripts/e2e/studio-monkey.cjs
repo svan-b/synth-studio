@@ -56,7 +56,7 @@ const { chromium } = require('playwright');
       } else if (kind === 'undo') {
         await click(page.getByRole('button', { name: pick([/^Undo/, /^Redo/]) }), 'undo/redo');
       } else if (kind === 'lesson') {
-        if (await click(page.getByRole('button', { name: /^Lessons/ }), 'lessons')) {
+        if (await click(page.getByRole('button', { name: /^Learn/ }), 'lessons')) {
           await page.waitForTimeout(400);
           const ls = page.getByRole('dialog').locator('button').filter({ hasText: /min/ });
           const c = await ls.count();

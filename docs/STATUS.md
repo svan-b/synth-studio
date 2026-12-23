@@ -1,4 +1,4 @@
-# Synth Studio: status and next actions (updated 2026-11-19, everything merged)
+# Synth Studio: status and next actions (updated 2026-12-23, everything merged)
 
 Working branch: `claude/dfam-documentation-review-iYhxN` (PR #54). Everything below
 marked **merged** is on this branch, built and verified. Everything marked **in progress** is on
@@ -157,6 +157,17 @@ its own `wip/*` branch on GitHub, committed but **not yet merged**.
   - Upgrades at store 13 / project 10: the A4's delay WID (and the kits saved in A4 projects, converted by the device), the DFAM's old defaults.
   - Audio QA rules can now be per device and per preset, with their own click count (`docs/AUDIO_QA.md`): three DFAM patch sheets need one each, with the reason in `config.cjs`.
   - Each instrument's `REVIEW.md` has the details under "Cross-check".
+- **Practice that carries on, and a way in to every instrument** (learning and use; no sound, preset or default changed).
+  - **Fixed: a reload in a lesson lost the lesson and the learner's own patch.** The lesson lived in memory only, and so did the copy of the patch it had replaced; an iPad drops background tabs by itself. Both are saved now, and the lesson returns at the same step. Closing a lesson keeps the place ("Carry on") and gives the patch back, and "Next lesson" keeps the patch from before the first.
+  - **Learn** replaces Lessons and Review. It opens on **Today**: carry on, recall what is due, ear practice, one new lesson; then the week and the progress on all seven instruments; then the lesson list.
+  - **Ear practice**, endless, on every instrument (`lib/studio/earPractice.ts`): built from the authored ear challenges, six levels that follow the learner. How and why in `docs/PEDAGOGY.md`.
+  - **Start here**: five to seven key controls above each panel, with what each does. A tap plays the instrument while the control moves. **Hear it** on the readout does it for any control.
+  - **Presets** have previous and next buttons, and sound when loaded (unless something is playing).
+  - **Header**: with one instrument and no song, Tap, Swing, Click, Count-in, Loop, Stems and Bounce wait under More. Clear cables shows only when there are cables.
+  - `scripts/practice-check.ts` (in `npm run validate`) and `scripts/e2e/practice.cjs` (in the core e2e) cover it. `run.cjs --lanes 2` runs the independent scripts side by side.
+  - First-load JS 211 kB (205 before). No saved-settings upgrade is needed: the new fields start empty.
+  - The coach's comparison questions had their answers below the fold on an iPad; it now grows for them, as it does for a quiz.
+  - Gate: tsc, lint, validate (0 errors, 0 findings), build; core e2e 54/55, the one failure being a new check (the answers below the fold) run against the build before its fix. On the final build: practice 62/62 checks, both iPad Producer walkthroughs (24/24, 20/20), lesson flow, journey and touch; lesson runner 0 failed on all seven instruments (142 lessons). No sound changed; audio QA run on ten DFAM presets only, 0 flagged, because its preset loading changed.
 - **Signal path, clock positions and a few things the manuals have that the twins lacked** (learning and use; no sound changed).
   - **Signal path.** Every manual opens with a flow chart and then leaves the learner to map it on to the panel alone. Each instrument's toolbar now has **Signal path**: its signal path above its panel, our own drawing of the facts in the manual's chart (DFAM p.7, Mother-32 p.10, Subharmonicon p.55, Sub 37 p.11, Analog Four p.15 and p.110, Analog Rytm p.13, Xone:96 p.34), solid lines for sound and dashed for control. Choosing a block lights its controls and jacks on the panel with the lesson spotlight and says what it does, what feeds it and what moves it. On the Elektrons a block opens its parameter page (the effects select the FX track). Touching a control marks its block, and in a lesson the diagram marks the block the step is about while the panel keeps the lesson's own spotlight. It is a preference, kept between visits, and closed until asked for.
   - The data is `spec.signalFlow`, which every instrument already had and nothing showed; it now holds each manual's blocks and connections, placed on a grid (`lib/signalPath.ts` lays it out, `components/panel/SignalPath.tsx` draws it, loaded on first use). `npm run validate` checks every id, that no blocks share a cell, that no audio wire runs through a block, that the chart fits an iPad held upright (780 px) and that every control and jack on a panel belongs to a block. `scripts/e2e/signal-path.cjs` checks all seven by touch at 1180 x 820 and is in the core e2e. `docs/ADDING_A_DEVICE.md` has the how-to.

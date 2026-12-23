@@ -24,6 +24,16 @@ const sub37: DeviceModule = {
   interceptChange: interceptSub37,
   // Lessons and the audio QA: the standard phrase for keyboard sounds, a held C major chord for
   // an arpeggio, the sequence played from its first note (engine.ts startAudition)
+  earSkip: ['feg_release'],
+  keyControls: [
+    { id: 'osc1_wave', say: 'soft, buzzy, thin', name: 'OSC 1 WAVE' },
+    { id: 'cutoff', say: 'brighter' },
+    { id: 'resonance', say: 'whistles at the cutoff' },
+    { id: 'multidrive', say: 'grit and growl' },
+    { id: 'filter_eg_amt', say: 'opens on each note', name: 'FILTER EG AMT' },
+    { id: 'aeg_attack', say: 'slower start', name: 'AMP ATTACK' },
+    { id: 'aeg_release', say: 'rings on after', name: 'AMP RELEASE' },
+  ],
   audition: api => {
     api.event('audition');
     return () => api.event('audition:stop');

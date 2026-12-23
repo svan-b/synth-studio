@@ -12,7 +12,7 @@ import { ANALOG_RYTM_LAYOUT } from './layout';
 import { ANALOG_RYTM_LESSONS } from './lessons';
 import { AnalogRytmEngine } from './engine';
 import { LOCKS } from './locks';
-import { EUC_IDS, FX_TRACK, PAGE, SEQ_TRACKS, TRACK_OUTS, parseId } from './model';
+import { EUC_IDS, FX_PAGES, FX_TRACK, PAGE, SEQ_TRACKS, TRACK_OUTS, parseId } from './model';
 import { PROJECT_RV, defaultProject, type RytmProject } from './presets';
 import { editMacro } from './ui';
 
@@ -260,6 +260,23 @@ const analogRytm: DeviceModule = {
     // the eight TRACK OUTs: kick, snare and the rest each on a mixer channel of its own
     outputs: TRACK_OUTS,
   },
+  openControl: (id): Record<string, number> => {
+    const p = parseId(id);
+    if (!p) return {};
+    const fx = Object.keys(FX_PAGES).find(pg => FX_PAGES[Number(pg)].some(x => x?.key === p.key));
+    const voice = p.key.startsWith('smp_') ? PAGE.SMPL : p.key.startsWith('flt_') ? PAGE.FLTR : p.key.startsWith('amp_') ? PAGE.AMP
+      : p.key.startsWith('lfo_') ? PAGE.LFO : p.key.startsWith('trig_') ? PAGE.TRIG : PAGE.SRC;
+    return { track: p.track, page: p.track === FX_TRACK ? Number(fx ?? PAGE.SRC) : voice };
+  },
+  earSkip: ['cp_flt_frq'],
+  keyControls: [
+    { id: 'bd_tun', say: 'pitch of the kick', name: 'TUN: tune' },
+    { id: 'bd_dec', say: 'longer kick', name: 'DEC: decay' },
+    { id: 'bd_flt_frq', say: 'brighter', name: 'FRQ: filter' },
+    { id: 'bd_amp_ovr', say: 'grit', name: 'OVR: overdrive' },
+    { id: 'bd_amp_del', say: 'more echo', name: 'DEL: delay' },
+    { id: 'bd_amp_rev', say: 'more space', name: 'REV: reverb' },
+  ],
   audition: api => {
     api.event('rytm:audition');
     return () => api.event('rytm:audition:stop');

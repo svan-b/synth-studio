@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { logDay, type EarSkill, type PracticeDay, type PracticeKind } from '@/lib/studio/practice';
+import { earResult, isEarPractice } from '@/lib/studio/earPractice';
 import { persist } from 'zustand/middleware';
 import type { ControlValue, DeviceSpec, Lesson, LessonCheckState, LessonStep, MultipleChoice, PatchConnection } from '@/types';
 import type { RackSlot, StudioCable } from '@/devices/types';
@@ -132,6 +134,8 @@ interface LessonSessionState {
   focusMode: boolean;
   /** The signal path diagram above an instrument's panel is open (a preference, kept between visits) */
   signalPath: boolean;
+  /** "Start here", the key controls above a panel: shown until the learner closes it (kept between visits) */
+  startHere: boolean;
   /** "Show me" demonstration in progress (auto-advance waits until it ends) */
   lessonDemo: LessonDemo | null;
   /**
@@ -143,6 +147,30 @@ interface LessonSessionState {
 
 export type { LessonBackup };
 
+/**
+ * A lesson put down before its end: closed by the learner, or still running when the page went
+ * away (`live`: iPad Safari drops background tabs). Saved in the browser, so it can carry on at
+ * the same step, and so the learner's own patch, which the lesson replaced, is never lost.
+ */
+export interface PausedLesson {
+  lesson: string;
+  name: string;
+  device: string;
+  instance?: string;
+  step: number;
+  /** Steps the lesson had: a rebuilt lesson with another number starts afresh */
+  steps: number;
+  finished?: boolean;
+  session: Record<number, StepSession>;
+  /** live: the learner's own patch from before the lesson, still to be given back */
+  snapshot?: LessonSessionState['lessonSnapshot'];
+  studio?: LessonSessionState['lessonStudio'];
+  live: boolean;
+  /** Not live: the instrument as the lesson had it */
+  work?: InstanceState;
+  at: number;
+}
+
 interface StudioStoreState extends LessonSessionState {
   /** Focused instance (the big panel) */
   currentDevice: string;
@@ -152,6 +180,22 @@ interface StudioStoreState extends LessonSessionState {
   review: Record<string, ReviewItem>;
   /** The learner's studios saved before studio lessons replaced them (newest first; saved in the browser) */
   lessonBackups: LessonBackup[];
+  /** The lesson to carry on with, if one was put down */
+  pausedLesson?: PausedLesson;
+  /** What was practised, by local day (lib/studio/practice.ts) */
+  practice: Record<string, PracticeDay>;
+  /** Ear practice: how far the learner's ear has come, by device */
+  ear: Record<string, EarSkill>;
+}
+
+/** The running lesson as it is saved, so a reload can carry on */
+function runningLesson(s: StudioStoreState): PausedLesson | undefined {
+  const l = s.currentLesson;
+  if (!s.isTeachingMode || !l) return undefined;
+  return {
+    lesson: l.id, name: l.name, device: l.device, instance: s.lessonInstance, step: s.currentStep, steps: l.steps.length,
+    finished: s.lessonFinished || undefined, session: s.session, snapshot: s.lessonSnapshot, studio: s.lessonStudio, live: true, at: Date.now(),
+  };
 }
 
 interface StudioStore extends StudioStoreState {
@@ -206,6 +250,15 @@ interface StudioStore extends StudioStoreState {
   nextStep: () => void;
   prevStep: () => void;
   resetLesson: () => void;
+  /** Put the lesson down: it can carry on later, and the learner's own patch comes back */
+  pauseLesson: () => void;
+  /** Carry on with the paused lesson. False when it cannot (rebuilt, or its instruments are gone): start it afresh */
+  resumeLesson: (lesson: Lesson) => boolean;
+  /** A lesson that was running when the page went away is not carried on now: give the learner's patch back, keep the place */
+  settlePausedLesson: () => void;
+  dropPausedLesson: () => void;
+  /** Note today's practice */
+  logPractice: (kind: PracticeKind) => void;
   completeLesson: () => void;
   restoreLessonSnapshot: () => void;
   isStepComplete: () => boolean;
@@ -216,6 +269,7 @@ interface StudioStore extends StudioStoreState {
   showHint: () => void;
   setFocusMode: (on: boolean) => void;
   setSignalPath: (on: boolean) => void;
+  setStartHere: (on: boolean) => void;
   reevaluate: () => void;
   /** A press on the panel (momentary button, pad, trig key, transport key): control ids and/or event names */
   lessonPress: (instance: string, ids: string[]) => void;
@@ -563,6 +617,9 @@ export const useStudioStore = create<StudioStore>()(
         return ok;
       };
 
+      /** The instrument as the last finished lesson left it: unchanged when the next lesson follows on */
+      let leftBy: InstanceState | undefined;
+
       /** Evaluate the current step; auto-advance when appropriate */
       const evaluate = () => {
         const s = get();
@@ -713,9 +770,13 @@ export const useStudioStore = create<StudioStore>()(
         lessonSnapshot: undefined,
         focusMode: true,
         signalPath: false,
+        startHere: true,
         lessonDemo: null,
         lessonStudio: undefined,
         lessonBackups: [],
+        pausedLesson: undefined,
+        practice: {},
+        ear: {},
 
         // ---- focus / rack -------------------------------------------------------
         setCurrentDevice: id => {
@@ -972,6 +1033,8 @@ export const useStudioStore = create<StudioStore>()(
         // ---- lessons --------------------------------------------------------------
         startLesson: (lesson, instanceArg) => {
           clearAdvance();
+          // A lesson from before a reload still holds the learner's own patch: give it back first
+          get().settlePausedLesson();
           let s = get();
           // A whole studio to start from (v3): save the learner's studio, then load the lesson's
           const studioStart = lesson.device === 'studio' ? lesson.start?.studio : undefined;
@@ -995,7 +1058,9 @@ export const useStudioStore = create<StudioStore>()(
           lesson.requires?.forEach(dev => {
             if (!get().studio.rack.some(r => r.device === dev)) get().addToRack(dev);
           });
-          const snapshot = s.devices[instance] ? { instance, state: s.devices[instance] } : { instance, state: initInstance() };
+          // One lesson straight after another: the learner's own patch is the one from before the first
+          const chained = !!s.lessonSnapshot && s.lessonSnapshot.instance === instance && !!leftBy && s.devices[instance] === leftBy;
+          const snapshot = chained ? s.lessonSnapshot! : { instance, state: s.devices[instance] ?? initInstance() };
           // Apply the lesson's starting point
           if (lesson.start && lesson.device !== 'studio') {
             const device = deviceOf(instance);
@@ -1016,7 +1081,7 @@ export const useStudioStore = create<StudioStore>()(
             });
           }
           // The review queue can resolve this lesson's questions from now on
-          if (!lessonIndex.has(lesson.id)) lessonIndex.set(lesson.id, lesson);
+          if (!lessonIndex.has(lesson.id) && !isEarPractice(lesson)) lessonIndex.set(lesson.id, lesson);
           set({
             currentLesson: lesson,
             lessonInstance: instance,
@@ -1028,6 +1093,7 @@ export const useStudioStore = create<StudioStore>()(
             lessonSnapshot: snapshot,
             lessonDemo: null,
             lessonStudio,
+            pausedLesson: undefined,
             currentDevice: lesson.device === 'studio' ? s.currentDevice : instance,
           });
           enterStep(0);
@@ -1053,11 +1119,89 @@ export const useStudioStore = create<StudioStore>()(
           set({ currentLesson: undefined, currentStep: 0, isTeachingMode: false, lessonFinished: false, stepSatisfied: false, session: {}, lessonDemo: null, lessonStudio: undefined });
         },
 
+        pauseLesson: () => {
+          const s = get();
+          const p = runningLesson(s);
+          if (!p) return;
+          // Closed before doing anything: nothing to carry on with
+          const begun = s.currentStep > 0 || Object.values(s.session).some(x => x.done || x.answer !== undefined || x.attempts);
+          // Every step is done and only the summary was left: that is a finished lesson
+          if (s.lessonFinished) { get().completeLesson(); return; }
+          get().resetLesson();
+          const snap = p.snapshot;
+          // A studio lesson's own studio stays, with the learner's saved under Lessons
+          const back = p.device !== 'studio' && !!snap && !!s.devices[snap.instance];
+          set(state => ({
+            pausedLesson: begun ? { ...p, live: false, snapshot: undefined, work: back ? state.devices[snap!.instance] : undefined } : undefined,
+            ...(back ? { devices: { ...state.devices, [snap!.instance]: snap!.state }, lessonSnapshot: undefined } : {}),
+          }));
+        },
+
+        settlePausedLesson: () => {
+          const p = get().pausedLesson;
+          if (!p?.live) return;
+          const snap = p.snapshot;
+          const back = p.device !== 'studio' && !!snap && !!get().devices[snap.instance];
+          set(state => ({
+            pausedLesson: p.finished ? undefined : { ...p, live: false, snapshot: undefined, work: back ? state.devices[snap!.instance] : undefined },
+            ...(back ? { devices: { ...state.devices, [snap!.instance]: snap!.state } } : {}),
+          }));
+        },
+
+        dropPausedLesson: () => { get().settlePausedLesson(); set({ pausedLesson: undefined }); },
+
+        resumeLesson: lesson => {
+          const s = get();
+          const p = s.pausedLesson;
+          const rack = s.studio.rack;
+          const instance = p?.instance;
+          const there = !!instance && rack.some(r => r.id === instance) && (lesson.device === 'studio' || deviceOf(instance) === lesson.device);
+          // A studio lesson carries on only in the studio it left (the learner may have brought theirs back)
+          const same = !!p && p.lesson === lesson.id && p.steps === lesson.steps.length && there
+            && (lesson.device !== 'studio' || (lesson.requires ?? []).every(d => rack.some(r => r.device === d)) && (!p.studio?.backupId || s.lessonBackups.some(b => b.id === p.studio!.backupId)));
+          if (!p || !same || !instance) return false;
+          clearAdvance();
+          if (lesson.device === 'studio' && typeof window !== 'undefined') void import('@/lib/studio/lessonRuntime').catch(() => undefined);
+          if (!lessonIndex.has(lesson.id) && !isEarPractice(lesson)) lessonIndex.set(lesson.id, lesson);
+          const mine = s.devices[instance] ?? initInstance();
+          set(state => ({
+            currentLesson: lesson, lessonInstance: instance, currentStep: Math.min(p.step, lesson.steps.length - 1), isTeachingMode: true,
+            lessonFinished: !!p.finished, stepSatisfied: false, session: p.session, lessonDemo: null, lessonStudio: p.studio, pausedLesson: undefined,
+            // live: the instrument is as the lesson left it. Paused: swap the lesson's work back in for the patch of today
+            lessonSnapshot: p.live ? p.snapshot : lesson.device === 'studio' ? undefined : { instance, state: mine },
+            ...(!p.live && p.work ? { devices: { ...state.devices, [instance]: p.work } } : {}),
+            currentDevice: lesson.device === 'studio' ? s.currentDevice : instance,
+          }));
+          evaluate();
+          return true;
+        },
+
+        logPractice: kind => set(state => ({ practice: logDay(state.practice, kind) })),
+
         completeLesson: () => {
           const s = get();
           clearAdvance();
           if (!s.currentLesson) return;
           const lesson = s.currentLesson;
+          const over = {
+            currentLesson: undefined, currentStep: 0, isTeachingMode: false, lessonFinished: false, stepSatisfied: false, session: {},
+            lessonDemo: null, lessonStudio: undefined, pausedLesson: undefined,
+          };
+          leftBy = s.lessonInstance ? s.devices[s.lessonInstance] : undefined;
+          // Ear practice is new every time: it moves the learner's level, not the list of lessons done
+          if (isEarPractice(lesson)) {
+            const res = earResult(lesson, s.session);
+            const was = s.ear[lesson.device];
+            const snap = s.lessonSnapshot;
+            set({
+              ...over,
+              // nothing here to keep: the learner's own patch comes back by itself
+              ...(snap ? { devices: { ...s.devices, [snap.instance]: snap.state }, lessonSnapshot: undefined } : {}),
+              practice: logDay(s.practice, 'ear'),
+              ear: { ...s.ear, [lesson.device]: { level: res.to, sessions: (was?.sessions ?? 0) + 1, right: (was?.right ?? 0) + res.right, rounds: (was?.rounds ?? 0) + res.rounds } },
+            });
+            return;
+          }
           const review = { ...s.review };
           const now = Date.now();
           // Seed the spaced-review queue: due tomorrow. Questions answered during the
@@ -1082,14 +1226,8 @@ export const useStudioStore = create<StudioStore>()(
           set({
             completedLessons: s.completedLessons.includes(lesson.id) ? s.completedLessons : [...s.completedLessons, lesson.id],
             review,
-            currentLesson: undefined,
-            currentStep: 0,
-            isTeachingMode: false,
-            lessonFinished: false,
-            stepSatisfied: false,
-            session: {},
-            lessonDemo: null,
-            lessonStudio: undefined,
+            practice: logDay(s.practice, 'lessons'),
+            ...over,
           });
         },
 
@@ -1208,6 +1346,7 @@ export const useStudioStore = create<StudioStore>()(
 
         setFocusMode: on => set({ focusMode: on }),
         setSignalPath: on => set({ signalPath: on }),
+        setStartHere: on => set({ startHere: on }),
 
         reevaluate: () => evaluate(),
 
@@ -1312,8 +1451,12 @@ export const useStudioStore = create<StudioStore>()(
         review: s.review,
         focusMode: s.focusMode,
         signalPath: s.signalPath,
+        startHere: s.startHere,
         // A lesson that replaced the studio must never cost the learner their track, even after a reload
         lessonBackups: s.lessonBackups,
+        pausedLesson: runningLesson(s) ?? s.pausedLesson,
+        practice: s.practice,
+        ear: s.ear,
       }),
       migrate: (persisted, version) => {
         const old = (persisted ?? {}) as Record<string, unknown> & {
@@ -1328,6 +1471,9 @@ export const useStudioStore = create<StudioStore>()(
             devices[device.toLowerCase()] = { controlValues: settings, patchConnections: [] };
           });
         }
+        // A lesson cannot carry on across a change of formats, but the patch it replaced comes back
+        const paused = old.pausedLesson as PausedLesson | undefined;
+        if (paused?.live && paused.device !== 'studio' && paused.snapshot) devices = { ...devices, [paused.snapshot.instance]: paused.snapshot.state };
         const currentDevice = (old.currentDevice as string) ?? 'dfam';
         const studio = old.studio ?? defaultStudio(currentDevice);
         // Controls whose meaning changed since this was saved keep sounding the same;
@@ -1347,8 +1493,12 @@ export const useStudioStore = create<StudioStore>()(
           review: (old.review as Record<string, ReviewItem>) ?? {},
           focusMode: (old.focusMode as boolean) ?? true,
           signalPath: (old.signalPath as boolean) ?? false,
+          startHere: (old.startHere as boolean) ?? true,
           // Studios saved before lessons get the same upgrades, so bringing one back sounds as it did
           lessonBackups,
+          pausedLesson: undefined,
+          practice: (old.practice as Record<string, PracticeDay>) ?? {},
+          ear: (old.ear as Record<string, EarSkill>) ?? {},
         } as unknown as StudioStore;
       },
     },

@@ -34,11 +34,12 @@ flock /tmp/synth-studio-build.lock env NODE_OPTIONS=--max-old-space-size=1536 np
 npx next start -p 3100 &   # stop with: fuser -k 3100/tcp
 ```
 Then run only the checks that apply:
-- **Core e2e:** `node scripts/e2e/run.cjs http://localhost:3100`. Add `--full` only at milestones.
+- **Core e2e:** `node scripts/e2e/run.cjs http://localhost:3100`. `--lanes 2` runs the independent scripts side by side; run one that fails there again by itself. Add `--full` only at milestones.
 - **Lessons for one device:** `node scripts/lesson-runner.cjs http://localhost:3100 <device>`. It must report 0 failed.
 - **Lesson audit:** `npm run audit:lessons [device ...]` (part of `npm run validate`). Every lesson against `docs/PEDAGOGY.md`; it must report 0 findings. `scripts/e2e/lesson-flow.cjs` checks the same flow in the browser, by touch on an iPad-sized screen too (it runs in the core e2e).
 - **Audio QA for one device:** `node scripts/audio-qa.cjs http://localhost:3100 <device> --target -18`. It must exit 0. See `docs/AUDIO_QA.md`.
 - **Signal path:** `node scripts/e2e/signal-path.cjs http://localhost:3100 [device ...]`. Every instrument's diagram by touch on an iPad-sized screen: a block lights its controls, a touched control marks its block (it runs in the core e2e). `npm run validate` checks the drawing itself. See "Signal path" in `docs/ADDING_A_DEVICE.md`.
+- **Practice and the way in:** `node scripts/e2e/practice.cjs http://localhost:3100 [device ...]`. A lesson through a reload, the Learn panel, and Start here, Hear it, Next preset and ear practice on every instrument (it runs in the core e2e). `npm run validate` ends with `scripts/practice-check.ts`, which builds hundreds of ear practices per instrument and checks each round, the key controls and `lib/studio/lessonCounts.ts` (update it when you add a lesson).
 - **Elektron two-key moves:** `node scripts/e2e/a4-combos.cjs http://localhost:3100` (page randomise and reload, control all) and `node scripts/e2e/rytm-hold.cjs http://localhost:3100`. Each checks two touch points and a key held with the mouse (right-click or Alt-click). Both run in the core e2e.
 - **Separate outputs:**
   - `node scripts/e2e/outputs.cjs http://localhost:3100` (the studio side)

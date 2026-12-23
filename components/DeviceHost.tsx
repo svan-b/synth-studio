@@ -13,6 +13,9 @@ import { describeValue, knobClock } from '@/lib/controls/mapping';
 import SynthPanel, { type EngineSource, type PatchController } from '@/components/panel/SynthPanel';
 import { blockOfControl, blockTargets, pathSections } from '@/lib/signalPathBlocks';
 import ResponsiveDeviceContainer from '@/components/ui/ResponsiveDeviceContainer';
+import KeyControls from '@/components/panel/KeyControls';
+import { canHear, hearControl, stopHearing } from '@/lib/studio/hear';
+import { transport } from '@/lib/audio/transport';
 import { prefetchTeaching } from '@/components/teaching/onDemand';
 import { midiLearnTouch, useMidiFocus } from '@/lib/midi/lite'; // external gear: MIDI learn + MIDI input (stack loads after first paint)
 
@@ -95,6 +98,10 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
   const showPath = useStudioStore(s => s.signalPath) && hasPath;
   const setShowPath = useStudioStore(s => s.setSignalPath);
   const [pathBlock, setPathBlock] = useState<string | null>(null);
+  // "Start here" and "Hear it": the control being demonstrated, spotlit while it moves
+  const showStart = useStudioStore(s => s.startHere);
+  const setShowStart = useStudioStore(s => s.setStartHere);
+  const [hearing, setHearing] = useState<string | null>(null);
   const [zoom, setZoom] = useState<'fit' | number>('fit');
   const [scaleInfo, setScaleInfo] = useState({ scale: 1, fit: 1 });
   const [held, setHeld] = useState<Set<number>>(new Set());
@@ -241,7 +248,28 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
     const ids = section ? blockTargets(section, Object.keys(spec.controls)) : [];
     return ids.length ? new Set<string>(ids) : null;
   }, [showPath, pathBlock, spec]);
-  const focus = lessonFocus ?? pathFocus;
+  const hearFocus = useMemo(() => (hearing ? new Set([hearing]) : null), [hearing]);
+  const focus = lessonFocus ?? hearFocus ?? pathFocus;
+
+  const hear = useCallback((id: string) => {
+    const c = spec.controls[id];
+    if (!canHear(c)) return;
+    setTouched({ kind: 'control', id });
+    setHearing(id);
+    void hearControl(instance, id, c).then(() => setHearing(h => (h === id ? null : h)));
+  }, [spec, instance]);
+  // A demonstration ends with its instrument, and when a lesson takes over
+  useEffect(() => () => stopHearing(), [instance, isTeaching]);
+
+  const keyControls = useMemo(() => (mod.keyControls ?? [])
+    .filter(k => spec.controls[k.id])
+    .map(k => ({ id: k.id, label: k.name ?? spec.controls[k.id].label, say: k.say })), [mod, spec]);
+  const hasStart = !compact && keyControls.length > 0;
+  const pickKey = useCallback((id: string) => {
+    if (hearing === id) { stopHearing(); return; }
+    Object.entries(mod.openControl?.(id) ?? {}).forEach(([c, v]) => hub.setControl(instance, c, v));
+    hear(id);
+  }, [hearing, mod, instance, hear]);
 
   // "You are here": the block of the lesson step's control, else of the control last touched
   const pathHere = useMemo(() => {
@@ -289,6 +317,18 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
     const base: Record<string, ControlValue> = {};
     Object.entries(defaults).forEach(([id, v]) => { if (!transientIds.has(id)) base[id] = v; });
     loadPreset(instance, { ...base, ...p.settings }, p.patchConnections ?? []);
+    // Hear it at once, unless something is already playing it
+    stopHearing();
+    const running = transport.playing || !!(mod.transportControl && ((stored?.controlValues ?? {})[mod.transportControl] ?? defaults[mod.transportControl]));
+    // (the audio QA tool plays each preset itself: scripts/audio-qa/page.cjs)
+    const quiet = !!(window as unknown as { __synthStudioQuiet?: boolean }).__synthStudioQuiet;
+    if (!running && !isTeaching && !quiet) setTimeout(() => hub.audition(instance, null, { ms: 3200 }), 60);
+  };
+  /** The preset before or after the one showing, in the order of the list */
+  const stepPreset = (d: 1 | -1) => {
+    const keys = groupPresets(presets).flatMap(([, items]) => items.map(([k]) => k));
+    const i = keys.indexOf(preset);
+    applyPreset(keys[i < 0 ? (d > 0 ? 0 : keys.length - 1) : (i + d + keys.length) % keys.length]);
   };
 
   const doReset = () => {
@@ -305,6 +345,7 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
     const el = (target as Element | null)?.closest?.('[data-control], [data-jack]') as HTMLElement | null;
     if (!el) return;
     const next = el.dataset.jack ? { kind: 'jack' as const, id: el.dataset.jack } : el.dataset.control ? { kind: 'control' as const, id: el.dataset.control } : null;
+    if (hearing) stopHearing(); // the learner's hand is on the panel: the demonstration makes way
     if (next) setTouched(t => (t && t.kind === next.kind && t.id === next.id ? t : next));
   };
 
@@ -316,10 +357,12 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
     >
       <div className={`flex flex-wrap items-center justify-center gap-2 ${compact ? 'mb-1.5' : 'mb-3 coarse-lg:mb-2'} text-sm`}>
         {presets.length > 0 && (
+          <div className="flex items-center" role="group" aria-label="Presets">
+          <button onClick={() => stepPreset(-1)} aria-label="Previous preset" title="Previous preset: you hear it at once" className="h-[30px] w-8 rounded-l-full bg-[#2d2d2d] hover:bg-[#3a3a3a] border border-[#3a3a3a] text-white text-xs coarse:h-[44px] coarse:w-[44px]">◀</button>
           <select
             value={preset}
             onChange={e => applyPreset(e.target.value)}
-            className="bg-[#232323] border border-[#3a3a3a] text-white rounded-full px-3 py-1.5 text-xs max-w-[240px] coarse:min-h-[44px]"
+            className="bg-[#232323] border-y border-[#3a3a3a] text-white px-3 h-[30px] text-xs w-[180px] coarse:h-[44px]"
             aria-label="Load preset"
           >
             <option value="">Presets ({presets.length})…</option>
@@ -333,12 +376,17 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
               </optgroup>
             ))}
           </select>
+          <button onClick={() => stepPreset(1)} aria-label="Next preset" title="Next preset: you hear it at once" className="h-[30px] w-8 rounded-r-full bg-[#2d2d2d] hover:bg-[#3a3a3a] border border-[#3a3a3a] text-white text-xs coarse:h-[44px] coarse:w-[44px]">▶</button>
+          </div>
         )}
         <ToolButton onClick={doReset} title="Reset every knob and switch to its default">Reset</ToolButton>
-        {spec.patchBay && (
-          <ToolButton onClick={() => clearPatches(instance)} title="Remove this instrument's patch cables" disabled={!patches.length}>
-            Clear cables{patches.length ? ` (${patches.length})` : ''}
+        {spec.patchBay && patches.length > 0 && (
+          <ToolButton onClick={() => clearPatches(instance)} title="Remove this instrument's patch cables">
+            Clear cables ({patches.length})
           </ToolButton>
+        )}
+        {hasStart && !showStart && !step && (
+          <ToolButton onClick={() => setShowStart(true)} title="The few controls that change this instrument's sound most, and what each one does">Start here</ToolButton>
         )}
         {hasPath && (
           <ToolButton
@@ -357,14 +405,14 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
               : 'Runs on its own tempo, like hardware with no clock plugged in. Tap to follow the studio clock again.'}
             pressed={!synced}
           >
-            Clock: {synced ? `studio ${studioBpm}` : 'own tempo'}
+            Clock: {synced ? 'studio' : 'own'}
           </ToolButton>
         )}
         {!zoomOverride && (
           <div className="flex items-center rounded-full border border-[#3a3a3a] overflow-hidden">
             <button className={`px-2.5 py-1.5 text-xs coarse:min-h-[44px] coarse:min-w-[44px] ${zoom === 'fit' ? 'bg-[#3a3a3a] text-white' : 'text-gray-400'}`} onClick={() => setZoom('fit')}>Fit</button>
             <button className="px-2.5 py-1.5 text-xs text-gray-300 border-l border-[#3a3a3a] coarse:min-h-[44px] coarse:min-w-[44px]" onClick={() => setZoom(Math.max(0.35, +(scaleInfo.scale - 0.15).toFixed(2)))} aria-label="Zoom out">−</button>
-            <span className="px-1.5 text-[11px] text-gray-400 tabular-nums w-10 text-center">{Math.round(scaleInfo.scale * 100)}%</span>
+            <span className="px-1.5 text-[11px] text-gray-400 tabular-nums w-10 text-center coarse:hidden">{Math.round(scaleInfo.scale * 100)}%</span>
             <button className="px-2.5 py-1.5 text-xs text-gray-300 border-l border-[#3a3a3a] coarse:min-h-[44px] coarse:min-w-[44px]" onClick={() => setZoom(Math.min(1.5, +(scaleInfo.scale + 0.15).toFixed(2)))} aria-label="Zoom in">+</button>
           </div>
         )}
@@ -373,10 +421,14 @@ function LoadedDevice({ instance, device, mod, compact, keyboardActive = true, p
         )}
         {!compact && mod.transportControl && keyboardActive && <span className="text-[11px] text-gray-500 hidden md:inline coarse-lg:hidden">Space = play/stop</span>}
         {/* On an iPad the status shares the toolbar row, so the panel gets its line */}
-        {!compact && <ControlStatus spec={spec} layout={layout} values={displayValues} touched={touched} inline />}
+        {!compact && <ControlStatus spec={spec} layout={layout} values={displayValues} touched={touched} onHear={step ? undefined : hear} hearing={hearing} inline />}
       </div>
 
-      {!compact && <ControlStatus spec={spec} layout={layout} values={displayValues} touched={touched} />}
+      {!compact && <ControlStatus spec={spec} layout={layout} values={displayValues} touched={touched} onHear={step ? undefined : hear} hearing={hearing} />}
+
+      {hasStart && showStart && !step && (
+        <KeyControls items={keyControls} active={hearing} onPick={pickKey} onClose={() => { stopHearing(); setShowStart(false); }} />
+      )}
 
       {showPath && (
         <SignalPath
@@ -445,7 +497,15 @@ function firstSentence(text: string | undefined): string {
  * does. Touch screens have no hover tooltips, and naming the thing you just moved
  * (with its unit) is half of learning a new instrument.
  */
-function ControlStatus({ spec, layout, values, touched, inline = false }: { spec: DeviceSpec; layout: PanelLayout; values: Values; touched: { kind: 'control' | 'jack'; id: string } | null; inline?: boolean }) {
+function ControlStatus({ spec, layout, values, touched, onHear, hearing, inline = false }: {
+  spec: DeviceSpec; layout: PanelLayout; values: Values; touched: { kind: 'control' | 'jack'; id: string } | null;
+  /** "Hear it": move this control through its range while the instrument plays */
+  onHear?: (id: string) => void;
+  hearing?: string | null;
+  inline?: boolean;
+}) {
+  const heard = touched?.kind === 'control' ? touched.id.replace(/__lock$/, '') : '';
+  const hearable = !!onHear && canHear(spec.controls[heard]);
   let name = '';
   let value = '';
   let clock = '';
@@ -476,7 +536,7 @@ function ControlStatus({ spec, layout, values, touched, inline = false }: { spec
   }
   return (
     <div
-      className={`h-6 px-2 items-center gap-2 text-[12px] leading-none min-w-0 max-w-full select-none ${
+      className={`h-6 coarse-lg:h-11 px-2 items-center gap-2 text-[12px] leading-none min-w-0 max-w-full select-none ${
         inline ? 'hidden coarse-lg:flex basis-0 grow min-w-[240px] max-w-[520px] justify-start' : 'flex mb-1.5 justify-center coarse-lg:hidden'
       }`}
       data-control-status={inline ? 'inline' : ''}
@@ -486,6 +546,18 @@ function ControlStatus({ spec, layout, values, touched, inline = false }: { spec
           <span className="font-bold text-white shrink-0">{name}</span>
           {value && <span className="font-mono text-green-300 shrink-0 tabular-nums">{value}</span>}
           {clock && <span className="text-gray-300 shrink-0 tabular-nums" data-control-clock title="Where the knob points, as on a clock face">{clock}</span>}
+          {hearable && (
+            <button
+              type="button"
+              onPointerDown={e => e.stopPropagation()}
+              onClick={() => (hearing === heard ? stopHearing() : onHear!(heard))}
+              aria-label={hearing === heard ? 'Stop' : `Hear what ${name} does`}
+              title="The instrument plays while this control moves from low to high, then goes back where it was"
+              className="shrink-0 h-6 coarse:h-9 px-2.5 rounded-full bg-amber-200/90 hover:bg-amber-200 text-black font-bold text-[11px]"
+            >
+              {hearing === heard ? '■ Stop' : '▶ Hear it'}
+            </button>
+          )}
           {about && <span className="text-gray-400 truncate min-w-0">{about}</span>}
         </>
       ) : (

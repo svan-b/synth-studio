@@ -82,6 +82,20 @@ export interface DeviceModule {
     open?: (block: string, api: DeviceUiApi) => void;
   };
 
+  /**
+   * The few controls that change this instrument's sound most: the way in for someone who has
+   * never touched one (components/panel/KeyControls.tsx). Five to seven, tone first.
+   * `say`: what turning it up does, in a few words.
+   */
+  keyControls?: { id: string; say: string; name?: string }[];
+  /**
+   * Controls the lessons test by ear that ear practice leaves out: heard over the whole change a
+   * lesson makes, but not over the smaller ones practice asks for (measured, docs/PEDAGOGY.md)
+   */
+  earSkip?: string[];
+  /** Paged instruments: the values that bring a control on to the panel (an Elektron's track and page) */
+  openControl?: (id: string) => Record<string, ControlValue>;
+
   /** Short demo phrase for lessons and ear-training. Return a stop function. */
   audition?: (api: AuditionApi) => (() => void) | void;
 

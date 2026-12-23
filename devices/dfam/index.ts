@@ -17,6 +17,16 @@ const dfam: DeviceModule = {
    * Lessons' "listen to the target": the sequence from step 1 at the current TEMPO.
    * If the DFAM is already running it simply keeps playing with the target settings.
    */
+  earSkip: ['noise_level'],
+  keyControls: [
+    { id: 'vco1_frequency', say: 'pitch of the drum' },
+    { id: 'vco1_eg_amount', say: 'punch on each hit' },
+    { id: 'noise_level', say: 'adds hiss' },
+    { id: 'vcf_cutoff', say: 'brighter' },
+    { id: 'vcf_resonance', say: 'rings at the cutoff' },
+    { id: 'vca_decay', say: 'longer hits' },
+    { id: 'tempo', say: 'faster' },
+  ],
   audition: api => {
     api.event('audition');
     return () => api.event('audition:stop');

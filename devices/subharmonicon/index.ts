@@ -20,6 +20,15 @@ const subharmonicon: DeviceModule = {
    * (with EG off, or nothing assigned, the envelopes are gated so it still sounds).
    * If it is already playing it simply keeps playing with the target settings.
    */
+  keyControls: [
+    { id: 'vco1_sub1_freq', say: 'first note below' },
+    { id: 'vco1_sub2_freq', say: 'second note below' },
+    { id: 'rhythm1', say: 'steps more often' },
+    { id: 'cutoff', say: 'brighter' },
+    { id: 'resonance', say: 'rings at the cutoff' },
+    { id: 'vca_decay', say: 'longer notes' },
+    { id: 'tempo', say: 'faster' },
+  ],
   audition: api => {
     api.event('audition');
     return () => api.event('audition:stop');

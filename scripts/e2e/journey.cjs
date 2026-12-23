@@ -67,11 +67,11 @@ const { chromium } = require('playwright');
       log.sub37Key = await peak(400);
     }
     // Lessons: the instrument's own lessons first, one recommended
-    await p.getByRole('button', { name: /start a lesson|lessons/i }).first().click();
+    await p.getByRole('button', { name: /^Learn/ }).click();
     await p.waitForTimeout(500);
     await p.screenshot({ path: `${out}-04-lessons.png` });
     log.lessonSections = await p.getByRole('dialog').locator('h4').allInnerTexts();
-    log.recommended = await p.getByRole('dialog').locator('button', { hasText: 'Recommended next' }).innerText().catch(() => null);
+    log.recommended = await p.locator('[data-today-item="lesson"]').innerText().catch(() => null);
     const firstLesson = p.getByRole('dialog').locator('section button').first();
     if (await firstLesson.count()) { await firstLesson.click(); await p.waitForTimeout(800); }
     await p.screenshot({ path: `${out}-05-lesson-running.png` });

@@ -1,7 +1,7 @@
 // ============================================================================
 // End-to-end regression suite. Run against a production build:
 //   npm run build && npx next start -p 3100
-//   node scripts/e2e/run.cjs http://localhost:3100 [--out <dir>] [--full] [--demos] [--monkey]
+//   node scripts/e2e/run.cjs http://localhost:3100 [--out <dir>] [--lanes 2] [--full] [--demos] [--monkey]
 //
 // Always: the iPad journey, the studio (clock cable, record, reload), rapid
 // instrument switching, saved-settings upgrades and touch gestures (fine adjust,
@@ -20,7 +20,7 @@ const fs = require('fs');
 const path = require('path');
 
 const args = process.argv.slice(2);
-const base = args.find(a => !a.startsWith('--')) ?? 'http://localhost:3100';
+const base = args.find(a => a.startsWith('http')) ?? 'http://localhost:3100';
 const outIdx = args.indexOf('--out');
 const outDir = path.resolve(outIdx >= 0 ? args[outIdx + 1] : fs.mkdtempSync('/tmp/synth-e2e-'));
 const full = args.includes('--full');
@@ -28,10 +28,12 @@ const monkey = args.includes('--monkey');
 fs.mkdirSync(outDir, { recursive: true });
 
 const root = path.join(__dirname, '..', '..');
+/** Outputs of scripts already run side by side (--lanes) */
+const early = new Map();
 /** Run a test script and parse the JSON it prints (the last JSON object in stdout) */
 function run(script, scriptArgs, timeoutMs = 240_000) {
-  let stdout = '';
-  try {
+  let stdout = early.get(path.basename(script) + ' ' + scriptArgs.slice(1).filter(a => !a.startsWith(outDir)).join(' ')) ?? '';
+  if (!stdout) try {
     stdout = execFileSync('node', [script, ...scriptArgs], { cwd: root, timeout: timeoutMs, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     stdout = e.stdout?.toString() ?? '';
@@ -48,6 +50,21 @@ function check(name, ok, detail) {
 }
 const loud = v => typeof v === 'number' && v > 0.02;
 const quiet = v => typeof v === 'number' && v < 0.01;
+
+// ---- --lanes N: the independent scripts first, N at a time -----------------------
+// Each has its own browser and its own storage, so they do not see each other. They share the
+// processor: on a small machine keep N low, and run a script that fails here again by itself.
+const lanes = Number(args[args.indexOf('--lanes') + 1]) || 1;
+if (args.includes('--lanes') && lanes > 1) {
+  const o = n => path.join(outDir, n);
+  const jobs = [
+    ['producer.cjs', o('producer')], ['producer-elektron.cjs', o('producer-elektron')], ['demo-audio.cjs', o('demo-audio')], ['signal-path.cjs'], ['practice.cjs'],
+    ['lesson-flow.cjs'], ['touch.cjs', o('touch')], ['journey.cjs', o('journey')], ['switching.cjs'], ['studio.cjs', o('studio')], ['upgrade.cjs'], ['a4-combos.cjs'], ['rytm-hold.cjs'],
+    ['outputs.cjs', o('outputs')], ['project-assets.cjs'],
+  ];
+  const text = execFileSync('node', [path.join(__dirname, 'lanes.cjs'), String(lanes), base, JSON.stringify(jobs)], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  Object.entries(JSON.parse(text)).forEach(([k, v]) => early.set(k + ' ', v));
+}
 
 // ---- iPad journey ------------------------------------------------------------
 const j = run(path.join(__dirname, 'journey.cjs'), [base, path.join(outDir, 'journey')]);
@@ -133,6 +150,11 @@ check('analog four: [PARAMETER] + [YES] / [NO] rolls and reloads a page, a held 
 const rh = run(path.join(__dirname, 'rytm-hold.cjs'), [base]);
 check('analog rytm: a right-click or Alt-click holds a key for the two-key moves, and two fingers do them by touch',
   !rh.__error && rh.ok && (rh.errs ?? []).length === 0, rh.__error ?? { failed: rh.failed, errs: rh.errs });
+
+// ---- Learning that carries on; the way in to every instrument ------------------------
+const pr = run(path.join(__dirname, 'practice.cjs'), [base], 420_000);
+check('practice: a lesson survives a reload and gives the own patch back, Learn leads with today, and on all seven instruments Start here, Hear it, Next preset and ear practice work',
+  !pr.__error && pr.ok && Object.keys(pr.log ?? {}).length === 8, pr.__error ?? { failed: pr.failed, errs: pr.errs });
 
 // ---- Separate outputs (DeviceModule.studio.outputs) ---------------------------
 const so = run(path.join(__dirname, 'outputs.cjs'), [base, path.join(outDir, 'outputs')]);

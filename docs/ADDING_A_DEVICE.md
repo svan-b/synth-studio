@@ -99,6 +99,13 @@ noteOn(note, vel) / noteOff(note)      // keyboards (DeviceModule.keyboard enabl
   presses through the real panel buttons, and solves solution-less steps by trying single
   learner moves (a cable, the transport, a switch); it reports those as `auto`.
 
+## Key controls and ear practice
+
+- `keyControls` in the module: the five to seven controls that change the sound most, each with `say`, what turning it up does in 22 characters or fewer. Shown as **Start here**. Use controls drawn by the standard panel elements, so they can be lit.
+- `openControl(id)` on a paged instrument: the values (track, page) that bring a control on to the panel.
+- Ear practice needs nothing: it draws on the `match` steps of your lessons (four or more). `earSkip` leaves out a control whose smaller changes cannot be heard.
+- Add the lesson count to `lib/studio/lessonCounts.ts`. `npm run validate` checks all of this.
+
 ## Signal path (spec.signalFlow)
 
 The toolbar's **Signal path** button draws the instrument's own flow chart above its panel

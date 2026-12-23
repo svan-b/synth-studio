@@ -12,7 +12,7 @@ import { ANALOG_FOUR } from './spec';
 import { ANALOG_FOUR_LAYOUT } from './layout';
 import { ANALOG_FOUR_LESSONS } from './lessons';
 import { AnalogFourEngine } from './engine';
-import { CV_BY_KEY, FX_BY_KEY, FX_TRACK, SEQ_TRACKS, SYNTH_BY_KEY, SYNTH_TRACKS, TRACK_OUTS, V } from './params';
+import { CV_BY_KEY, FX_BY_KEY, FX_TRACK, SEQ_TRACKS, SYNTH_BY_KEY, SYNTH_TRACKS, TRACK_OUTS, V, routeOf } from './params';
 import { ARP_KEYS, isArpKey, patternArp, setPatternArp, type ArpSettings } from './arp';
 import { KIT_BY_ID, migrateKits } from './kits';
 
@@ -187,6 +187,19 @@ const analogFour: DeviceModule = {
   },
   // A preview plays the selected pattern (a riff on the keyboard's track when it is empty) and ends
   // like [STOP][STOP]: the sound is cut and the send effects fade (engine.ts startAudition)
+  openControl: id => {
+    const r = routeOf(id);
+    return r ? { ...(r.track !== null ? { track: r.track } : {}), ...(r.view >= 0 ? { page: r.view } : {}) } : {};
+  },
+  keyControls: [
+    { id: 't1_osc1_wav', say: 'the raw tone', name: 'WAV: wave' },
+    { id: 't1_flt1_frq', say: 'brighter', name: 'FRQ: filter' },
+    { id: 't1_flt1_res', say: 'whistles at the cutoff', name: 'RES: resonance' },
+    { id: 't1_flt1_dep', say: 'filter moves per note', name: 'DEP: env depth' },
+    { id: 't1_amp_dec', say: 'longer notes', name: 'DEC: decay' },
+    { id: 't1_amp_del', say: 'more echo', name: 'DEL: delay' },
+    { id: 't1_amp_rev', say: 'more space', name: 'REV: reverb' },
+  ],
   audition: api => {
     api.event('a4:audition');
     return () => api.event('a4:audition:stop');
