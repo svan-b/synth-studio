@@ -1,5 +1,5 @@
 // ============================================================================
-// DSP benchmark runner (used by app/bench/page.tsx and scripts/bench.cjs)
+// DSP benchmark runner (used by app/bench/page.web.tsx and scripts/bench.cjs)
 //
 // Everything renders in an OfflineAudioContext at 48 kHz as fast as the
 // machine can, so "realtime factor" = seconds of audio / seconds of rendering

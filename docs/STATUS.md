@@ -29,6 +29,13 @@ its own `wip/*` branch on GitHub, committed but **not yet merged**.
 
 ## Live log (session 3, 2026-10-29, after a usage-limit pause)
 
+- **`main` merged into the working branch**, so PR #54 has no conflicts left. `main` had gained two other apps, **Keyward** (piano, `/piano`, `ios/`) and **Fretward** (guitar, `/guitar`, `ios-guitar/`), 71 commits since the branches split. `main` itself is unchanged.
+  - Text conflicts in six files (`.gitignore`, `README.md`, `app/page.tsx`, `package.json`, the lock file, `tailwind.config.ts`): both sides kept. The lock file starts from `main`'s, so every package the two apps ship keeps its exact version. The link to Keyward is in the home page's footer.
+  - **The iPad app packages stay free of Synth Studio.** Merged as it was, `ios/build-web.sh` packed 45 extra code files into Keyward, 15 of them naming the instruments. Synth Studio's pages are now called `page.web.tsx`, an ending that the app build (`MC_APP=1`) leaves out (`next.config.mjs`), and both build scripts stop if any of it gets in. The packages hold the same files as `main`'s and are slightly smaller.
+  - **Their Home Screen install is still their own.** `app/manifest.ts` overrode the manifests of `/piano` and `/guitar`, so adding Keyward to the Home Screen would have installed Synth Studio. It is now `public/manifest.webmanifest`, named in the root layout.
+  - **Our page-wide styles stay ours.** They moved from `app/globals.css` to `app/studio.css`, which only our pages import.
+  - Checked against a build of `main`: `/piano`, `/guitar` and their privacy and support pages, light, dark and with reduced motion, are the same to the pixel, with the same page heads and no errors. `scripts/e2e/neighbours.cjs` keeps it so, in the core e2e (it fails on the plain merge).
+  - Gate: tsc, lint, validate (0 errors, 0 findings), the piano and guitar unit tests (338 passed), the piano licence notices check, build; core e2e 56/56; both iPad app packages build. First-load JS 212 kB. No device, sound, preset or lesson changed, so the lesson runner and audio QA were not run again.
 - All agents stopped at a usage limit. Their worktrees were checkpointed as `WIP (checkpoint by coordinator …)` commits, pushed to their `wip/*` branches, and the agents resumed from there after the reset.
 - f671920: merged the **producer path** engine and its first 8 lessons (lesson runner 13 studio lessons, 0 failed; iPad walkthrough 24/24).
 - 8bb8143: merged the **Subharmonicon review**: the EG-off behaviour is explained, the panel is legible on iPad, and the output has a DC servo.

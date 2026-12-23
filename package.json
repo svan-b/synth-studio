@@ -10,7 +10,8 @@
     "validate": "tsx scripts/validate-devices.ts && tsx scripts/lesson-audit.ts && tsx scripts/practice-check.ts",
     "audit:lessons": "tsx scripts/lesson-audit.ts",
     "test:seq": "tsx scripts/test-sequencer.ts",
-    "test:e2e": "node scripts/e2e/run.cjs"
+    "test:e2e": "node scripts/e2e/run.cjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.2",
@@ -18,6 +19,8 @@
     "next": "14.2.18",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "ts-fsrs": "^6.0.0",
+    "vexflow": "^4.2.5",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
@@ -31,6 +34,7 @@
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
     "tsx": "^4.19.2",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^2.1.9"
   }
 }

@@ -35,3 +35,13 @@ backup/
 
 # Claude Code agent worktrees
 .claude/
+
+# iPad app: the exported web app and Xcode leftovers
+/out-app/
+/ios/MiddleC/web/
+/ios/build/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+/ios-guitar/OpenString/web/
+/ios-guitar/build/

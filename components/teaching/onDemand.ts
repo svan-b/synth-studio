@@ -1,6 +1,6 @@
 // ============================================================================
 // The page loads the lesson coach, the lesson browser and Daily Review on demand
-// (app/page.tsx), so they are not part of the first load. Once an instrument is
+// (app/page.web.tsx), so they are not part of the first load. Once an instrument is
 // up (DeviceHost), fetch them in idle time: the first lesson or dialog then
 // opens without waiting on the network.
 // ============================================================================

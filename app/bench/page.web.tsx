@@ -14,6 +14,7 @@
 // Open it on the iPad to measure the target device itself.
 // ============================================================================
 
+import '../studio.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEVICES } from '@/devices';
 import type { DeviceModule } from '@/devices/types';

@@ -269,7 +269,7 @@ scripts/build-midi-guide.ts   midi.guide CSV -> public/midi-guide/*.json
 
 - `devices/index.ts`: three registry entries, category `External`.
 - `components/DeviceHost.tsx`: `midiLearnTouch(instance, id)` at the top of `onChange`, and `useMidiFocus(instance, keyboardActive, handleNoteOn, handleNoteOff)`. Only the focused host registers, and notes go through its handlers.
-- `app/page.tsx`: `<MidiButton />` in the header.
+- `app/page.web.tsx`: `<MidiButton />` in the header.
 - Panels rename their rack slot through the store's `renameInstance()` (only while the label is theirs to set).
 - `lib/audio/context.ts` `resumeAudio()` should skip its `audioSession.type = 'playback'` while `globalThis.__synthCaptureCount > 0` (owned by the studio).
 

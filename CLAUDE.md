@@ -23,6 +23,9 @@ Read `docs/STATUS.md` first: it holds the history, the merge gate and the open i
   - Don't launch sub-agents or parallel workers unless asked.
   - Run the targeted tests, not the full suite, unless you're at a milestone.
   - Batch pushes, because every push starts a Vercel build and builds are rate-limited.
+- **Two other apps share this repo and site:** Keyward (piano: `app/piano`, `components/piano`, `lib/piano`, `ios/`, `docs/PIANO.md`) and Fretward (guitar: `app/guitar`, `components/guitar`, `lib/guitar`, `ios-guitar/`, `docs/GUITAR.md`). Both are App Store apps.
+  - Don't change them from Synth Studio work. Their `/privacy` and `/support` pages must stay up.
+  - Name Synth Studio's pages `page.web.tsx` and keep its page-wide styles in `app/studio.css`, so neither gets into those apps.
 - **Shared machine:** never kill processes by name. To stop the server, use `fuser -k 3100/tcp`.
 - **GitHub 403 from the proxy:** this is a policy denial. Report it; don't work around it.
 
@@ -44,6 +47,7 @@ Then run only the checks that apply:
 - **Separate outputs:**
   - `node scripts/e2e/outputs.cjs http://localhost:3100` (the studio side)
   - `node scripts/e2e/outputs-device.cjs http://localhost:3100 [device] [outputId] [pattern]` (a real instrument's output; the default is the Rytm's BD. For the A4 use `analog-four t3 A02`: the pattern holds the groove, since the demo song's sections change level, and TRACK 3, the bass, is a large enough part of it to measure)
+- **Keyward and Fretward:** `npm test` (their unit tests) and `node scripts/e2e/neighbours.cjs http://localhost:3100` (they keep their own manifest, styles and App Store pages; it runs in the core e2e). After a change to `next.config.mjs`, `app/layout.tsx` or `app/globals.css`, also run `ios/build-web.sh` and `ios-guitar/build-web.sh`.
 - **Sequencer:** `npm run test:seq`.
 
 Devices: `dfam`, `mother32`, `subharmonicon`, `sub37`, `analog-four`, `analog-rytm`, `xone96`.

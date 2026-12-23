@@ -1,5 +1,6 @@
 'use client';
 
+import './studio.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -364,6 +365,7 @@ function App() {
       </main>
 
       <footer className="max-w-[1800px] mx-auto mt-8 text-center text-[11px] text-hardware-label space-y-1">
+        <p><a href="/piano" className="inline-flex items-center coarse:min-h-[44px] text-[13px] text-teaching-current hover:underline">Learning piano? Open Keyward</a></p>
         <p>Synth Studio · educational recreations, not affiliated with Moog, Elektron or Allen &amp; Heath.</p>
         {module?.spec.manualUrl && (
           <p>

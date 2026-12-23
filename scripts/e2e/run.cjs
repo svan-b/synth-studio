@@ -60,7 +60,7 @@ if (args.includes('--lanes') && lanes > 1) {
   const jobs = [
     ['producer.cjs', o('producer')], ['producer-elektron.cjs', o('producer-elektron')], ['demo-audio.cjs', o('demo-audio')], ['signal-path.cjs'], ['practice.cjs'],
     ['lesson-flow.cjs'], ['touch.cjs', o('touch')], ['journey.cjs', o('journey')], ['switching.cjs'], ['studio.cjs', o('studio')], ['upgrade.cjs'], ['a4-combos.cjs'], ['rytm-hold.cjs'],
-    ['outputs.cjs', o('outputs')], ['project-assets.cjs'],
+    ['outputs.cjs', o('outputs')], ['project-assets.cjs'], ['neighbours.cjs'],
   ];
   const text = execFileSync('node', [path.join(__dirname, 'lanes.cjs'), String(lanes), base, JSON.stringify(jobs)], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
   Object.entries(JSON.parse(text)).forEach(([k, v]) => early.set(k + ' ', v));
@@ -155,6 +155,11 @@ check('analog rytm: a right-click or Alt-click holds a key for the two-key moves
 const pr = run(path.join(__dirname, 'practice.cjs'), [base], 420_000);
 check('practice: a lesson survives a reload and gives the own patch back, Learn leads with today, and on all seven instruments Start here, Hear it, Next preset and ear practice work',
   !pr.__error && pr.ok && Object.keys(pr.log ?? {}).length === 8, pr.__error ?? { failed: pr.failed, errs: pr.errs });
+
+// ---- Keyward and Fretward, on the same site -------------------------------------------
+const nb = run(path.join(__dirname, 'neighbours.cjs'), [base], 120_000);
+check("neighbours: /piano and /guitar keep their own manifest, styles and App Store pages, and Synth Studio leads to Keyward",
+  !nb.__error && nb.ok, nb.__error ?? { failed: nb.failed, errs: nb.errs });
 
 // ---- Separate outputs (DeviceModule.studio.outputs) ---------------------------
 const so = run(path.join(__dirname, 'outputs.cjs'), [base, path.join(outDir, 'outputs')]);

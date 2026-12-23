@@ -51,6 +51,14 @@ Lessons follow [docs/PEDAGOGY.md](docs/PEDAGOGY.md):
 
 The coach highlights the control to change and checks your result.
 
+## Keyward, a piano teacher
+
+The same app also holds **Keyward**, a piano course for an iPad on the music stand, at `/piano`. It follows your playing over MIDI or by listening, teaches a six stage course, and coaches practice on real pieces. See [docs/PIANO.md](docs/PIANO.md).
+
+## Fretward, a guitar teacher
+
+And **Fretward**, a guitar course for an acoustic guitar and an iPad on a stand, at `/guitar`. It listens through the microphone with no cable, tunes the guitar string by string, teaches a six stage course from a first chord to a song of your own, and coaches chord changes and strumming on real songs. It is built to keep a learner coming back. See [docs/GUITAR.md](docs/GUITAR.md).
+
 ## Using it
 
 - **Sound:** starts on your first tap or click (a browser rule). On iPad, use the Vercel
