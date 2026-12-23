@@ -31,7 +31,10 @@
  *   B.D.D.       a bass note, then two strums: a waltz
  *
  * D is a down strum, U an up strum, B the chord's bass note, A the
- * alternate bass note, and "." a moment where nothing is struck. A picking
+ * alternate bass note, and "." a moment where nothing is struck. The word
+ * "bar" in place of a pattern is one down strum on each chord as it comes,
+ * and at the start of every bar, left to ring. A chord that comes and goes
+ * within a beat is passed over. A picking
  * pattern is written with spaces, one token per eighth note: p for the bass
  * string, digits for strings, and + to play two at once:
  *
@@ -57,6 +60,16 @@ import {
 } from './theory';
 
 export type Direction = 'down' | 'up';
+
+/**
+ * How much of the strumming is played. `bar` is one strum on each chord as it
+ * comes, which leaves the rest of the bar to move to the next. `beat` is one
+ * on each counted beat. `song` is the song's own strum.
+ */
+export type StrumWay = 'bar' | 'beat' | 'song';
+
+/** Written in place of a strum pattern, for one strum on each chord as it comes. */
+export const ONE_A_BAR = 'bar';
 
 interface EventBase {
   id: string;
@@ -120,7 +133,7 @@ export interface ScoreSource {
   line?: string;
   /** Chords per beat, for strummed and picked songs. */
   chart?: string;
-  /** What the strumming hand does in each measure, one character per eighth note. */
+  /** What the strumming hand does in each measure, one character per eighth note, or "bar" for one strum on each chord as it comes. */
   strum?: string;
   /** What the picking hand does in each measure, one token per eighth note. */
   pick?: string;
@@ -147,6 +160,8 @@ export interface Score {
   capo: number;
   /** Offset of this score's first measure in the score it was sliced from. */
   measureOffset: number;
+  /** Beats where a strum was taken out to make room for a change: the hand moves there. */
+  moves?: number[];
 }
 
 const EPS = 1e-6;
@@ -379,7 +394,8 @@ function fromChart(src: ScoreSource, time: TimeSig): { events: GEvent[]; layout:
   const capo = src.capo ?? 0;
   const bars = parseChart(src.chart!, time);
   const kind: 'strum' | 'pick' = src.pick ? 'pick' : 'strum';
-  const slots = parsePattern(src.pick ?? src.strum ?? 'D.D.D.D.'.slice(0, Math.round(measureBeats(time) * 2)), time, kind);
+  const once = kind === 'strum' && src.strum === ONE_A_BAR;
+  const slots = once ? [] : parsePattern(src.pick ?? src.strum ?? 'D.D.D.D.'.slice(0, Math.round(measureBeats(time) * 2)), time, kind);
   const full = measureBeats(time);
   const events: GEvent[] = [];
   const chords: ChordMark[] = [];
@@ -394,6 +410,8 @@ function fromChart(src: ScoreSource, time: TimeSig): { events: GEvent[]; layout:
     for (const c of bar) {
       // A chord held over a bar line is one mark per measure, so each measure shows what it holds.
       chords.push({ measure: mi, start: m0 + at, beats: c.beats, symbol: c.symbol });
+      // A chord that is gone again within a beat is passed over: there is no time in it to let anything ring.
+      if (once && (at === 0 || c.beats > pulseBeats(time) + EPS)) events.push(makeStrum(`s${n++}`, c.symbol, 'down', m0 + at, c.beats, mi, src.variants, capo));
       at += c.beats;
     }
     // Slots that strike something, so each event can last until the next.
@@ -523,6 +541,7 @@ export function sliceScore(score: Score, from: number, to: number): Score {
     steps: buildSteps(events),
     chords: score.chords.filter((c) => c.measure >= a && c.measure <= b).map(shift),
     measureOffset: score.measureOffset + a,
+    moves: score.moves?.filter((m) => m >= start - EPS && m < end - EPS).map((m) => m - start),
   };
 }
 
@@ -543,6 +562,120 @@ export function changeSteps(score: Score): Step[] {
     const strings = strumStrings(shape, 'down');
     const midis = strings.map((st) => shapeNoteOn(shape, st) as number).sort((a, b) => a - b);
     out.push({ index: out.length, start: s.start, measure: s.measure, notes: [], strum: { ...s.strum, dir: 'down', strings, midis } });
+  }
+  return out;
+}
+
+/** The chord a step belongs to: the one strummed, or the one a bass note was taken from. */
+function chordOf(step: Step): string | null {
+  return step.strum?.chord ?? step.notes[0]?.chord ?? null;
+}
+
+/**
+ * Strums in the last beat before a chord change. Players let these go when
+ * they need the time to move, and so may a learner: the beat stays, the new
+ * chord lands on time, and nobody misses the strum. Returned by step index.
+ * The first strum of a chord is never one of them.
+ */
+export function liftSteps(score: Score): Set<number> {
+  const out = new Set<number>();
+  if (score.kind !== 'strum') return out;
+  const beat = pulseBeats(score.time);
+  const steps = score.steps;
+  for (let i = 1; i < steps.length; i++) {
+    const chord = chordOf(steps[i]);
+    if (!chord || chordOf(steps[i - 1]) !== chord) continue;
+    let j = i + 1;
+    while (j < steps.length && chordOf(steps[j]) === chord) j++;
+    if (j < steps.length && steps[j].start - steps[i].start <= beat + EPS) out.add(i);
+  }
+  return out;
+}
+
+/** The most room made for a change, in counted beats. Wider than that and it is no longer strumming. */
+const WIDEST = 2;
+
+/**
+ * The same music with room made for its changes: strum, strum, strum, move.
+ * `want` says how many quarter notes these hands need for a change, or 0 for
+ * none. The strums that fall inside that space are taken out, so it is there
+ * to be seen on the page, and what is left is what is asked for. The first
+ * strum of a chord always stays.
+ */
+export function makeRoom(score: Score, want: (from: string, to: string) => number): Score {
+  if (score.kind !== 'strum') return score;
+  const widest = WIDEST * pulseBeats(score.time);
+  const moves: number[] = [];
+  const steps = score.steps;
+  for (let i = 0; i < steps.length; ) {
+    const from = chordOf(steps[i]);
+    let j = i + 1;
+    while (j < steps.length && (from === null || chordOf(steps[j]) === from)) j++;
+    const to = j < steps.length ? chordOf(steps[j]) : null;
+    const room = from && to ? Math.min(widest, want(from, to)) : 0;
+    if (room > 0) for (let k = i + 1; k < j; k++) if (steps[j].start - steps[k].start < room - EPS) moves.push(steps[k].start);
+    i = j;
+  }
+  if (moves.length === 0) return score;
+  const events = score.events.filter((e) => !moves.some((m) => Math.abs(m - e.start) < EPS));
+  return { ...score, events, steps: buildSteps(events), moves };
+}
+
+/**
+ * The counts of one measure that are free to change chord in, by eighth note,
+ * each with the chord to move to. Those are the spaces made for a change, and
+ * in music strummed once a bar, all the counts after the strum when another
+ * chord comes next.
+ */
+export function movesIn(score: Score, measure: number, once = false): Map<number, string> {
+  const out = new Map<number, string>();
+  if (score.kind !== 'strum') return out;
+  const start = score.measureStarts[measure] ?? 0;
+  const end = start + (score.measureLengths[measure] ?? 0);
+  for (let i = 1; i < score.steps.length; i++) {
+    const a = score.steps[i - 1];
+    const b = score.steps[i];
+    const to = chordOf(b);
+    if (!to || chordOf(a) === null || chordOf(a) === to) continue;
+    if (!once && !score.moves?.some((m) => m > a.start + EPS && m < b.start - EPS)) continue;
+    for (let t = a.start + 0.5; t < Math.min(end, b.start) - EPS; t += 0.5) if (t >= start - EPS) out.set(Math.round((t - start) * 2), to);
+  }
+  return out;
+}
+
+/**
+ * The strums of one measure as a pattern, one character for each eighth note.
+ * With one strum on each chord as it comes, a measure with two chords in it
+ * has two of them, so there it is not the same pattern all the way through.
+ */
+export function strumsIn(score: Score, measure: number): string {
+  const start = score.measureStarts[measure] ?? 0;
+  const out = Array.from({ length: Math.round((score.measureLengths[measure] ?? 0) * 2) }, () => '.');
+  for (const s of score.steps) if (s.measure === measure && s.strum) out[Math.round((s.start - start) * 2)] = s.strum.dir === 'up' ? 'U' : 'D';
+  return out.join('');
+}
+
+export interface ChangeRoom {
+  from: string;
+  to: string;
+  /** The step on which the new chord comes. */
+  index: number;
+  /** Quarter notes from the last strum that has to be there to the first of the new chord. */
+  beats: number;
+}
+
+/** Every chord change in strummed music, with how long the hand has to make it as it is written. */
+export function changeRoom(score: Score): ChangeRoom[] {
+  const out: ChangeRoom[] = [];
+  if (score.kind !== 'strum') return out;
+  const lift = liftSteps(score);
+  let last: Step | null = null;
+  for (const st of score.steps) {
+    const chord = chordOf(st);
+    if (!chord) continue;
+    const before = last ? chordOf(last) : null;
+    if (last && before && before !== chord) out.push({ from: before, to: chord, index: st.index, beats: st.start - last.start });
+    if (!lift.has(st.index)) last = st;
   }
   return out;
 }

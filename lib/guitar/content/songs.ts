@@ -5,14 +5,20 @@ import type { Song } from './types';
  * The songbook. Every song is traditional or long out of copyright, or was
  * written for the course, and each one says which: `rights`, with where an
  * old song was first printed and when its writers died. A test holds the
- * line. A song still in copyright is never here, not even as chords. Melodies with a source were taken from the scores
- * printed in the songs' Wikipedia articles: Amazing Grace, Red River Valley,
- * Michael Row the Boat Ashore, Shady Grove, My Bonnie, Auld Lang Syne,
- * Silent Night and Twinkle, Twinkle. The rest are tunes with one settled form.
+ * line. A song still in copyright is never here, not even as chords.
  *
- * Strummed songs carry their tune as `melody`, for the app to play over the
- * chords when you listen. Melodies the learner plays sit in the first
- * position, on the open strings and the first four frets.
+ * Melodies with a source were taken from the scores printed in the songs'
+ * Wikipedia articles: Amazing Grace, Red River Valley, Michael Row the Boat
+ * Ashore, Shady Grove, My Bonnie, Auld Lang Syne, Silent Night and Twinkle,
+ * Twinkle. Skip to My Lou was read from the printed score at singing-bell.com.
+ * Clementine was checked against the opening Hymnary gives for the tune, and
+ * against a recording of it at contemplator.com. The rest are tunes with one
+ * settled form.
+ *
+ * Strummed songs carry their tune as `melody`. The app plays it over the
+ * chords when the learner listens, and the band sings it while they play.
+ * Melodies the learner plays sit in the first position, on the open strings
+ * and the first four frets.
  */
 export const SONGS: Song[] = [
   // ------------------------------------------------------------- stage 1
@@ -46,6 +52,8 @@ export const SONGS: Song[] = [
     tempo: 100,
     chart: 'A | A | E7 | E7 | A | A | E7 | A | A | A | E7 | E7 | A | A | E7 | A',
     strum: 'D.D.D.D.',
+    melody:
+      'C#5q C#5e C#5e A4q A4e A4e | C#5q C#5q E5h | B4q B4e B4e G#4q G#4e G#4e | B4q B4q D5h | C#5q C#5e C#5e A4q A4e A4e | C#5q C#5q E5h | B4q B4e D5e C#5q B4q | A4h A4h | C#5h A4h | C#5q C#5e C#5e E5h | B4h G#4h | B4q B4e B4e D5h | C#5h A4h | C#5q C#5e C#5e E5h | B4q B4e D5e C#5q B4q | A4h A4h',
     lyrics: [
       [2, "[A]Fly's in the buttermilk, shoo, fly, shoo,"],
       [2, "[E7]fly's in the buttermilk, shoo, fly, shoo,"],
@@ -93,8 +101,11 @@ export const SONGS: Song[] = [
     key: 'D',
     time: [3, 4],
     tempo: 104,
+    pickup: 1,
     chart: 'D | D | D | A7 | A7 | D | A7 | D | D | D | D | A7 | A7 | D | A7 | D',
     strum: 'D.D.D.',
+    melody:
+      'D4e. D4s | D4q A3q F#4e. F#4s | F#4q D4q D4e. F#4s | A4q. A4e G4e. F#4s | E4h E4e. F#4s | G4q G4q F#4e. E4s | F#4q D4q D4e. F#4s | E4q A3q C#4e. E4s | D4h D4e. D4s | D4q A3q F#4e. F#4s | F#4q D4q D4e. F#4s | A4q. A4e G4e. F#4s | E4h E4e. F#4s | G4q G4q F#4e. E4s | F#4q D4q D4e. F#4s | E4q A3q C#4e. E4s | D4h.',
     lyrics: [
       [2, 'In a [D]cavern, in a canyon,'],
       [2, 'excavating for a [A7]mine,'],

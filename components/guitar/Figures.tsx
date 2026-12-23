@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { resolveMusic } from '@/lib/guitar/content/catalog';
 import type { Figure } from '@/lib/guitar/content/types';
-import { STRING_LETTER, STRING_NAME, isCompound, measureBeats, type StringNo, type TimeSig } from '@/lib/guitar/music/theory';
+import { STRING_LETTER, STRING_NAME, isCompound, type StringNo, type TimeSig } from '@/lib/guitar/music/theory';
 import { ChordDiagram, LiveChord } from './ChordDiagram';
 import { TabView } from './TabView';
 
@@ -90,41 +90,78 @@ export function StringsFigure({ highlight }: { highlight?: StringNo[] }) {
   );
 }
 
-/** How a strum pattern is counted, with a mark under each count for what the hand does. */
-export function PatternView({ pattern, time = [4, 4], now = null, large = false }: { pattern: string; time?: TimeSig; now?: number | null; large?: boolean }) {
+/**
+ * How a strum pattern is counted, with a mark over each count for what the
+ * hand does. `move` marks the counts left free to change chord, by eighth
+ * note, each with the chord to move to.
+ */
+export function PatternView({ pattern, time = [4, 4], now = null, large = false, move }: { pattern: string; time?: TimeSig; now?: number | null; large?: boolean; move?: Map<number, string> }) {
   const slots = pattern.replace(/\s+/g, '').split('');
   const compound = isCompound(time);
   const counts = slots.map((_, i) => (compound ? String(i + 1) : i % 2 === 0 ? String(i / 2 + 1) : 'and'));
-  void measureBeats;
+  const count = (i: number) => <span className={`font-semibold ${large ? 'text-[1.35rem]' : 'text-sm'} ${counts[i] === 'and' ? 'text-os-faint' : 'text-os-muted'}`}>{counts[i] === 'and' ? '&' : counts[i]}</span>;
+  const width = large ? 4.1 : 3;
+  const parts: JSX.Element[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const to = move?.get(i);
+    if (to !== undefined) {
+      let j = i;
+      while (move?.get(j + 1) === to && j + 1 < slots.length) j++;
+      const n = j - i + 1;
+      const lit = now !== null && now >= i && now <= j;
+      const from = i;
+      const text = n >= 4 || (n === 3 && to.length <= 3) ? `move to ${to}` : n >= 2 ? `to ${to}` : to;
+      // The hand's own time: one block, so it reads as somewhere to go and not as strums left out. The words shrink before they touch its sides.
+      parts.push(
+        <div key={i} className="flex min-w-0 shrink flex-col" style={{ width: `${n * width + (n - 1) * 0.375}rem` }}>
+          <span
+            className={`flex items-center justify-center overflow-hidden whitespace-nowrap rounded-2xl border-[3px] border-dashed font-semibold transition-colors duration-75 ${large ? 'h-[4.5rem]' : 'h-9'} ${lit ? 'border-os-accent bg-os-accent text-white' : 'border-os-accent/60 bg-os-accent/10 text-os-ink'}`}
+            style={{ containerType: 'inline-size' }}
+          >
+            <span style={{ fontSize: `min(${large ? 1.5 : 0.875}rem, calc((100cqw - 0.9rem) / ${(text.length * 0.56).toFixed(2)}))` }}>{text}</span>
+          </span>
+          <span className="flex">
+            {Array.from({ length: n }, (_, k) => (
+              <span key={k} className="flex flex-1 justify-center">
+                {count(from + k)}
+              </span>
+            ))}
+          </span>
+        </div>,
+      );
+      i = j;
+      continue;
+    }
+    const c = slots[i];
+    const lit = now === i;
+    const aw = large ? 40 : 26;
+    const ah = large ? 52 : 34;
+    parts.push(
+      <div key={i} className={`flex min-w-0 shrink ${large ? 'w-[4.1rem] py-2' : 'w-12 py-1.5'} flex-col items-center rounded-2xl transition-colors duration-75 ${lit ? 'bg-os-accent/30 ring-2 ring-os-accent' : ''}`}>
+        <span className={`flex items-center justify-center ${large ? 'h-14' : 'h-9'} ${c === '.' ? 'text-os-line' : 'text-os-ink'}`}>
+          {c === 'D' && (
+            <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="down">
+              <path d="M13 3v26M5 21l8 9 8-9" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+          {c === 'U' && (
+            <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="up">
+              <path d="M13 31V5M5 13l8-9 8 9" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
+            </svg>
+          )}
+          {(c === 'B' || c === 'A') && (
+            <span className={`flex items-center justify-center rounded-full bg-os-ink font-bold text-os-bg ${large ? 'h-12 w-12 text-base' : 'h-9 w-9 text-sm'}`}>{c === 'B' ? 'bass' : 'alt'}</span>
+          )}
+          {c === 'x' && <span className="text-2xl font-bold">x</span>}
+          {c === '.' && <span className="block text-2xl leading-none">.</span>}
+        </span>
+        {count(i)}
+      </div>,
+    );
+  }
   return (
     <div className="flex max-w-full items-end gap-1.5" role="img" aria-label={`Strum pattern ${pattern}`}>
-      {slots.map((c, i) => {
-        const lit = now === i;
-        const aw = large ? 40 : 26;
-        const ah = large ? 52 : 34;
-        return (
-          <div key={i} className={`flex min-w-0 shrink ${large ? 'w-[4.1rem] py-2' : 'w-12 py-1.5'} flex-col items-center rounded-2xl transition-colors duration-75 ${lit ? 'bg-os-accent/30 ring-2 ring-os-accent' : ''}`}>
-            <span className={`flex items-center justify-center ${large ? 'h-14' : 'h-9'} ${c === '.' ? 'text-os-line' : 'text-os-ink'}`}>
-              {c === 'D' && (
-                <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="down">
-                  <path d="M13 3v26M5 21l8 9 8-9" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
-              {c === 'U' && (
-                <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="up">
-                  <path d="M13 31V5M5 13l8-9 8 9" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
-                </svg>
-              )}
-              {(c === 'B' || c === 'A') && (
-                <span className={`flex items-center justify-center rounded-full bg-os-ink font-bold text-os-bg ${large ? 'h-12 w-12 text-base' : 'h-9 w-9 text-sm'}`}>{c === 'B' ? 'bass' : 'alt'}</span>
-              )}
-              {c === 'x' && <span className="text-2xl font-bold">x</span>}
-              {c === '.' && <span className="block text-2xl leading-none">.</span>}
-            </span>
-            <span className={`font-semibold ${large ? 'text-[1.35rem]' : 'text-sm'} ${counts[i] === 'and' ? 'text-os-faint' : 'text-os-muted'}`}>{counts[i] === 'and' ? '&' : counts[i]}</span>
-          </div>
-        );
-      })}
+      {parts}
     </div>
   );
 }

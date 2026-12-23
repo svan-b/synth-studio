@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { band } from '@/lib/guitar/audio/band';
+import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument } from '@/lib/guitar/audio/instrument';
-import { changeScore, getSong, simpleStrum, songChords, songInfo, songScore } from '@/lib/guitar/content/catalog';
+import { changeLoop, changeScore, getSong, songChords, songInfoFor, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import { notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
 import {
   applyResult,
   fitState,
-  isKept,
   jumpTo,
   newSongState,
   nextTask,
@@ -17,15 +18,18 @@ import {
   songProgress,
   tempoSummary,
   waitSummary,
+  type PlanPlace,
   type SongState,
   type Task,
-  type Verdict, type PlanPlace } from '@/lib/guitar/learn/coach';
+  type Verdict,
+} from '@/lib/guitar/learn/coach';
+import { roomFor, type HandLog } from '@/lib/guitar/learn/hands';
 import { outcomeFromAccuracy } from '@/lib/guitar/learn/srs';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { deleteTake, exportTake, loadTake, playTake, saveTake } from '@/lib/guitar/learn/takes';
-import { sliceScore } from '@/lib/guitar/music/score';
+import { sliceScore, type StrumWay } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
-import { readingMs, useListening, usePracticeTimer, useWakeLock } from './hooks';
+import { readingMs, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
 import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { ActionBar, StageMessage, useFocus } from './Stage';
@@ -35,7 +39,18 @@ interface Free {
   section: number;
   mode: 'listen' | 'wait' | 'tempo';
   tempoPct: number;
-  simple: boolean;
+  way: StrumWay;
+}
+
+/** One run as it stands on the screen: what is played, how much of the strum, how fast. */
+interface View {
+  from: number;
+  to: number;
+  mode: Task['mode'];
+  tempoPct: number;
+  way: StrumWay;
+  change: Task['change'] | null;
+  stopAfter: Task['stopAfter'] | null;
 }
 
 type Stage = 'play' | 'reflect' | 'verdict' | 'learned' | 'timeup';
@@ -51,12 +66,17 @@ function readTime(message: string, passed: boolean): number {
 
 export default function SongRoom({ songId, minutes, onClose }: { songId: string; minutes?: number; onClose: () => void }) {
   const song = useMemo(() => getSong(songId), [songId]);
-  const info = useMemo(() => songInfo(songId), [songId]);
+  // How long each chord change takes this learner sets the beat of everything here.
+  const hands = useGuitar((s) => s.hands);
+  const noteHands = useGuitar((s) => s.noteHands);
+  const info = useMemo(() => songInfoFor(songId, hands), [hands, songId]);
   const stored = useGuitar((s) => s.songs[songId]);
   const kept = useGuitar((s) => s.recordings[songId]);
   const setSong = useGuitar((s) => s.setSong);
   const keepRecording = useGuitar((s) => s.keepRecording);
   const reviewCard = useGuitar((s) => s.reviewCard);
+  const guide = useGuitar((s) => s.settings.guide !== false);
+  const sung = useGuitar((s) => s.settings.tune !== false);
   const addCards = useGuitar((s) => s.addCards);
   const logPractice = useGuitar((s) => s.logPractice);
   // The likely slips in a song are its other chords.
@@ -81,8 +101,11 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   const [take, setTake] = useState<Blob | null>(null);
   const [playing2, setPlaying] = useState<'mine' | 'kept' | null>(null);
   const stopPlay = useRef<(() => void) | null>(null);
-  const kept1 = useRef(false);
-  const [ending, setEnding] = useState<'time' | 'kept'>('time');
+  const [ending, setEnding] = useState<'time' | 'kept' | 'rest'>('time');
+  // The coach has said that is all for today, for one reason or another. It is acted on once its words have been read.
+  const over = useRef<'kept' | 'rest' | null>(null);
+  // The band waits for the learner to be ready, as in its own room.
+  const [bandOn, setBandOn] = useState(false);
   const pending = useRef<FollowResult | null>(null);
   const judgeNow = useRef<(result: FollowResult) => boolean>(() => false);
   const startedAt = useRef(performance.now());
@@ -98,7 +121,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   const away = useFocus();
   useWakeLock(true);
   // The microphone is held while the song is open. It still steps aside for every example.
-  useListening(true);
+  const { status: hearing } = useListening(true);
   usePracticeTimer((seconds, first) => {
     // Strums and notes heard since the last report.
     const heard = played.current - reported.current;
@@ -124,35 +147,55 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   const task: Task | null = useMemo(() => nextTask(info, state), [info, state]);
   const trial = !free && task?.scope.type === 'trial';
 
-  const view = useMemo(() => {
+  const view = useMemo((): View | null => {
     if (free) {
       const [from, to] = free.section < 0 ? [0, info.measures - 1] : info.sections[free.section];
-      return { from, to, mode: free.mode, tempoPct: free.tempoPct, simple: free.simple, change: null as Task['change'] | null, stopAfter: null };
+      return { from, to, mode: free.mode, tempoPct: free.tempoPct, way: free.way, change: null, stopAfter: null };
     }
     if (!task) return null;
     return {
       from: task.from,
       to: task.to,
-      mode: modelOnce ? ('listen' as const) : task.mode,
+      mode: modelOnce ? 'listen' : task.mode,
       tempoPct: task.mode === 'wait' ? 90 : task.tempoPct,
-      simple: task.simple,
+      way: task.way,
       change: task.change ?? null,
       stopAfter: modelOnce ? null : (task.stopAfter ?? null),
     };
   }, [free, info, modelOnce, task]);
 
-  // The stand changes only when a run begins, so a verdict still shows the music just played.
-  const [stand, setStand] = useState({ run, view });
-  if (stand.run !== run) setStand({ run, view });
+  // The stand changes only when a run begins, so a verdict still shows the music just played, set as it was for the hands then.
+  const [stand, setStand] = useState<{ run: number; view: View | null; hands: HandLog }>({ run, view, hands });
+  if (stand.run !== run) setStand({ run, view, hands });
   const shown = stand.run === run ? stand.view : view;
+  const handsThen = stand.run === run ? stand.hands : hands;
 
   const score = useMemo(() => {
-    if (shown?.change) return changeScore(shown.change.from, shown.change.to, 4, 60);
-    const base = songScore(songId, { simple: shown?.simple });
-    return shown ? sliceScore(base, shown.from, shown.to) : base;
-  }, [shown, songId]);
-  const melody = useMemo(() => (shown?.mode === 'listen' && !shown.change ? songMelody(songId, score) : null), [score, shown, songId]);
-  const display = shown?.change ? 'chord' : song.kind === 'strum' ? 'chart' : 'tab';
+    if (!shown) return songScore(songId);
+    const timed = shown.mode === 'tempo' || shown.mode === 'band';
+    const base = shown.change ? (timed ? changeLoop(shown.change.from, shown.change.to, shown.way, song) : changeScore(shown.change.from, shown.change.to, 4, 60, song)) : sliceScore(songScore(songId, shown.way), shown.from, shown.to);
+    // With a beat, each change is given the room these hands need for it.
+    return timed ? roomFor(base, handsThen, (base.tempo * shown.tempoPct) / 100) : base;
+  }, [handsThen, shown, song, songId]);
+  const melody = useMemo(() => ((shown?.mode === 'listen' || shown?.mode === 'band') && !shown.change ? songMelody(songId, score) : null), [score, shown, songId]);
+  const display = shown?.change ? (shown.mode === 'tempo' ? 'chart' : 'chord') : song.kind === 'strum' ? 'chart' : 'tab';
+  const withBand = shown?.mode === 'band';
+  // The band's sounds are made ready while it waits for the learner to begin.
+  useEffect(() => {
+    if (!withBand) return;
+    void guitar
+      .unlock()
+      .then(() => band.warm())
+      .catch(() => undefined);
+  }, [withBand]);
+  // When the iPad is put away, or another app comes up, the band waits at Start, as it does in its own room.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') setBandOn(false);
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
 
   const stopPlayback = () => {
     stopPlay.current?.();
@@ -166,9 +209,10 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
     setVerdict(null);
     setAside(null);
     setTake(null);
-    if (kept1.current) {
-      kept1.current = false;
-      setEnding('kept');
+    if (over.current) {
+      setEnding(over.current);
+      over.current = null;
+      warned.current = true;
       setStage('timeup');
       return;
     }
@@ -228,13 +272,18 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   );
 
   const judge = useCallback(
-    (result: FollowResult): boolean => {
+    (raw: FollowResult): boolean => {
       if (!task) return false;
-      const out = applyResult(info, state, task, result);
+      const { result, lag, found: delay } = weighRun(raw);
+      // What the run says about the hands is taken in first, so the next step is set by them as they are now.
+      if (info.kind === 'strum' && lag === null) noteHands(result.changes);
+      const out = applyResult(songInfoFor(songId, useGuitar.getState().hands), state, task, result);
+      if (delay) out.verdict.aside = delay.words;
       setState(out.state);
       setSong(songId, out.state);
-      // How well a learned song is remembered is told by playing the whole of it, not by a short drill on one change.
-      if (state.learned && task.scope.type === 'whole') reviewCard(`song:${songId}`, out.verdict.passed ? outcomeFromAccuracy(result.accuracy, result.clean) : 'again');
+      over.current = out.verdict.over ?? null;
+      // How well a learned song is remembered is told by playing the whole of it at the speed it is held at.
+      if (state.learned && task.scope.type === 'kept') reviewCard(`song:${songId}`, out.verdict.passed ? outcomeFromAccuracy(result.accuracy, result.clean) : 'again');
       const stats = task.scope.type === 'trial' && result.cutShort ? '' : statsLine(result);
       setVerdict({ v: out.verdict, stats, auto: readTime(`${out.verdict.message} ${out.verdict.aside ?? ''} ${stats}`, out.verdict.passed) / 1000 });
       const blob = takeRun.current === runRef.current ? latestTake.current : null;
@@ -246,13 +295,13 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
         setStage('learned');
         return true;
       }
-      if (state.learned && out.verdict.passed && blob) void keep(blob, result.seconds);
-      if (state.learned && out.verdict.passed && isKept(out.state)) kept1.current = true;
+      // The song itself, and not a change or an easier way of playing it.
+      if (state.learned && (task.scope.type === 'kept' || task.scope.type === 'whole') && out.verdict.passed && blob) void keep(blob, result.seconds);
       if (out.verdict.passed && !out.verdict.plain) instrument.chime();
       setStage('verdict');
       return false;
     },
-    [addCards, info, keep, reviewCard, setSong, songId, state, task],
+    [addCards, info.kind, keep, noteHands, reviewCard, setSong, songId, state, task],
   );
   judgeNow.current = judge;
 
@@ -265,6 +314,8 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
     }
     if (timer.current) clearTimeout(timer.current);
     stopPlayback();
+    // The band does not burst back in when the choices are closed. It waits at Start.
+    setBandOn(false);
     setOptions(true);
   }, []);
 
@@ -286,8 +337,9 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
       setTake(result?.mode === 'tempo' && takeRun.current === runRef.current ? latestTake.current : null);
       if (free) {
         if (result) {
-          played.current += result.totalSteps;
-          setVerdict({ v: { passed: result.accuracy >= 0.85, message: 'Your own practice. Nothing is recorded.', learned: false }, stats: statsLine(result) });
+          const { result: heard, found: delay } = weighRun(result);
+          played.current += heard.totalSteps;
+          setVerdict({ v: { passed: heard.accuracy >= 0.85, message: 'Your own practice. Nothing is recorded.', aside: delay?.words, learned: false }, stats: statsLine(heard) });
         } else {
           setVerdict({ v: { passed: true, message: 'That is how it goes.', learned: false }, stats: 'Continue to hear it again, or choose what to play in Plan and options.' });
         }
@@ -299,6 +351,14 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
         const out = applyResult(info, state, task, null);
         setState(out.state);
         setSong(songId, out.state);
+        setBandOn(false);
+        if (task.mode === 'band') {
+          played.current += score.steps.length;
+          setVerdict({ v: out.verdict, stats: '', auto: 6 });
+          over.current = out.verdict.over ?? null;
+          setStage('verdict');
+          return;
+        }
         setRun((r) => r + 1);
         return;
       }
@@ -316,7 +376,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
         judge(result);
       }
     },
-    [free, info, judge, modelOnce, setSong, songId, state, task],
+    [free, info, judge, modelOnce, score, setSong, songId, state, task],
   );
 
   const onTake = useCallback((blob: Blob) => {
@@ -339,6 +399,8 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
       setTake(null);
       setModelOnce(false);
       setOptions(false);
+      setBandOn(false);
+      over.current = null;
       setStage('play');
       setRun((r) => r + 1);
     },
@@ -378,7 +440,12 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   const plan = useMemo(() => planOutline(info, state), [info, state]);
   const title = free ? 'Your own practice' : modelOnce ? 'Listen' : (task?.title ?? '');
   const prompt = free ? 'You choose what to play. The coach waits until you switch back.' : modelOnce ? 'Hear how it goes, then it is your turn again.' : (task?.prompt ?? '');
-  const pattern = shown?.simple ? simpleStrum(song.time) : song.strum;
+  const pattern = song.kind === 'strum' && shown ? strumShown(song, shown.way) : song.strum;
+  // Now with the band, once more, for a song just learned, at the speed it was learned at.
+  const celebrate = useCallback(() => {
+    stopPlayback();
+    goOn({ ...state, band: { way: 'song', pct: state.held ?? 75 } });
+  }, [goOn, state]);
 
   const playing = stage === 'play' || stage === 'reflect' || stage === 'verdict';
   const wordsToggle = song.lyrics && song.kind === 'strum' && !shown?.change ? { label: words ? 'Chords' : 'Words', onClick: () => setWords((w) => !w) } : null;
@@ -420,7 +487,8 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           </div>
           <ActionBar
             extras={kept ? [{ label: playing2 === 'kept' ? 'Stop' : 'Hear yours', onClick: () => void hearKept(), icon: <Icon.Ear size={20} /> }, { label: 'Share it', onClick: () => void shareKept(), icon: <Icon.Share size={20} /> }] : []}
-            primary={{ label: 'Done', onClick: onClose, auto: 15 }}
+            skip={song.kind === 'strum' ? { label: 'Done', onClick: onClose } : null}
+            primary={song.kind === 'strum' ? { label: 'Now with the band', onClick: celebrate, icon: <Icon.Play size={22} /> } : { label: 'Done', onClick: onClose, auto: 15 }}
           />
         </>
       ) : stage === 'timeup' ? (
@@ -430,7 +498,9 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
             <p className="os-say os-fade-up max-w-2xl">
               {ending === 'kept'
                 ? 'This song is safe in your fingers. It will come back now and then, so it stays there.'
-                : 'That is the time set aside for this song today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'}
+                : ending === 'rest'
+                  ? 'That is what this song needed today. Hands go on learning after you put the guitar down, and most of all overnight, so the next step will be easier when it comes round again.'
+                  : 'That is the time set aside for this song today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'}
             </p>
           </div>
           <ActionBar again={{ label: ending === 'kept' ? 'Play it again' : 'Keep going', onClick: proceed }} primary={{ label: 'Finish', onClick: onClose, auto: 10 }} />
@@ -460,8 +530,9 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
               <PlaySurface
                 score={score}
                 melody={melody}
-                mode={shown.mode}
+                mode={shown.mode === 'band' ? 'listen' : shown.mode}
                 tempoPct={shown.tempoPct}
+                way={shown.way}
                 display={display}
                 hints="delay"
                 hintMs={6500}
@@ -470,14 +541,15 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
                 runId={`${run}-${free ? 'free' : 'coach'}`}
                 onDone={onDone}
                 onGate={onGate}
-                held={options}
+                held={options || (withBand && !bandOn)}
+                band={withBand ? { feel: song.feel, parts: song.parts, guide, tune: sung ? melody : null } : undefined}
                 veil={stage === 'reflect'}
                 lyrics={song.lyrics}
                 words={words && !shown.change}
                 pattern={pattern}
                 record={shown.mode === 'tempo'}
                 onTake={onTake}
-                leadIn={shown.mode === 'listen' && !modelOnce && !free ? readingMs(prompt) : 350}
+                leadIn={withBand ? 150 : shown.mode === 'listen' && !modelOnce && !free ? readingMs(prompt) : 350}
               />
             )}
           </div>
@@ -485,7 +557,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           {playing && (
             <ActionBar
               extras={[
-                { label: 'Hear it', onClick: hearModel, icon: <Icon.Ear size={20} /> },
+                withBand && stage === 'play' ? null : { label: 'Hear it', onClick: hearModel, icon: <Icon.Ear size={20} /> },
                 stage === 'verdict' && take ? { label: playing2 === 'mine' ? 'Stop' : 'Hear yours', onClick: hearMine, icon: <Icon.Record size={20} /> } : null,
                 wordsToggle,
                 { label: free ? 'Own practice' : 'Plan', onClick: openOptions, icon: <Icon.Steps size={20} /> },
@@ -502,7 +574,9 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
               primary={
                 stage === 'verdict'
                   ? { label: 'Continue', onClick: proceed, auto: free ? undefined : verdict?.auto }
-                  : stage === 'play' && gate
+                  : stage === 'play' && withBand && !bandOn && !options
+                    ? { label: 'Start', onClick: () => setBandOn(true), icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' }
+                    : stage === 'play' && gate
                     ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: song.kind === 'melody' ? 'or play one note' : 'or strum once' }
                     : null
               }
@@ -565,7 +639,9 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
                 </Button>
               </div>
             ) : (
-              <p className="mt-4 text-[1.1rem] leading-relaxed text-os-muted">The coach moves you along this as each step holds. A clean run moves on at once. Tap any step to go straight to it: what comes before it is taken as known.</p>
+              <p className="mt-4 text-[1.1rem] leading-relaxed text-os-muted">
+                {info.kind === 'strum' ? 'The beat for each step is set from how long your chord changes take, and quickens as they do. ' : ''}Tap any step to go straight to it, and what comes before it is taken as known.
+              </p>
             )}
           </>
         )}
@@ -577,7 +653,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
               <Segmented
                 value={free ? 'me' : 'coach'}
                 onChange={(v) => {
-                  setFree(v === 'me' ? { section: -1, mode: 'wait', tempoPct: 70, simple: song.kind === 'strum' } : null);
+                  setFree(v === 'me' ? { section: -1, mode: 'wait', tempoPct: 70, way: song.kind === 'strum' ? 'beat' : 'song' } : null);
                   setVerdict(null);
                   setTake(null);
                   setStage('play');
@@ -611,11 +687,12 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
                   <div className="flex items-center justify-between gap-4">
                     <span className="font-medium">Strum</span>
                     <Segmented
-                      value={free.simple ? 'simple' : 'song'}
-                      onChange={(v) => setFree({ ...free, simple: v === 'simple' })}
+                      value={free.way === 'beat' && info.plain ? 'song' : free.way}
+                      onChange={(v) => setFree({ ...free, way: v })}
                       options={[
-                        { value: 'simple', label: 'Once a beat' },
-                        { value: 'song', label: 'The song\'s pattern' },
+                        { value: 'bar' as StrumWay, label: 'Once a bar' },
+                        ...(info.plain ? [] : [{ value: 'beat' as StrumWay, label: 'Every beat' }]),
+                        { value: 'song' as StrumWay, label: info.plain ? 'Every beat' : "The song's strum" },
                       ]}
                     />
                   </div>

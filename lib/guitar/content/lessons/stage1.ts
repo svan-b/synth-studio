@@ -131,6 +131,12 @@ export const STAGE1: Lesson[] = [
         why: 'People keep time more steadily to a sound than to a flashing light, so the beat here is a click you hear.',
       },
       {
+        kind: 'band',
+        text: 'Now the whole of it, with a band. They keep the beat and play the tune, and you are the guitar.',
+        music: { song: 'first-light' },
+        tempoPct: 100,
+      },
+      {
         kind: 'say',
         title: 'About your fingertips',
         text: 'For the first two or three weeks your fingertips will be tender. That is them toughening up, and it passes.\n\nStop **before** it hurts, and come back tomorrow. Short sessions on most days toughen them faster than long ones now and then.',
@@ -259,16 +265,23 @@ export const STAGE1: Lesson[] = [
       },
       {
         kind: 'play',
-        text: 'Now with a slow beat, one strum on each click. Keep strumming even if a change is not quite ready.',
+        text: 'Now with a beat. Strum once on the first count of each bar, and use the rest of the bar to move to the next chord.',
         music: { song: 'skip-to-my-lou', from: 1, to: 8 },
         display: 'chart',
         mode: 'tempo',
+        way: 'bar',
         tempoPct: 65,
+        why: 'One strum a bar is how many guitar teachers start a new song. It gives you time to make each change well. The strums in between come later, once the changes are ready for them.',
+      },
+      {
+        kind: 'band',
+        text: 'And now the whole song, with the band behind you. They play the tune, and you are the guitar.',
+        music: { song: 'skip-to-my-lou' },
       },
       {
         kind: 'say',
         title: 'You played a song',
-        text: 'That is a real song, on a real guitar, in your first week. It will come back in your practice until it is easy, and then now and then so it stays with you.',
+        text: 'That is a real song, on a real guitar, with a band. It will come back in your practice until it is easy, and then now and then so it stays with you.',
       },
     ],
   },
@@ -334,6 +347,11 @@ export const STAGE1: Lesson[] = [
         text: 'Play each new chord once, in your own time.',
         music: { song: 'happy-birthday' },
         display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now **Happy Birthday** with the band. They play the tune, and you can sing it too.',
+        music: { song: 'happy-birthday' },
       },
       {
         kind: 'say',

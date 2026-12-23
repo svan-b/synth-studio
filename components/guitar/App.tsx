@@ -7,6 +7,7 @@ import { getLesson, lessonUnlocked, songInfo } from '@/lib/guitar/content/catalo
 import { listener } from '@/lib/guitar/input/listen';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { currentSong, planDay, type Block } from '@/lib/guitar/learn/planner';
+import { inSet, setWords } from '@/lib/guitar/learn/songbook';
 import { daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
 import { isNative, onWake, setReminder } from '@/lib/guitar/native/bridge';
 import { dayKey } from '@/lib/guitar/util/emitter';
@@ -62,7 +63,7 @@ function BlockActivity({ block, onClose }: { block: Block; onClose: () => void }
   if (block.kind === 'tune') return <TuneActivity onClose={onClose} />;
   if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} onClose={onClose} />;
   if (block.kind === 'song') return <SongRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
-  if (block.kind === 'band') return <BandRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
+  if (block.kind === 'band') return <BandRoom songId={block.id} set={block.set} minutes={block.minutes} onClose={onClose} />;
   return <Drill kind={block.id} onClose={onClose} />;
 }
 
@@ -97,6 +98,13 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
       if (to > from) rows.push([info.title, `${from} to ${to} percent learned`]);
     }
   }
+  // What was played with the band, in the order it was planned, and any song that became theirs that way.
+  const withBand = Array.from(new Set(parts.flatMap((b) => (b.kind === 'band' ? (b.set ?? [b.id]) : [])))).filter((id) => (now.plays[id]?.times ?? 0) > (before.plays[id]?.times ?? 0));
+  if (withBand.length > 0) rows.push(['With the band', setWords(withBand)]);
+  for (const id of withBand) {
+    const known = (s: Snapshot) => inSet(id, s.songs, s.plays, s.speeds);
+    if (known(now) && !known(before) && now.songs[id]?.learned !== true) rows.push([songInfo(id).title, 'On your set list']);
+  }
   for (const [key, rec] of Object.entries(now.changes)) {
     const old = before.changes[key]?.best ?? 0;
     if (rec.best > old && old > 0) {
@@ -116,7 +124,8 @@ function tomorrow(): string | null {
   const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song') ?? day.blocks.find((b) => b.kind === 'band');
   if (!first) return null;
   if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
-  return day.held === 'songs' ? `Tomorrow carries on with ${first.title}. The next lesson waits until your songs are further along.` : `Tomorrow carries on with ${first.title}.`;
+  const then = day.comesIn === 1 ? ', and a new lesson comes the time after' : '';
+  return first.kind === 'band' && first.set ? `Tomorrow there is a set to play, ${setWords(first.set)}${then}.` : `Tomorrow carries on with ${first.title}${then}.`;
 }
 
 /** Runs the parts of a daily session one after another. */
@@ -172,7 +181,10 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
     setBetween(false);
   }, [blocks, index, setSessionAt]);
   /** Leave a part out and look at the next. */
-  const skipPart = useCallback(() => setIndex((i) => i + 1), []);
+  const skipPart = useCallback(() => {
+    setBlocks((list) => list.map((b, i) => (i === index ? { ...b, skipped: true } : b)));
+    setIndex((i) => i + 1);
+  }, [index]);
   // A lesson that follows on from one not yet done cannot be reached by skipping the one before it.
   const after = blocks[index + 1];
   const canSkip = !after || after.kind !== 'lesson' || lessonUnlocked(after.id, (id) => lessons[id]?.done === true);
@@ -242,8 +254,8 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
               </p>
             </div>
             <div className="flex items-center gap-3" aria-hidden>
-              {blocks.map((_, i) => (
-                <span key={i} className={`h-4 rounded-full ${i < index ? 'w-4 bg-os-ok' : i === index ? 'w-12 bg-os-ink' : 'w-4 bg-os-line'}`} />
+              {blocks.map((b, i) => (
+                <span key={i} className={`h-4 rounded-full ${i === index ? 'w-12 bg-os-ink' : i < index && !b.skipped ? 'w-4 bg-os-ok' : 'w-4 bg-os-line'}`} />
               ))}
             </div>
           </div>
@@ -395,7 +407,7 @@ export default function App() {
       {activity?.kind === 'tune' && <TuneActivity onClose={close} />}
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} opened={activity.opened} onClose={close} />}
       {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
-      {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} onClose={close} />}
+      {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} set={activity.set} onClose={close} />}
       {activity?.kind === 'edit' && (
         <SongEditor
           key={activity.id ?? 'new'}

@@ -51,6 +51,11 @@ export const STAGE6: Lesson[] = [
         music: { song: 'hillside' },
         display: 'chart',
       },
+      {
+        kind: 'band',
+        text: 'Now **Hillside** with the band.',
+        music: { song: 'hillside' },
+      },
     ],
   },
   {
@@ -92,6 +97,11 @@ export const STAGE6: Lesson[] = [
         text: 'Play each new chord once, in your own time, all twelve bars.',
         music: { song: 'twelve-bar-blues' },
         display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now the blues with the band. Twelve bars, from the first A7 round to the last E7.',
+        music: { song: 'twelve-bar-blues' },
       },
     ],
   },

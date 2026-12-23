@@ -9,13 +9,16 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { hasSong, isBuiltIn, setOwnSongs } from '../content/catalog';
+import { getSong, hasSong, isBuiltIn, plainStrum, setOwnSongs, songFit, songInfo, songScore } from '../content/catalog';
 import type { Song } from '../content/types';
+import type { ChangeStat } from '../engine/follow';
+import { changeRoom, type StrumWay } from '../music/score';
 import { saveCopy, savedCopy } from '../native/bridge';
 import { dayKey, daysBetween } from '../util/emitter';
-import type { SongState } from './coach';
+import { fitState, type SongState } from './coach';
+import { fromMinutes, noteChanges, noteMinute, noteRun, pairKey, roomFor, type HandLog } from './hands';
 import type { Block } from './planner';
-import { BAND_STEPS } from './songbook';
+import { bandNext, setWords } from './songbook';
 import { newCard, review, type Outcome, type StoredCard } from './srs';
 
 export type Experience = 'new' | 'some' | 'returning';
@@ -43,7 +46,7 @@ export interface Settings {
   volume: number;
   clickVolume: number;
   metronome: boolean;
-  /** Extra delay found by the timing check, in milliseconds. */
+  /** Extra delay in hearing the guitar, in milliseconds, found by the timing check or from the playing itself. */
   latencyMs: number;
   /** Chord pictures drawn for a guitar held the other way round. */
   leftHanded: boolean;
@@ -59,6 +62,8 @@ export interface Settings {
   bandVolume?: number;
   /** The app's own guitar strums along with the band, to follow. */
   guide?: boolean;
+  /** The band plays the song's tune over the chords. Off, the tune is left for the learner to sing. */
+  tune?: boolean;
 }
 
 export interface LessonProgress {
@@ -111,10 +116,14 @@ export interface PlayRecord {
   /** Times played through with the band. */
   times: number;
   lastOn: string;
+  /** How much of the strum to offer next. Left out in records from before there was a choice of three, when it was a strum on every beat or the song's own. */
+  way?: StrumWay;
   /** Percent of the song's speed to offer next. */
   pct: number;
-  /** The fastest speed, in percent, at which it felt good. 0 until it has. */
+  /** The fastest speed, in percent, at which it felt good with a strum on every beat or more. 0 until it has. */
   best: number;
+  /** The same, with one strum a bar. */
+  bar?: number;
   /** Times it felt good at the speed it is at now. */
   good: number;
 }
@@ -149,6 +158,8 @@ interface State {
   days: Record<string, DayLog>;
   drills: Record<string, DrillState>;
   changes: Record<string, ChangeRecord>;
+  /** How long each chord change takes the learner now, which sets the beat of everything they play in time. */
+  hands: HandLog;
   recordings: Record<string, SongRecordings>;
   /** The day the guitar was last tuned with the app. */
   tunedOn: string | null;
@@ -168,8 +179,11 @@ interface State {
   /**
    * A song was played through with the band at `pct` percent of its speed, and this is how it felt.
    * `whole` is false when only one part of it was played: that moves the speed, but does not make it one of the learner's songs.
+   * `way` is how much of the strum was played.
    */
-  recordPlay: (id: string, pct: number, felt: 'rough' | 'nearly' | 'good', whole?: boolean) => PlayRecord;
+  recordPlay: (id: string, pct: number, felt: 'rough' | 'nearly' | 'good', whole?: boolean, way?: StrumWay) => PlayRecord;
+  /** Chord changes were made: in the learner's own time, each with how long it took, or with a beat, each with whether it came in time. */
+  noteHands: (changes: ChangeStat[]) => void;
   /** A piece was played cleanly at this speed. Returns whether it is a new best, and the best before. */
   recordSpeed: (id: string, bpm: number) => { best: boolean; before: number };
   /** Choose a song to learn, or let it go. */
@@ -215,6 +229,7 @@ const defaultSettings: Settings = {
   reminder: false,
   bandVolume: 0.8,
   guide: true,
+  tune: true,
 };
 
 /** The text size in use: the chosen one, or what the older setting meant. */
@@ -222,10 +237,7 @@ export function textSizeOf(settings: Settings): 0 | 1 | 2 {
   return settings.textSize ?? (settings.bigText ? 1 : 0);
 }
 
-/** The key a pair of chords is kept under, the same whichever way round. */
-export function pairKey(a: string, b: string): string {
-  return [a, b].sort().join('|');
-}
+export { pairKey };
 
 /** Is this a saved copy the app can read? */
 function readable(value: string): boolean {
@@ -248,6 +260,26 @@ function keepAside(name: string, value: string): void {
 
 function record<T>(value: Record<string, T> | undefined | null): Record<string, T> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+/** How quick the learner's hands are. Progress saved before the times were kept still has the minutes of changes, which say the same thing. */
+function handsFrom(hands: unknown, changes: unknown): HandLog {
+  const kept = record(hands as HandLog | undefined);
+  return Object.keys(kept).length > 0 ? kept : fromMinutes(record(changes as Record<string, ChangeRecord> | undefined));
+}
+
+/** Songs under way, brought onto the ladder as it is now. One this version does not know is kept as it stands. */
+function songsFrom(value: unknown): Record<string, SongState> {
+  const all = record(value as Record<string, SongState> | undefined);
+  const out: Record<string, SongState> = {};
+  for (const id of Object.keys(all)) {
+    try {
+      out[id] = hasSong(id) ? fitState(songInfo(id), all[id]) : all[id];
+    } catch {
+      out[id] = all[id];
+    }
+  }
+  return out;
 }
 
 /** The learner's own songs out of a saved copy: only entries that look like songs, under their own kind of id. */
@@ -347,6 +379,7 @@ export const useGuitar = create<State>()(
       days: {},
       drills: {},
       changes: {},
+      hands: {},
       recordings: {},
       tunedOn: null,
       sessionDoneOn: null,
@@ -373,20 +406,38 @@ export const useGuitar = create<State>()(
           delete speeds[id];
           return { mySongs, songs, plays, speeds, picked: s.picked.filter((x) => x !== id) };
         }),
-      recordPlay: (id, pct, felt, whole = true) => {
+      recordPlay: (id, pct, felt, whole = true, way = 'song') => {
         const prev = get().plays[id] ?? { times: 0, lastOn: dayKey(), pct, best: 0, good: 0 };
-        const good = felt === 'good' ? (prev.pct === pct ? prev.good + 1 : 1) : 0;
-        // Felt good twice at a speed: the next step up next time. Rough: the step below. Otherwise the same again.
-        // The speed only ever moves along the steps the band offers.
-        const up = BAND_STEPS.find((p) => p > pct);
-        const down = BAND_STEPS.filter((p) => p < pct).pop();
-        let next = pct;
-        if (felt === 'good' && good >= 2 && up !== undefined) next = up;
-        if (felt === 'rough' && down !== undefined) next = down;
-        const rec: PlayRecord = { times: prev.times + 1, lastOn: dayKey(), pct: next, best: felt === 'good' && whole ? Math.max(prev.best, pct) : prev.best, good: next === pct ? good : 0 };
-        set((s) => ({ plays: { ...s.plays, [id]: rec } }));
+        const same = prev.pct === pct && (prev.way ?? way) === way;
+        const good = felt === 'good' ? (same ? prev.good + 1 : 1) : 0;
+        const strummed = hasSong(id) && getSong(id).kind === 'strum';
+        let hands = get().hands;
+        if (strummed && felt === 'good' && whole) {
+          // Nobody listens while the band plays, but a song that felt good from start to finish had its changes made in the time it gave.
+          const quarter = 6000 / (getSong(id).tempo * pct);
+          const day = dayKey();
+          hands = noteRun(hands, changeRoom(roomFor(songScore(id, way), hands, 60 / quarter)).map((c) => ({ from: c.from, to: c.to, measure: 0, state: 'ok' as const, room: c.beats * quarter })), day);
+        }
+        const next = bandNext({ way, pct }, felt, good, strummed ? { plain: plainStrum(getSong(id)), fit: songFit(id, hands) } : { speedOnly: true });
+        const held = felt === 'good' && whole;
+        const rec: PlayRecord = {
+          times: prev.times + 1,
+          lastOn: dayKey(),
+          way: next.way,
+          pct: next.pct,
+          best: held && way !== 'bar' ? Math.max(prev.best, pct) : prev.best,
+          bar: held && way === 'bar' ? Math.max(prev.bar ?? 0, pct) : prev.bar,
+          good: next.pct === pct && next.way === way ? good : 0,
+        };
+        set((s) => ({ plays: { ...s.plays, [id]: rec }, hands }));
         return rec;
       },
+      noteHands: (changes) =>
+        set((s) => {
+          const day = dayKey();
+          const hands = noteRun(noteChanges(s.hands, changes, day), changes, day);
+          return hands === s.hands ? {} : { hands };
+        }),
       recordSpeed: (id, bpm) => {
         const prev = get().speeds[id];
         const before = prev?.best ?? 0;
@@ -460,7 +511,7 @@ export const useGuitar = create<State>()(
         const history = (prev?.history ?? []).filter(([d]) => d !== today);
         const todayBest = Math.max(count, (prev?.history ?? []).find(([d]) => d === today)?.[1] ?? 0);
         history.push([today, todayBest]);
-        set((s) => ({ changes: { ...s.changes, [key]: { best: Math.max(before, count), history: history.slice(-60) } } }));
+        set((s) => ({ changes: { ...s.changes, [key]: { best: Math.max(before, count), history: history.slice(-60) } }, hands: noteMinute(s.hands, a, b, count, today) }));
         return { best: count > before && before > 0, before };
       },
       markTuned: () => set({ tunedOn: dayKey() }),
@@ -482,11 +533,12 @@ export const useGuitar = create<State>()(
           // How this iPad hears and reminds belongs to this iPad, not to the one the backup came from.
           settings: { ...defaultSettings, ...(data.settings ?? {}), latencyMs: here.latencyMs, reminder: here.reminder },
           lessons: record(data.lessons),
-          songs: only(record(data.songs), hasSong),
+          songs: songsFrom(only(record(data.songs), hasSong)),
           cards: record(data.cards),
           days: record(data.days),
           drills: record(data.drills),
           changes: record(data.changes),
+          hands: handsFrom(data.hands, data.changes),
           recordings: only(record(data.recordings), hasSong),
           tunedOn: typeof data.tunedOn === 'string' ? data.tunedOn : null,
           sessionDoneOn: typeof data.sessionDoneOn === 'string' ? data.sessionDoneOn : null,
@@ -504,6 +556,7 @@ export const useGuitar = create<State>()(
           days: {},
           drills: {},
           changes: {},
+          hands: {},
           recordings: {},
           tunedOn: null,
           sessionDoneOn: null,
@@ -523,19 +576,23 @@ export const useGuitar = create<State>()(
       // Anything a saved copy lacks takes its usual value, so a setting added later is never missing.
       merge: (saved, current) => {
         const old = (saved ?? {}) as Partial<State>;
+        const mine = ownSongsFrom(old.mySongs);
+        // The catalog is told of the learner's own songs first, so what is kept about them can be read against them.
+        setOwnSongs(Object.values(mine));
         return {
           ...current,
           ...old,
           profile: { ...current.profile, ...(old.profile ?? {}) },
           settings: { ...current.settings, ...(old.settings ?? {}) },
           lessons: record(old.lessons),
-          songs: record(old.songs),
+          songs: songsFrom(old.songs),
           cards: record(old.cards),
           days: record(old.days),
           drills: record(old.drills),
           changes: record(old.changes),
+          hands: handsFrom(old.hands, old.changes),
           recordings: record(old.recordings),
-          mySongs: ownSongsFrom(old.mySongs),
+          mySongs: mine,
           plays: record(old.plays),
           speeds: record(old.speeds),
           picked: Array.isArray(old.picked) ? old.picked.filter((id) => typeof id === 'string') : [],
@@ -554,6 +611,7 @@ export const useGuitar = create<State>()(
         days: s.days,
         drills: s.drills,
         changes: s.changes,
+        hands: s.hands,
         recordings: s.recordings,
         tunedOn: s.tunedOn,
         sessionDoneOn: s.sessionDoneOn,
@@ -576,11 +634,20 @@ useGuitar.subscribe((s, prev) => {
 useGuitar.subscribe((s, prev) => {
   const at = s.sessionAt;
   if (s.mySongs === prev.mySongs || !at) return;
-  const gone = (b: Block) => (b.kind === 'song' || b.kind === 'band') && prev.mySongs[b.id] !== undefined && s.mySongs[b.id] === undefined;
-  if (!at.blocks.some(gone)) return;
-  const blocks = at.blocks.filter((b) => !gone(b));
+  const gone = (id: string) => prev.mySongs[id] !== undefined && s.mySongs[id] === undefined;
+  const without = (b: Block): Block | null => {
+    if (b.kind === 'band' && b.set) {
+      const set = b.set.filter((id) => !gone(id));
+      if (set.length === b.set.length) return b;
+      return set.length > 0 ? { ...b, id: set[0], set, detail: `${setWords(set)}, with the band` } : null;
+    }
+    return (b.kind === 'song' || b.kind === 'band') && gone(b.id) ? null : b;
+  };
+  const left = at.blocks.map(without);
+  if (left.every((b, i) => b === at.blocks[i])) return;
+  const blocks = left.filter((b): b is Block => b !== null);
   // The place moves back by the parts taken out ahead of it.
-  const index = at.index - at.blocks.slice(0, at.index).filter(gone).length;
+  const index = at.index - left.slice(0, at.index).filter((b) => b === null).length;
   useGuitar.setState({ sessionAt: blocks.length > 0 ? { ...at, blocks, index } : null });
 });
 
@@ -605,6 +672,7 @@ export function exportData(): string {
       days: s.days,
       drills: s.drills,
       changes: s.changes,
+      hands: s.hands,
       recordings: s.recordings,
       tunedOn: s.tunedOn,
       sessionDoneOn: s.sessionDoneOn,

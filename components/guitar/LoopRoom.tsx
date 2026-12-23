@@ -20,7 +20,7 @@ import { getSong, songScore } from '@/lib/guitar/content/catalog';
 import { notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { useFocus } from './Stage';
-import { useListening, usePracticeTimer, useWakeLock } from './hooks';
+import { readingMs, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
 import { ActionBar, StageMessage, type PrimaryAction } from './Stage';
@@ -68,17 +68,19 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
   }, []);
 
   const onDone = useCallback(
-    (result: FollowResult | null) => {
+    (raw: FollowResult | null) => {
       if (hearing) {
         setHearing(false);
         setRun((r) => r + 1);
         return;
       }
-      if (!result) return;
-      if (notAttempted(result)) {
+      if (!raw) return;
+      if (notAttempted(raw)) {
         setRun((r) => r + 1);
         return;
       }
+      const { result, found: delay } = weighRun(raw);
+      const also = (sub: string | null) => [sub, delay?.words].filter(Boolean).join(' ') || null;
       if (stage === 'notes') {
         const ok = result.accuracy >= 0.7;
         if (ok) instrument.chime();
@@ -107,7 +109,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
         setVerdict({
           ok: true,
           text: reached ? `Clean at ${bpm}. That is the speed it is written at.` : top ? `Clean again at ${bpm}, its full speed.` : best && before > 0 ? `Clean at ${bpm}. A new best, up from ${before}.` : `Clean at ${bpm}.`,
-          sub: reached ? 'It is yours now, and on your set list.' : top ? null : `Next, ${up}.`,
+          sub: also(reached ? 'It is yours now, and on your set list.' : top ? null : `Next, ${up}.`),
           go: up > bpm ? 'Again, faster' : 'Again',
         });
         setBpm(up);
@@ -125,7 +127,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
                 : !heardOk
                   ? `You were in time at ${bpm}, but I could not make out every note. Pick each one a little more firmly.`
                   : `The ${what} were there at ${bpm}, a little off the click.`,
-          sub: down < bpm ? `Back to ${down} for a moment.` : 'Same speed again.',
+          sub: also(down < bpm ? `Back to ${down} for a moment.` : 'Same speed again.'),
           go: 'Again',
         });
         setBpm(down);
@@ -136,7 +138,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
 
   const best = Math.max(kept, today);
   const primary: PrimaryAction | null = verdict
-    ? { label: verdict.go, onClick: next, auto: 3 }
+    ? { label: verdict.go, onClick: next, auto: Math.max(3, readingMs(`${verdict.text} ${verdict.sub ?? ''}`) / 1000) }
     : gate && !hearing
       ? { label: 'Start', onClick: gate, icon: <Icon.Play size={22} />, hint: strummed ? 'or strum once' : 'or play one note' }
       : null;

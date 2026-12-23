@@ -9,7 +9,7 @@ import { Follower } from '@/lib/guitar/engine/follow';
 import { listener } from '@/lib/guitar/input/listen';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { milestones } from '@/lib/guitar/learn/milestones';
-import { DRILL_LABEL, DRILL_LESSON, SONGS_IN_HAND, planDay, planMinutes, type Block, type DrillKind } from '@/lib/guitar/learn/planner';
+import { DRILL_LABEL, DRILL_LESSON, planDay, planMinutes, sessionLeft, type Block, type DrillKind } from '@/lib/guitar/learn/planner';
 import { ERAS, eraLabel } from '@/lib/guitar/learn/songbook';
 import { canSpeak, speak, stopSpeaking } from '@/lib/guitar/audio/speech';
 import { daysAway, daysPlayed, daysThisWeek, exportData, readBackup, textSizeOf, totalMinutes, useGuitar, type ThemeChoice } from '@/lib/guitar/learn/store';
@@ -28,8 +28,8 @@ export type Activity =
   | { kind: 'lesson'; id: string }
   | { kind: 'song'; id: string; minutes?: number }
   | { kind: 'drill'; id: DrillKind }
-  /** A song played along with the band, with nobody listening. */
-  | { kind: 'band'; id: string }
+  /** A song played along with the band, with nobody listening, or a set of them. */
+  | { kind: 'band'; id: string; set?: string[] }
   /** A piece played round and round, a little faster each clean time. */
   | { kind: 'loop'; id: string }
   /** Writing in a song of the learner's own, or changing one. */
@@ -93,29 +93,29 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const sessionDoneOn = useGuitar((s) => s.sessionDoneOn);
   const sessionAt = useGuitar((s) => s.sessionAt);
   const doneToday = sessionDoneOn === today;
+  const isDone = (id: string) => lessons[id]?.done === true;
   // A session begun earlier today and left part way is carried on from where it stopped.
-  const resume = !doneToday && sessionAt && sessionAt.day === today && sessionAt.index > 0 && sessionAt.index < sessionAt.blocks.length ? sessionAt : null;
+  const resume = doneToday ? null : sessionLeft(sessionAt, today, isDone);
   // The plan is made again when the day changes, as when the iPad has sat overnight with the app open.
   const day = useMemo(
     () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, again: doneToday, now: new Date(today + 'T12:00:00') }),
     [profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, doneToday, today],
   );
-  const plan = day.blocks;
+  // It is shown as it was begun, so the list and the button speak of the same parts.
+  const plan = resume ? resume.blocks : day.blocks;
+  const nextPart = resume ? resume.index : 0;
+  const toGo = planMinutes(plan.slice(nextPart));
   const minutesToday = Math.round((days[today]?.seconds ?? 0) / 60);
   const week = daysThisWeek(days);
   const playedThisWeek = week.filter(Boolean).length;
   const away = daysAway(days);
   const firstTime = Object.keys(lessons).length === 0 && Object.keys(days).length === 0;
   const tip = TIPS[Math.floor(new Date(today + 'T12:00:00').getTime() / 86400000) % TIPS.length];
-  const isDone = (id: string) => lessons[id]?.done === true;
   const upNext = day.upNext;
   const offerLesson = upNext !== undefined && day.held !== null && !firstTime;
-  const toLearn = Math.max(1, day.waiting.length - SONGS_IN_HAND + 1);
   const whyHeld =
     day.held === 'songs'
-      ? `You have ${word(day.waiting.length)} songs still to learn, so today is for them. A new lesson comes once ${toLearn === 1 ? 'one of them is' : `${word(toLearn)} of them are`} learned${
-          day.comesIn === null ? '' : day.comesIn === 1 ? ', or after one more day of practice at the latest' : `, or after ${word(day.comesIn)} more days of practice at the latest`
-        }.`
+      ? `You have ${word(day.waiting.length)} songs under way, so today is for them. A new lesson comes ${day.comesIn === null || day.comesIn <= 1 ? 'the next time you play' : `after ${word(day.comesIn)} days with them, today included`}.`
       : day.held === 'turn'
         ? `With ${profile.minutes} minutes a day, lessons and songs take the days in turn, and today is the songs'.`
         : 'The course moves at one new lesson a day at most, because that is what holds best.';
@@ -124,6 +124,7 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
     return Array.from({ length: 7 }, (_, i) => new Date(base.getTime() - (6 - i) * 86400000).toLocaleDateString(undefined, { weekday: 'narrow' }));
   }, [today]);
   const when = timeWords(profile.playAt);
+  const session: Activity = resume ? { kind: 'session', blocks: resume.blocks, from: resume.index, opened: resume.opened } : { kind: 'session', blocks: plan };
 
   return (
     <Page title={greeting()} subtitle={new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}>
@@ -147,7 +148,9 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
                   ? 'Rest is part of learning. Come back tomorrow. If you want more today, this is extra practice with nothing new in it.'
                   : firstTime
                     ? `About ${planMinutes(plan)} minutes. By the end you will have played your first chord.`
-                    : `About ${planMinutes(plan)} minutes, in ${plan.length} ${plan.length === 1 ? 'part' : 'parts'}.`}
+                    : resume
+                      ? `Begun earlier today, with about ${toGo} ${toGo === 1 ? 'minute' : 'minutes'} to go.`
+                      : `About ${planMinutes(plan)} minutes, in ${plan.length} ${plan.length === 1 ? 'part' : 'parts'}.`}
               </p>
             </div>
             {doneToday && (
@@ -158,34 +161,41 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
           </div>
           <ol className="mt-5 space-y-2">
             {plan.map((b, i) => {
-              const waits = b.kind === 'lesson' && !lessonUnlocked(b.id, isDone);
+              const behind = i < nextPart;
+              const played = behind && !b.skipped;
+              const waits = !behind && b.kind === 'lesson' && !lessonUnlocked(b.id, isDone);
               return (
                 <li key={`${b.kind}-${b.id}-${i}`}>
                   <button
                     disabled={waits}
                     onClick={() =>
                       onStart(
-                        b.kind === 'lesson'
-                          ? { kind: 'lesson', id: b.id }
-                          : b.kind === 'song'
-                            ? { kind: 'song', id: b.id, minutes: b.minutes }
-                            : b.kind === 'band'
-                              ? { kind: 'band', id: b.id }
-                              : b.kind === 'tune'
-                                ? { kind: 'tune' }
-                                : { kind: 'drill', id: b.id },
+                        // The part the session is at carries the session on.
+                        resume && i === nextPart
+                          ? session
+                          : b.kind === 'lesson'
+                            ? { kind: 'lesson', id: b.id }
+                            : b.kind === 'song'
+                              ? { kind: 'song', id: b.id, minutes: b.minutes }
+                              : b.kind === 'band'
+                                ? { kind: 'band', id: b.id, set: b.set }
+                                : b.kind === 'tune'
+                                  ? { kind: 'tune' }
+                                  : { kind: 'drill', id: b.id },
                       )
                     }
                     className="flex w-full items-center gap-4 rounded-2xl bg-os-bg px-4 py-3.5 text-left active:bg-os-raised"
                   >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-os-surface text-os-muted">{waits ? <Icon.Lock size={18} /> : BLOCK_ICON[b.kind]}</span>
+                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${played ? 'bg-os-ok text-white' : 'bg-os-surface text-os-muted'}`}>
+                      {waits ? <Icon.Lock size={18} /> : played ? <Icon.Check size={20} /> : BLOCK_ICON[b.kind]}
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[1.15rem] font-semibold">
                         {i + 1}. {b.title}
                       </span>
-                      <span className="block truncate text-[15px] text-os-muted">{waits ? 'Follows on from the lesson before it' : b.detail}</span>
+                      <span className="block truncate text-[15px] text-os-muted">{waits ? 'Follows on from the lesson before it' : played ? 'Done' : behind ? 'Skipped' : b.detail}</span>
                     </span>
-                    <span className="shrink-0 text-[15px] tabular-nums text-os-muted">{b.minutes} min</span>
+                    {!behind && <span className="shrink-0 text-[15px] tabular-nums text-os-muted">{b.minutes} min</span>}
                   </button>
                 </li>
               );
@@ -195,7 +205,7 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
             <Button
               size="lg"
               className="mt-6 w-full"
-              onClick={() => onStart(resume ? { kind: 'session', blocks: resume.blocks, from: resume.index, opened: resume.opened } : { kind: 'session', blocks: plan })}
+              onClick={() => onStart(session)}
               icon={<Icon.Play size={22} />}
             >
               {doneToday ? 'Practise some more' : resume ? `Carry on, part ${resume.index + 1} of ${resume.blocks.length}` : firstTime ? 'Begin' : 'Start session'}
@@ -222,10 +232,10 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
               <div className="font-semibold">This week</div>
               <div className="text-[15px] text-os-muted">{playedThisWeek === 0 ? 'Not yet' : `${word(playedThisWeek)} ${playedThisWeek === 1 ? 'day' : 'days'}`}</div>
             </div>
-            <div className="mt-3 flex justify-between">
+            <div className="mt-3 grid grid-cols-7 gap-1">
               {week.map((p, i) => (
-                <div key={i} className="flex flex-col items-center gap-1">
-                  <span className={`flex h-8 w-8 items-center justify-center rounded-full ${p ? 'bg-os-ok text-white' : i === 6 ? 'border-2 border-dashed border-os-line' : 'bg-os-raised'}`}>{p && <Icon.Check size={16} />}</span>
+                <div key={i} className="flex min-w-0 flex-col items-center gap-1">
+                  <span className={`flex aspect-square w-full max-w-8 items-center justify-center rounded-full ${p ? 'bg-os-ok text-white' : i === 6 ? 'border-2 border-dashed border-os-line' : 'bg-os-raised'}`}>{p && <Icon.Check size={16} />}</span>
                   <span className="text-xs font-semibold text-os-faint">{dayNames[i]}</span>
                 </div>
               ))}
@@ -804,7 +814,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
         <Row title="Sound check" text="Hear the app's guitar and its click, and set the iPad's volume. No guitar needed.">
           <SoundCheck />
         </Row>
-        <Row title="Timing check" text={timing ?? 'Four clicks count in, then strum once on each click. The app allows for any delay in hearing you.'}>
+        <Row title="Timing check" text={timing ?? 'The app finds any delay in hearing you as you play. To set it at once, wait for four clicks, then strum once on each click.'}>
           <TimingCheck
             onDone={(outcome) => {
               if ('problem' in outcome) {

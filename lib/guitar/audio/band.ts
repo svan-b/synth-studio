@@ -1,5 +1,6 @@
 /**
- * The band that plays along: a drummer and a bass player.
+ * The band that plays along: a drummer, a bass player, and a voice for the
+ * tune.
  *
  * Two chords strummed alone are two chords. The same two chords over a kick,
  * a backbeat and a bass line are a song, and playing with a rhythm section is
@@ -15,8 +16,8 @@
  *
  * `band` makes the sounds. There are no recordings. Each drum is built from
  * tones and filtered noise, the bass is the plucked string model the guitar
- * uses, and each sound is made once and kept, so playing a hit costs the
- * iPad next to nothing.
+ * uses, the tune is a soft pipe, and each sound is made once and kept, so
+ * playing a hit costs the iPad next to nothing.
  *
  * An iPad's speaker gives almost nothing below about 200 Hz, which is where
  * a kick drum and a bass live. So each low sound also carries something
@@ -49,7 +50,7 @@ export const FEEL_LABEL: Record<Feel, string> = {
   motown: 'Sixties pop',
 };
 
-export type BandVoice = 'kick' | 'snare' | 'rim' | 'hat' | 'openhat' | 'ride' | 'crash' | 'tom' | 'shaker' | 'stick' | 'bass';
+export type BandVoice = 'kick' | 'snare' | 'rim' | 'hat' | 'openhat' | 'ride' | 'crash' | 'tom' | 'shaker' | 'stick' | 'bass' | 'tune';
 
 export interface BandHit {
   /** In quarter notes from the start of the score. Negative during a count in. */
@@ -57,9 +58,9 @@ export interface BandHit {
   voice: BandVoice;
   /** Above 0, up to 1. */
   velocity: number;
-  /** The bass only: its note. */
+  /** The bass and the tune: the note. */
   midi?: number;
-  /** The bass only: how long the note is held, in beats. */
+  /** The bass and the tune: how long the note is held, in beats. */
   beats?: number;
 }
 
@@ -84,7 +85,7 @@ export interface Arrangement {
 
 // ------------------------------------------------------------------- feels
 
-type DrumVoice = Exclude<BandVoice, 'bass'>;
+type DrumVoice = Exclude<BandVoice, 'bass' | 'tune'>;
 
 /**
  * A drum pattern. Each drum has a line with one character for every sixteenth
@@ -965,7 +966,7 @@ function cymbal(rate: number, seconds: number, base: number, seed: number, low: 
  * with a brush. `take` picks one of two versions of the sounds that come
  * again and again, so a row of hats is not one sample repeated.
  */
-export function drumSound(voice: Exclude<BandVoice, 'bass'>, sampleRate: number, opts: { soft?: boolean; take?: number } = {}): Float32Array {
+export function drumSound(voice: Exclude<BandVoice, 'bass' | 'tune'>, sampleRate: number, opts: { soft?: boolean; take?: number } = {}): Float32Array {
   const rate = sampleRate;
   const take = (opts.take ?? 0) % 2;
   const blank = (seconds: number) => new Float32Array(Math.round(seconds * rate));
@@ -1064,6 +1065,72 @@ export function bassSound(midi: number, sampleRate: number): Float32Array {
   return finish(out, rate, 0, PEAK);
 }
 
+/** Seconds a note of the tune can be held. Longer than any note in the songbook lasts at the slowest speed the band plays. */
+const TUNE_SECONDS = 6;
+
+/**
+ * One note of the tune, held. A soft wooden pipe: mostly the note itself,
+ * a few quiet harmonics, a breath at the start, and a vibrato that comes in
+ * once the note has settled, as a singer's does. It is nothing like a guitar
+ * on purpose, so the tune is never taken for the learner's part. It is gentle
+ * rather than bright, for ears that no longer hear the top of a sound, and
+ * low notes are given more harmonics, since an iPad gives little of the note
+ * itself down there.
+ */
+export function tuneSound(midi: number, sampleRate: number): Float32Array {
+  const rate = sampleRate;
+  const n = Math.round(TUNE_SECONDS * rate);
+  const out = new Float32Array(n);
+  const freq = 440 * Math.pow(2, (midi - 69) / 12);
+  // From the E on the top string down, more of the sound goes into the harmonics a small speaker can give.
+  const low = clamp((330 - freq) / 170, 0, 1);
+  const harmonics = [1, 0.3 + 0.35 * low, 0.16 + 0.24 * low, 0.05 + 0.13 * low, 0.03 + 0.07 * low, 0.012 + 0.04 * low];
+  // One turn of the wave is worked out once and read round and round, so a note takes a few thousandths of a second to make.
+  const TURN = 2048;
+  const wave = new Float32Array(TURN + 1);
+  for (let i = 0; i <= TURN; i++) harmonics.forEach((h, k) => (wave[i] += h * Math.sin((TAU * (k + 1) * i) / TURN + k * 0.9)));
+  const perCent = Math.LN2 / 1200;
+  const drift = mulberry32(1300 + midi);
+  let wander = 0;
+  let toward = 0;
+  let at = 0;
+  let scoop = -18;
+  let settle = 0.22;
+  const scoopFall = Math.exp(-1 / (0.035 * rate));
+  const settleFall = Math.exp(-1 / (1.6 * rate));
+  for (let i = 0; i < n; i++) {
+    const t = i / rate;
+    if (i % 2048 === 0) toward = drift() * 2 - 1;
+    wander += (toward - wander) * 0.0004;
+    // The note is reached from just under it, and the vibrato waits until it has been held a while.
+    const depth = t < 0.32 ? 0 : Math.min(1, (t - 0.32) / 0.6);
+    const sway = depth > 0 ? depth * Math.sin(TAU * 5.1 * t) : 0;
+    at += (TURN * freq * (1 + (scoop + 11 * sway + 2.5 * wander) * perCent)) / rate;
+    if (at >= TURN) at -= TURN;
+    const k = at | 0;
+    const x = wave[k] + (wave[k + 1] - wave[k]) * (at - k);
+    const rise = t < 0.05 ? 0.5 - 0.5 * Math.cos((Math.PI * t) / 0.05) : 1;
+    out[i] = x * (1 + 0.06 * sway) * rise * (0.78 + settle);
+    scoop *= scoopFall;
+    settle *= settleFall;
+  }
+  // The breath: a puff as the note is started, and a very little of it all the way through.
+  const air = hiss(n, 1700 + midi);
+  filter(air, rate, 'bandpass', Math.min(2 * freq, 3000), 1.1);
+  const loud = peakOf(air) || 1;
+  let puff = 0.16;
+  const puffFall = Math.exp(-1 / (0.03 * rate));
+  for (let i = 0; i < n; i++) {
+    out[i] += (air[i] / loud) * (puff + 0.012) * Math.min(1, i / (0.008 * rate));
+    puff *= puffFall;
+  }
+  filter(out, rate, 'lowpass', 5200, 0.7);
+  return finish(out, rate, TUNE_DB, PEAK);
+}
+
+/** The tune sits a little above the bass and the backbeat, since it is what the song is known by. */
+const TUNE_DB = 0.5;
+
 // ----------------------------------------------------------------- playing
 
 /** A sound that has been started and has not ended. */
@@ -1091,6 +1158,7 @@ class BandPlayer {
   private ringing: Ringing[] = [];
   private openHats: Ringing[] = [];
   private bassNote: Ringing | null = null;
+  private tuneNote: Ringing | null = null;
   private turns = 0;
   private queue: string[] = [];
   private pumping = false;
@@ -1106,6 +1174,7 @@ class BandPlayer {
       this.ringing = [];
       this.openHats = [];
       this.bassNote = null;
+      this.tuneNote = null;
       this.queue = [];
       this.warmed = false;
     }
@@ -1130,7 +1199,7 @@ class BandPlayer {
     const [name, which] = key.split(':');
     const n = parseInt(which, 10) || 0;
     const rate = ctx.sampleRate;
-    const data = name === 'bass' ? bassSound(n, rate) : name === 'brush' ? drumSound('snare', rate, { soft: true, take: n }) : drumSound(name as DrumVoice, rate, { take: n });
+    const data = name === 'bass' ? bassSound(n, rate) : name === 'tune' ? tuneSound(n, rate) : name === 'brush' ? drumSound('snare', rate, { soft: true, take: n }) : drumSound(name as DrumVoice, rate, { take: n });
     if (data.length === 0) return null;
     const buf = ctx.createBuffer(1, data.length, rate);
     buf.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
@@ -1184,8 +1253,8 @@ class BandPlayer {
   }
 
   /**
-   * Play one hit at an audio time. `midi` and `seconds` are for the bass: its
-   * note, and how long it is held before it is let go.
+   * Play one hit at an audio time. `midi` and `seconds` are for the bass and
+   * the tune: the note, and how long it is held before it is let go.
    */
   play(voice: BandVoice, when: number, velocity: number, midi?: number, seconds?: number): void {
     const ctx = this.context();
@@ -1194,9 +1263,10 @@ class BandPlayer {
     if (!bus) return;
     const v = clamp(velocity, 0, 1);
     if (!(v > 0)) return;
-    if (voice === 'bass' && (midi === undefined || !Number.isFinite(midi))) return;
+    const pitched = voice === 'bass' || voice === 'tune';
+    if (pitched && (midi === undefined || !Number.isFinite(midi))) return;
     const take = TWO_TAKES.includes(voice) ? this.turns++ % 2 : 0;
-    const key = voice === 'bass' ? `bass:${clamp(Math.round(midi as number), 16, 72)}` : voice === 'snare' && v <= BRUSH_BELOW ? `brush:${take}` : `${voice}:${take}`;
+    const key = voice === 'bass' ? `bass:${clamp(Math.round(midi as number), 16, 72)}` : voice === 'tune' ? `tune:${clamp(Math.round(midi as number), 48, 96)}` : voice === 'snare' && v <= BRUSH_BELOW ? `brush:${take}` : `${voice}:${take}`;
     const buf = this.sound(ctx, key);
     if (!buf) return;
     const t = Math.max(when, ctx.currentTime);
@@ -1218,12 +1288,17 @@ class BandPlayer {
       if (this.bassNote) this.damp(this.bassNote, t, 0.012);
       this.bassNote = ring;
     }
+    if (voice === 'tune') {
+      // One voice too. The note before gives way gently, so the line is joined up as a singer joins it.
+      if (this.tuneNote) this.damp(this.tuneNote, t, 0.022);
+      this.tuneNote = ring;
+    }
     source.start(t);
-    if (voice === 'bass' && seconds !== undefined && Number.isFinite(seconds)) {
+    if (pitched && seconds !== undefined && Number.isFinite(seconds)) {
       const hold = Math.max(0.04, seconds);
       if (hold < buf.duration - 0.15) {
-        gain.gain.setTargetAtTime(0, t + hold, 0.03);
-        source.stop(t + hold + 0.25);
+        gain.gain.setTargetAtTime(0, t + hold, voice === 'tune' ? 0.045 : 0.03);
+        source.stop(t + hold + (voice === 'tune' ? 0.4 : 0.25));
       }
     }
     this.ringing.push(ring);
@@ -1236,6 +1311,7 @@ class BandPlayer {
       const i = this.ringing.indexOf(ring);
       if (i >= 0) this.ringing.splice(i, 1);
       if (this.bassNote === ring) this.bassNote = null;
+      if (this.tuneNote === ring) this.tuneNote = null;
       const h = this.openHats.indexOf(ring);
       if (h >= 0) this.openHats.splice(h, 1);
     };
@@ -1255,6 +1331,7 @@ class BandPlayer {
     this.ringing = [];
     this.openHats = [];
     this.bassNote = null;
+    this.tuneNote = null;
     if (!ctx || !bus) return;
     const now = ctx.currentTime;
     try {
@@ -1284,6 +1361,24 @@ const player = new BandPlayer();
 
 /** The band's sounds. `play` does nothing until the sound engine has started. */
 export const band: { play(voice: BandVoice, when: number, velocity: number, midi?: number, seconds?: number): void; stop(): void; warm(): void } = player;
+
+/**
+ * A song's tune for the band to sing over the chords, as events for a
+ * Transport. Beats are counted from the first full bar, so a tune that starts
+ * with a few notes ahead of it comes in during the count. A tune written low
+ * is taken up an octave, to where a small speaker and a voice both sit.
+ */
+export function tuneEvents(tune: Score, secondsPerBeat: number, lean: (beat: number) => number = (beat) => beat): TimedEvent[] {
+  const notes = tune.steps.flatMap((st) => st.notes.slice(0, 1).map((n) => ({ beat: st.start - tune.pickup, midi: Math.max(...st.notes.map((x) => x.midi)), beats: n.dur })));
+  if (notes.length === 0) return [];
+  const middle = notes.reduce((a, n) => a + n.midi * n.beats, 0) / notes.reduce((a, n) => a + n.beats, 0);
+  const up = middle < 62 ? 12 : 0;
+  player.need(Array.from(new Set(notes.map((n) => `tune:${n.midi + up}`))));
+  return notes.map((n) => {
+    const at = lean(n.beat);
+    return { beat: at, run: (when: number) => player.play('tune', when, 0.92, n.midi + up, (lean(n.beat + n.beats) - at) * secondsPerBeat * 0.97) };
+  });
+}
 
 /** One event for each hit of an arrangement, for a Transport. A bass note's length in beats becomes seconds at the tempo given. */
 export function bandEvents(arr: Arrangement, secondsPerBeat: number): TimedEvent[] {

@@ -1,8 +1,9 @@
 /** Lookups over the course, with scores parsed once and kept. */
 
 import { defaultSections, type SongInfo } from '../learn/coach';
-import { parseScore, sliceScore, chordsUsed, type Score, type ScoreSource } from '../music/score';
-import { measureBeats, type TimeSig } from '../music/theory';
+import { fitBeat, fitBpm, roomFor, type HandLog } from '../learn/hands';
+import { ONE_A_BAR, parseScore, sliceScore, chordsUsed, type Score, type ScoreSource, type StrumWay } from '../music/score';
+import { measureBeats, pulseBeats, type TimeSig } from '../music/theory';
 import { LESSONS, STAGES } from './lessons';
 import { SONGS } from './songs';
 import type { Lesson, Music, MusicRef, Shelf, Song, Stage } from './types';
@@ -41,7 +42,7 @@ export function setOwnSongs(list: Song[]): void {
   for (const song of list) {
     if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || songById.has(song.id)) continue;
     try {
-      parseScore(songSource(song, false));
+      parseScore(songSource(song, 'song'));
     } catch {
       continue;
     }
@@ -53,7 +54,7 @@ export function setOwnSongs(list: Song[]): void {
 /** Why a song cannot be read as music, in words for the person who wrote it, or null when it can. */
 export function songProblem(song: Song): string | null {
   try {
-    const score = parseScore(songSource(song, false));
+    const score = parseScore(songSource(song, 'song'));
     if (score.measureCount === 0) return 'There is no music in it yet.';
     return null;
   } catch (err) {
@@ -99,30 +100,45 @@ export function simpleStrum(time: TimeSig): string {
  * names a capo only as a way to reach the key of the record, and is played
  * here without one.
  */
-export function songCapo(song: Song): number | undefined {
+export function songCapo(song: Pick<Song, 'rights' | 'capo'>): number | undefined {
   return song.rights === 'own' && song.capo ? song.capo : undefined;
 }
 
-function songSource(song: Song, simple: boolean): ScoreSource {
+/** The strum pattern for a way of strumming a song. */
+export function strumFor(song: Pick<Song, 'time' | 'strum'>, way: StrumWay): string | undefined {
+  return way === 'bar' ? ONE_A_BAR : way === 'beat' ? simpleStrum(song.time) : song.strum;
+}
+
+/** A strum pattern as the screen shows it, one character for each eighth note. One strum a bar is a strum and then room to move. */
+export function strumShown(song: Pick<Song, 'time' | 'strum'>, way: StrumWay): string | undefined {
+  return way === 'bar' ? 'D'.padEnd(Math.round(measureBeats(song.time) * 2), '.') : strumFor(song, way);
+}
+
+/** Is the song's own strum just one strum a beat? */
+export function plainStrum(song: Pick<Song, 'time' | 'strum' | 'kind'>): boolean {
+  return song.kind === 'strum' && (song.strum === undefined || song.strum.replace(/\s+/g, '') === simpleStrum(song.time));
+}
+
+function songSource(song: Song, way: StrumWay): ScoreSource {
   return {
     time: song.time,
     tempo: song.tempo,
     pickup: song.pickup,
     line: song.line,
     chart: song.chart,
-    strum: simple && song.kind === 'strum' ? simpleStrum(song.time) : song.strum,
+    strum: song.kind === 'strum' ? strumFor(song, way) : song.strum,
     pick: song.pick,
     variants: song.variants,
     capo: songCapo(song),
   };
 }
 
-/** A song as playable music. `simple` strums it once a beat. */
-export function songScore(id: string, opts: { simple?: boolean } = {}): Score {
-  const key = `${id}:${opts.simple ? 'simple' : 'song'}`;
+/** A song as playable music: strummed as it is meant to go, or with less of the strum while it is being learned. */
+export function songScore(id: string, way: StrumWay = 'song'): Score {
+  const key = `${id}:${way}`;
   let s = scoreCache.get(key);
   if (!s) {
-    s = parseScore(songSource(getSong(id), opts.simple === true));
+    s = parseScore(songSource(getSong(id), way));
     scoreCache.set(key, s);
   }
   return s;
@@ -137,7 +153,22 @@ export function songInfo(id: string): SongInfo {
     : song.parts && song.parts.length > 0
       ? song.parts.map((p) => [p.from - 1, p.to - 1] as [number, number])
       : defaultSections(score.measureCount, score.pickup > 0);
-  return { id, title: song.title, kind: song.kind, sections, measures: score.measureCount };
+  return { id, title: song.title, kind: song.kind, sections, measures: score.measureCount, pulse: song.tempo / pulseBeats(song.time), plain: plainStrum(song) };
+}
+
+/** Percent of a song's speed these hands can keep up with now, for each way of strumming it. */
+export function songFit(id: string, hands: HandLog): Record<StrumWay, number> | undefined {
+  const song = getSong(id);
+  if (song.kind !== 'strum') return undefined;
+  const pct = (way: StrumWay) => (fitBpm(songScore(id, way), hands) / song.tempo) * 100;
+  return { bar: pct('bar'), beat: pct('beat'), song: pct('song') };
+}
+
+/** A song for the coach, with the beat set to these hands. */
+export function songInfoFor(id: string, hands: HandLog): SongInfo {
+  const info = songInfo(id);
+  if (info.kind !== 'strum') return info;
+  return { ...info, fit: songFit(id, hands), hard: fitBeat(songScore(id, 'bar'), hands).hard ?? undefined };
 }
 
 /** The chords a song uses, in the order they first come. */
@@ -165,10 +196,58 @@ export function resolveMusic(m: Music): Score {
   return s;
 }
 
-/** Back and forth between two chords, one strum each, as many changes as asked. */
-export function changeScore(from: string, to: string, changes: number, tempo = 60): Score {
+/** A lesson's music with less of the strum, where there is a strum to thin out. */
+function thinned(m: Music, way: StrumWay): Score {
+  if (way === 'song') return resolveMusic(m);
+  if (isRef(m)) {
+    const score = songScore(m.song, way);
+    if (m.from === undefined && m.to === undefined) return score;
+    return sliceScore(score, (m.from ?? 1) - 1, (m.to ?? score.measureCount) - 1);
+  }
+  if (!m.chart || m.pick) return resolveMusic(m);
+  return resolveMusic({ ...m, strum: strumFor({ time: m.time ?? [4, 4], strum: m.strum }, way) });
+}
+
+export interface SetToHands {
+  score: Score;
+  way: StrumWay;
+  /** Percent of the written speed. */
+  pct: number;
+}
+
+/**
+ * A lesson's music with a beat, set to these hands. It is played as written
+ * where they can keep up with it, and slower where they cannot. Where slower
+ * is not enough, there is less of the strum: one on each beat, and then one a
+ * bar, which leaves the rest of the bar to change chord.
+ */
+export function setToHands(music: Music, pct: number, hands: HandLog, way: StrumWay = 'song'): SetToHands {
+  const written = thinned(music, way);
+  if (written.kind !== 'strum') return { score: written, way, pct };
+  const pulse = written.tempo / pulseBeats(written.time);
+  const least = Math.min(80, Math.max(50, Math.ceil((40 / pulse) * 20) * 5));
+  const ways: StrumWay[] = way === 'song' ? ['song', 'beat', 'bar'] : way === 'beat' ? ['beat', 'bar'] : ['bar'];
+  for (const w of ways) {
+    const score = thinned(music, w);
+    const fit = (fitBpm(score, hands) / score.tempo) * 100;
+    const at = fit >= pct * 0.95 ? pct : fit >= least ? Math.min(pct, Math.max(least, Math.floor(fit / 5) * 5)) : null;
+    if (at !== null) return { score: roomFor(score, hands, (score.tempo * at) / 100), way: w, pct: at };
+  }
+  return { score: thinned(music, 'bar'), way: 'bar', pct: Math.min(pct, least) };
+}
+
+/** What a change taken out of a song keeps of it: the shapes its chords are played with, and the capo they sound above. */
+type ChangeOf = Pick<Song, 'variants' | 'rights' | 'capo'>;
+
+/** Back and forth between two chords, one strum each, as many changes as asked, as they are played in the song they come from. */
+export function changeScore(from: string, to: string, changes: number, tempo = 60, song?: ChangeOf): Score {
   const chords = Array.from({ length: changes + 1 }, (_, i) => (i % 2 === 0 ? from : to));
-  return parseScore({ line: chords.map((c) => `[${c}]w`).join(' | '), tempo, time: [4, 4] });
+  return parseScore({ line: chords.map((c) => `[${c}]w`).join(' | '), tempo, time: [4, 4], variants: song?.variants, capo: song && songCapo(song) });
+}
+
+/** One change on its own, in time: a bar of each chord, round and round, four changes in all. */
+export function changeLoop(from: string, to: string, way: StrumWay, song: ChangeOf & Pick<Song, 'time' | 'strum' | 'tempo'>): Score {
+  return resolveMusic({ time: song.time, tempo: song.tempo, chart: [from, to, from, to, from].join(' | '), strum: strumFor(song, way), variants: song.variants, capo: songCapo(song) });
 }
 
 /** Lessons in course order. */

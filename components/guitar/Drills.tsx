@@ -14,7 +14,7 @@ import { OPEN_MIDI, STRING_NAME, noteName, type StringNo } from '@/lib/guitar/mu
 import { mulberry32, pick, shuffle } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
 import { PatternView } from './Figures';
-import { useKnownChords, useListening, usePracticeTimer, useWakeLock } from './hooks';
+import { useKnownChords, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ActionBar, StageMessage } from './Stage';
 import { Button, Icon, IconButton, Pill } from './ui';
@@ -343,14 +343,15 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
   );
   useWakeLock(true);
   const onDone = useCallback(
-    (result: FollowResult | null) => {
-      if (!result) return;
+    (raw: FollowResult | null) => {
+      if (!raw) return;
       // A run nobody played is not a miss. It waits to be started again.
-      if (notAttempted(result)) {
+      if (notAttempted(raw)) {
         setNote(null);
         setRun((x) => x + 1);
         return;
       }
+      const { result, found: delay } = weighRun(raw);
       const ok = result.accuracy >= 0.85 && result.onTime >= 0.7 && result.extraStrikes <= 2;
       const played = runs + 1;
       setRuns(played);
@@ -367,7 +368,7 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
         } else
           setNote({
             ok: true,
-            text: `${Math.round(result.onTime * 100)} percent on the beat. Once more like that.`,
+            text: delay ? `Steady. ${delay.words}` : `${Math.round(result.onTime * 100)} percent on the beat. Once more like that.`,
           });
       } else {
         setStreak(0);
@@ -392,7 +393,7 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
         if (earned) setLevel(level + 1);
         if (played >= RHYTHM_RUNS) setFinished(true);
         else setRun((x) => x + 1);
-      }, 2600);
+      }, delay ? 5500 : 2600);
     },
     [drill?.level, level, recordDrill, runs, streak],
   );

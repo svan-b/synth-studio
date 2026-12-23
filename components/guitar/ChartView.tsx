@@ -1,9 +1,23 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Score } from '@/lib/guitar/music/score';
 import { measureBeats } from '@/lib/guitar/music/theory';
 import type { StepMark } from './TabView';
+
+/**
+ * Keeps the measure or line being played in view, and goes back to the top
+ * when a new run is about to begin, so the first chord is never off the page.
+ */
+function useKeepInView(box: RefObject<HTMLDivElement>, selector: string | null, block: ScrollLogicalPosition) {
+  const was = useRef<string | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (selector !== null) el?.querySelector(selector)?.scrollIntoView({ block, behavior: 'smooth' });
+    else if (was.current !== null) el?.closest('.os-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+    was.current = selector;
+  }, [block, box, selector]);
+}
 
 /** How each measure went: the worst mark of its steps, or none yet. */
 export function measureMarks(score: Score, marks: Map<number, StepMark> | undefined): Map<number, StepMark> {
@@ -49,11 +63,7 @@ export function ChartView({ score, current = null, marks, perRow = 4 }: { score:
     return () => ro.disconnect();
   }, [perRow]);
 
-  useEffect(() => {
-    if (nowMeasure === null) return;
-    const el = box.current?.querySelector(`[data-measure="${nowMeasure}"]`);
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [nowMeasure]);
+  useKeepInView(box, nowMeasure === null ? null : `[data-measure="${nowMeasure}"]`, 'nearest');
 
   return (
     <div ref={box} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -126,10 +136,7 @@ export function WordsView({ lyrics, measure = null, score, beat = null }: { lyri
   }, [lyrics]);
   const box = useRef<HTMLDivElement>(null);
   const nowLine = measure === null ? -1 : lines.findIndex((l) => measure >= l.from && measure <= l.to);
-  useEffect(() => {
-    if (nowLine < 0) return;
-    box.current?.querySelector(`[data-line="${nowLine}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, [nowLine]);
+  useKeepInView(box, nowLine < 0 ? null : `[data-line="${nowLine}"]`, 'start');
   // Which chord of the line is being played: the chords written in the line are those of its measures, in order.
   const live = useMemo(() => {
     if (!score || beat === null || nowLine < 0) return -1;

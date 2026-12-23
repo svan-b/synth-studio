@@ -7,19 +7,39 @@ A guitar teacher for an acoustic guitar and an iPad on a stand. It lives at `/gu
 - **Listens through the microphone.** No cable, no pickup. It hears single notes, every strum, and the chord in a strum, and has a tuner that takes you string by string.
 - **A course in six stages**, 24 short lessons: holding and tuning the guitar, a first chord on day one and a first song in the first week, strumming patterns and waltz time, the campfire chords, tab and melodies, fingerpicking, and then the first barre chord, the blues, chords by ear and a song of your own.
 - **A songbook of 85 songs**: the 24 the course teaches with, and 61 more on shelves. Old songs that belong to everyone, with their tunes and words. New songs written for this app in the sound of the records of the learner's youth. Jams, the few rounds of chords that sit under hundreds of songs. Pieces and riffs, short things that sound like something, to play round and round. The songbook leads with a short list of songs ready tonight, names the one chord that would open each of the next ones, and puts the songs of the learner's own youth first. Any song whose chords you know is open to you. Today offers three songs ready to start, from different shelves, to a learner with no song of their own under way, and the one chosen comes up in every session until it is theirs.
-- **A band to play along with.** Bass and drums behind the learner, at a speed they choose, with the microphone closed so the band can play at full strength. The band never stops: a learner who loses their place joins in again at the next bar. Nothing is judged. How it went is the learner's own word at the end, and feeling good near full speed puts the song on their set list.
+- **A band to play along with.** Bass and drums behind the learner, and the song's tune over their chords on a soft pipe, at a speed that suits their hands and with the microphone closed so the band can play at full strength. It is there from the first day: every lesson that brings a strummed song ends by playing it with the band. The band never stops, and a learner who loses their place joins in again at the next bar. Nothing is judged. How it went is the learner's own word at the end, and it sets what the band offers next time: more of the strum, or more speed, or a little less of either. Playing a song with a strum on every beat, at three quarters of its speed or more, puts it on their set list. The tune can be switched off for those who would rather sing it.
 - **Speed loops.** A short piece played round and round, a few beats a minute faster after each clean time, with the best speed kept. The first time, the notes are learned with no click at all.
 - **Songs of your own.** The songbook cannot hold every song a person loves, and it must not copy songs that belong to someone else. So a learner can write in a song from music they own, its chords bar by bar with the words under them, or a tune as tab, or load a file of such songs. They are kept on the iPad only, and play like any other song.
 - **Chord changes practised as changes.** Most beginners can hold a chord. What stops a song is getting to the next one in time. So new chords come with back and forth changes, and an exercise counts clean changes in a minute and keeps your best for each pair.
-- **A practice coach for songs.** First the chord changes in your own time, since the music waits for you. Then one strum on each beat of a slow click, then the song's own strum, then the whole song faster. A change that keeps catching is taken out, drilled, and put back.
+- **A practice coach for songs.** First the chord changes in your own time, since the music waits for you. Then the whole song with one strum a bar, then a strum on every beat, then the song's own strum, and speed last of all. The beat is set from how long the learner's own changes take. A change that keeps catching is taken out, practised on its own, and put back. See *How a song is learned* below.
 - **Feedback that says what to fix.** Which chord a strum sounded like when it was not the one asked for, which strings did not ring, changes that came late, and strums that rushed ahead of the click.
 - **Each new chord checked one string at a time**, so a muted string is told apart from a wrong note.
 - **Hear yourself.** The first time through each learned song is recorded and kept, with your latest, to play back or send to family.
 - **Exercises**: a chord check from names (spaced review), one minute changes, strumming with the click, and ear training.
-- **A daily session** sized to the time you have. It starts by tuning up, brings the new lesson early, gives most of the time to songs, and ends on something you already play well. New lessons wait while two songs are still being learned.
+- **A daily session** sized to the time you have. It starts by tuning up, brings the new lesson early, gives most of the time to songs, and ends on a set: two to four songs the learner can already get through, one after another with the band, the ones left longest first. Once there is a song to end on, time for at least one is kept from the start of the day, so a full day has a shorter set and not none. Two songs are in hand at a time and take turns, the one nearest to being theirs and the newest. While songs pile up, lessons leave a day or two for them, and never more than three.
 - **Made to keep you playing.** The week shows the days you played, not a run of days that one missed day would wipe out. After a break the app says welcome back and picks up where you were. You choose a time to play, and inside the iPad app a reminder comes at that time on days you have not played yet. Each session ends with what changed, and what tomorrow holds.
 - **A sound check that needs no guitar.** The app plays its guitar, then its click, and you turn the iPad up until each is easy to hear from your chair, with the iPad's own volume shown.
 - **The method page** in the app sets out each teaching choice, the studies behind it, and how strong the evidence is.
+
+## How a song is learned
+
+What stops a beginner's song is the chord change. A first try at a change takes five or six seconds, and even after some weeks of practice two seconds is good going. A strum on every beat at a slow 70 a minute leaves less than one. So a song that starts with every beat asks, on the fourth day, for something most people take months to reach.
+
+The ladder is built around that (`lib/guitar/learn/coach.ts`):
+
+1. **The changes, in your own time.** The music waits for each chord.
+2. **One strum a bar, the whole song.** The rest of the bar is there to move.
+3. **A strum on every beat.**
+4. **The song's own strum.** Two good runs of it, or one clean one, at an easy speed, and the song is learned.
+5. **Faster**, a step at a time, on the days the song comes back.
+
+**The beat fits the hands.** Every change the app hears is timed, in lessons, in songs and in the minute of changes, and the time for each pair of chords is kept (`lib/guitar/learn/hands.ts`). A change not heard yet is judged from how many fingers move and from how quick the hands are elsewhere. The speed of every run with a beat comes from those times, in the coach, in the lessons and with the band. Runs with the beat then say whether the time they gave was enough, and the times are put right.
+
+**Room is written into the music.** Where a change needs more time than a beat gives, the last strums before it are taken out, up to two beats, and the screen shows the space as the place to move, with the name of the chord to move to. The spaces close by themselves as the change gets quicker. A strum let go just before a change is never marked as missed, which is how players do it.
+
+**A bad day ends well.** Runs that fall short are counted by the step they were of, over the whole day, whatever comes off in between, so no step goes round in circles. After three of them, or four for a tune, the step is put by until tomorrow. A part taken out to practise is let go in the same way. The day then ends on something that works: the band at one strum a bar, or once more in your own time. A learned song that has gone rusty is treated no differently. Nobody is held at a step: a change that will not get quicker is warmed up on two days, and then the beat comes in regardless.
+
+**A delay in the sound is not the learner's.** Through Bluetooth hearing aids or a Bluetooth speaker the click arrives late, and someone playing right with it is late by the same amount on every strum. Taken at its word, that would say their hands are slow and their timing poor. So a run that is right but off by the same amount from end to end counts for nothing the first time (`lib/guitar/learn/delay.ts`). When the next one is off in the same way, the app allows for that much from then on, and says so. It finds its way back by itself too, when the speaker is changed. The timing check in Settings does the same at once.
 
 ## Made for hands on the guitar
 
@@ -33,7 +53,7 @@ The learner sits with a guitar on the lap and the iPad on a stand about an arm's
 - **Nobody gets stuck.** Every step can be skipped with a touch. A step that is not heard right after three tries is let go and the lesson carries on, and after two failed runs the main button becomes Move on. In a song, the plan opens to show every step, and a tap on any of them goes there. Going back in the plan asks first, since it gives up steps already held.
 - **Skipping is honest.** A lesson gone through without playing any of it is kept as one you know, not as one taken today: it adds no chords to your reviews and claims no milestone. A session with every part skipped does not count as the day's session. A one minute test that is stopped part way keeps no score.
 - **A stray press does no harm.** For a moment after a screen changes, a press that would move on is taken to be meant for the screen before and is let pass. A strum only carries a session on when it is a real strum of several strings, not one plucked note or a knock on the guitar.
-- **Leaving and coming back.** A lesson closed part way opens at the same step. A session left part way is carried on from the same part later that day. Time at the guitar is saved every half minute and whenever the app is put away, so it is never lost and never lands on the wrong day. A run with the click that is cut into by the iPad being put away is dropped, not judged.
+- **Leaving and coming back.** A lesson closed part way opens at the same step. A session left part way is carried on from the same part later that day, and Today shows it as it was begun, with what was done ticked. Time at the guitar is saved every half minute and whenever the app is put away, so it is never lost and never lands on the wrong day. A run with the click that is cut into by the iPad being put away is dropped, not judged.
 - **Eyes on the music.** While a run with the click is under way, the words at the top step back and only the chord, the next chord, the strum and the bar stay. The chord to play is the largest thing on the screen, the next chord sits beside it and lights up in the beat before the change, and the count in fills the middle of the screen.
 - **The tuner follows the string that is plucked**, so there is nothing to tap between strings, and it says Tighten or Loosen in large words.
 - **Read aloud**, a setting that is off until asked for, speaks each instruction and result in the iPad's own voice. The app does not take its own voice for the guitar, and it does not move on while it is still speaking.
@@ -125,9 +145,33 @@ The chord check is set to let very few wrong chords through, at the cost of some
 
 These recordings are harder than a beginner's playing: fast jazz, rock and singer songwriter lines, and comping with quick changes. The test material in the course is slow and plain by comparison.
 
+## Checked with pretend beginners
+
+Every part of a course can do just what it says and the whole still be wrong for a beginner. So a test plays the course through (`lib/guitar/dev/beginner.test.ts`). The app's own planner, coach, lessons and follower run day after day in pretend time, and only the hands are made up: changes that take several seconds at first and quicken with every one practised, strums that sometimes do not ring, and a strumming hand that is never quite on the beat. There are three pairs of hands, slow, usual and quick.
+
+This is how version 1.3 was found wanting. Over 35 days of fifteen minutes, played through several times with the luck falling differently each time:
+
+| | Slow hands, 1.3 | 1.4 | Usual hands, 1.3 | 1.4 | Quick hands, 1.3 | 1.4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Runs with a beat that came off, percent | 26 to 33 | 74 to 99 | 18 to 27 | 95 to 100 | 37 | 100 |
+| Different songs played | 2 | 11 to 13 | 3 | 15 to 17 | 8 | 17 to 18 |
+| Songs that are theirs | 1 | 4 to 9 | 2 | 12 to 14 | 7 | 15 to 16 |
+| Lessons taken | 7 | 14 to 16 | 8 | 17 | 12 | 18 to 19 |
+| Most days in a row with no new lesson | 20 | 3 | 15 | 2 to 3 | 10 | 2 |
+
+In 1.3 the first step with a beat was a strum on every beat, and a song was learned only at full speed, with the next song and the next lesson waiting behind it. A song is now theirs once its own strum comes off at an easy speed, or once it goes well with the band near three quarters speed with a strum on every beat, so part of the third row is the change of rule. The hands are a guess at real ones, set from what guitar teachers tell students to expect. They show where the course asks for too much. They do not prove how a person will learn.
+
+Two more checks go with it. Two weeks are played through a pretend Bluetooth speaker, with every click late, and must go as well as any others. And hands that take the same time over every change, however long they practise, sit down with a song until the coach ends the day, which it must do within a dozen runs or so. Before that was checked, some songs went on for ever at some speeds of hands.
+
+`npm test` plays four weeks with each pair of hands, with the same luck every time, and fails if they come out worse than a set least. For slow hands that is eight runs in ten with a beat coming off, four songs that are theirs and twelve lessons, with never more than four days between one new lesson and the next. To read every day of a month:
+
+```bash
+REPORT=1 HANDS=slow npx vitest run lib/guitar/dev/beginner.test.ts
+```
+
 ## Checked end to end
 
-The development robot (`?osdebug=1`) plays the app as a learner would, as sound into the listening input, with its strings damped when played again as on a real guitar. With it, all 24 lessons play through, the songs of every kind (strummed, waltz, six eight, melody, fingerpicked, the blues) go from the first play through to learned at full speed, the four exercises run, and a simulated learner goes through a week of daily sessions, a break, and the welcome back. The lessons and songs are run with the microphone stepping aside for every example, as it does on an iPad. These runs found real faults that unit tests had not: bass notes in waltz patterns that could never be matched, plain chords taken for their seventh, every known chord compared with every strum, and fingerpicking judged too harshly. The same web app also runs with a stand in for the iPad app's bridge, which checks that listening starts without a tap, progress and reminders reach the app, and the iPad app's self test passes its page half.
+The development robot (`?osdebug=1`) plays the app as a learner would, as sound into the listening input, with its strings damped when played again as on a real guitar. With it, all 24 lessons play through, the songs with the band at the end of them included. Songs of every kind (strummed, waltz, six eight, melody, fingerpicked, the blues) go from the first play through to learned, with quick hands and with slow ones. So does one with every strum reaching the app nearly a fifth of a second late, as it would through a Bluetooth speaker. The four exercises run, and a simulated learner goes through several days of sessions, sets with the band, a break, and the welcome back. Progress saved by the version before opens with every lesson, song, review and recording in its place, and a session left part way still there to carry on. The lessons and songs are run with the microphone stepping aside for every example, as it does on an iPad. These runs found real faults that unit tests had not: bass notes in waltz patterns that could never be matched, plain chords taken for their seventh, every known chord compared with every strum, and fingerpicking judged too harshly. The same web app also runs with a stand in for the iPad app's bridge, which checks that listening starts without a tap, progress and reminders reach the app, and the iPad app's self test passes its page half.
 
 ## Code map
 
@@ -139,11 +183,11 @@ lib/guitar/audio/           the plucked string model, the engine, metronome, sch
 lib/guitar/input/           listening, the note and strike bus
 lib/guitar/dsp/             pitch, note and strike detection, chord matching
 lib/guitar/engine/          the follower (wait and tempo modes), which records each run
-lib/guitar/learn/           progress store, spaced review, coach, planner, milestones, recordings, the songbook, songs of your own
+lib/guitar/learn/           progress store, spaced review, how quick the hands are, coach, planner, milestones, recordings, the songbook, songs of your own
 lib/guitar/content/         lessons, songs, the method
 lib/guitar/content/shelves/ the songbook's shelves, and the check every song on them must pass
 lib/guitar/native/          the few calls into the iPad app
-lib/guitar/dev/             a robot guitarist for automated checks
+lib/guitar/dev/             a robot guitarist for automated checks, and pretend beginners who play the course through
 ios-guitar/                 the iPad app: web view shell, progress file, recordings, reminders
 public/guitar/              icons, manifest, audio worklet
 public/guitar-sw.js         offline cache

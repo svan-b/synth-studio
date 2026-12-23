@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { hasShape } from '../music/chords';
-import { parseChart, parseScore } from '../music/score';
-import { allLessons, allSongs, allStages, chordsKnown, getLesson, getSong, lessonOrder, resolveMusic, shelfOf, songChords, songInfo, songScore } from './catalog';
+import { chordPitchClasses, hasShape } from '../music/chords';
+import { changeRoom, parseChart, parseScore } from '../music/score';
+import { changeSeconds, type HandLog } from '../learn/hands';
+import { allLessons, allSongs, allStages, changeLoop, changeScore, chordsKnown, getLesson, getSong, lessonOrder, plainStrum, resolveMusic, setToHands, shelfOf, songChords, songInfo, songScore, strumShown } from './catalog';
 import { NOT_USED, PRINCIPLES, TIPS } from './method';
 import type { Music, Step } from './types';
 
@@ -92,6 +93,21 @@ describe('the songbook', () => {
     }
   });
 
+  it('has tunes that fit their chords: on the beat, the note is most often one of the chord', () => {
+    for (const s of allSongs().filter((x) => x.melody)) {
+      const tune = parseScore({ line: s.melody, time: s.time, pickup: s.pickup });
+      const chart = songScore(s.id);
+      const under = (beat: number) => chart.chords.find((c) => beat >= c.start - 1e-6 && beat < c.start + c.beats - 1e-6);
+      const down = tune.steps.filter((st) => st.start >= tune.pickup - 1e-6 && Math.abs(st.start - tune.pickup - Math.round(st.start - tune.pickup)) < 1e-6);
+      const fits = down.filter((st) => {
+        const c = under(st.start - tune.pickup);
+        return c && chordPitchClasses(c.symbol).includes(st.notes[0].midi % 12);
+      });
+      // Notes that pass between two of the chord's are the salt of a tune, so not all of them, but a wrong chart shows at once.
+      expect(fits.length / down.length, s.id).toBeGreaterThan(0.6);
+    }
+  });
+
   it('has lyrics that agree with the chart, line by line', () => {
     for (const s of allSongs().filter((x) => x.lyrics)) {
       const bars = parseChart(s.chart!, s.time);
@@ -165,7 +181,7 @@ describe('the course', () => {
         const need: string[] = [];
         if (step.kind === 'strings') need.push(step.chord);
         if (step.kind === 'changes') need.push(step.from, step.to);
-        if (step.kind === 'play') need.push(...chordsOfMusic(step.music));
+        if (step.kind === 'play' || step.kind === 'band') need.push(...chordsOfMusic(step.music));
         for (const c of need) expect(known, `${l.id}, ${step.kind} step, needs ${c}`).toContain(c);
       }
     }
@@ -174,7 +190,7 @@ describe('the course', () => {
   it('builds every piece of music a lesson plays', () => {
     for (const l of allLessons()) {
       for (const step of l.steps as Step[]) {
-        if (step.kind === 'listen' || step.kind === 'play') expect(() => resolveMusic(step.music), `${l.id}`).not.toThrow();
+        if (step.kind === 'listen' || step.kind === 'play' || step.kind === 'band') expect(() => resolveMusic(step.music), `${l.id}`).not.toThrow();
         if (step.kind === 'quiz' && step.hear) expect(() => resolveMusic(step.hear!)).not.toThrow();
         if (step.kind === 'echo') for (const m of step.motifs) expect(() => parseScore({ line: m }), `${l.id}`).not.toThrow();
         if (step.kind === 'quiz') expect(step.answer).toBeLessThan(step.choices.length);
@@ -185,6 +201,95 @@ describe('the course', () => {
   it('opens with a lesson that needs nothing, and a first chord on the first day', () => {
     expect(order[0]).toBe('meet-guitar');
     expect(getLesson(order[1]).chords).toContain('Em');
+  });
+
+  it('plays with the band on the first day, and in every lesson that brings a strummed song', () => {
+    expect(getLesson(order[1]).steps.some((s) => s.kind === 'band')).toBe(true);
+    for (const l of allLessons()) {
+      const strummed = (l.songs ?? []).filter((id) => getSong(id).kind === 'strum');
+      const band = l.steps.filter((s): s is Extract<Step, { kind: 'band' }> => s.kind === 'band');
+      if (strummed.length > 0) expect(band.some((s) => strummed.includes(s.music.song)), `${l.id} brings ${strummed.join(' and ')}`).toBe(true);
+      for (const s of band) {
+        // The whole song, not a piece of it, and one that this lesson or an earlier one has brought.
+        expect(s.music.from ?? s.music.to, `${l.id}, ${s.music.song}`).toBeUndefined();
+        const from = allLessons().find((x) => x.songs?.includes(s.music.song));
+        expect(from && lessonIndex(from.id) <= lessonIndex(l.id), `${l.id} plays ${s.music.song}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('music set to the hands that play it', () => {
+  const slow: HandLog = {};
+  const quick: HandLog = Object.fromEntries(['A|D', 'A|E7', 'A|E', 'D|E7', 'D|G', 'C|G', 'Am|E', 'Am|G', 'Am|C', 'C|D', 'D|Em', 'Em|G'].map((k) => [k, { s: 0.35, n: 50, on: '2026-12-01' }]));
+
+  it('is as it was written for quick hands', () => {
+    const set = setToHands({ song: 'skip-to-my-lou' }, 100, quick);
+    expect(set).toMatchObject({ way: 'song', pct: 100 });
+    expect(set.score.steps).toHaveLength(songScore('skip-to-my-lou').steps.length);
+  });
+
+  it('gives slow hands time in every lesson: slower first, and then fewer strums', () => {
+    for (const l of allLessons()) {
+      for (const step of l.steps as Step[]) {
+        if (step.kind !== 'play' || (step.mode ?? 'tempo') !== 'tempo') continue;
+        const pct = step.tempoPct ?? 100;
+        const set = setToHands(step.music, pct, slow, step.way);
+        const at = `${l.id}, ${set.way} at ${set.pct}`;
+        expect(set.pct, at).toBeLessThanOrEqual(pct);
+        expect(set.pct, at).toBeGreaterThanOrEqual(Math.min(pct, 50));
+        // Never more of the strum than the lesson asks for.
+        if (step.way === 'bar') expect(set.way, at).toBe('bar');
+        if (step.way === 'beat') expect(set.way, at).not.toBe('song');
+        expect(set.score.measureCount, at).toBe(resolveMusic(step.music).measureCount);
+        if (set.score.kind !== 'strum') continue;
+        // Most of its changes can be made in the time there is, by hands that have never made them. Where they cannot, it is as gentle as it goes.
+        const beat = 60 / ((set.score.tempo * set.pct) / 100);
+        const rooms = changeRoom(set.score);
+        const made = rooms.filter((c) => c.beats * beat >= changeSeconds(slow, c.from, c.to) * 0.94).length;
+        if (rooms.length > 0 && set.way !== 'bar') expect(made / rooms.length, at).toBeGreaterThanOrEqual(0.5);
+      }
+    }
+  });
+
+  it('leaves a tune and a picked part as they are, and keeps its place in the song', () => {
+    expect(setToHands({ song: 'aura-lee' }, 60, slow)).toMatchObject({ way: 'song', pct: 60 });
+    const line = setToHands({ song: 'skip-to-my-lou', from: 3, to: 4 }, 80, slow);
+    expect(line.score.measureCount).toBe(2);
+    expect(line.score.measureOffset).toBe(2);
+  });
+
+  it('puts one change on its own as a loop of two bars, twice round', () => {
+    const song = getSong('porch-swing');
+    const loop = changeLoop('A', 'D', 'bar', song);
+    expect(loop.steps.map((s) => s.strum?.chord)).toEqual(['A', 'D', 'A', 'D', 'A']);
+    expect(changeLoop('A', 'D', 'beat', song).steps).toHaveLength(20);
+    expect(changeLoop('A', 'D', 'song', song).tempo).toBe(song.tempo);
+  });
+
+  it('takes a change out of a song as it is played there, above its capo and with its shapes', () => {
+    const own = { ...getSong('porch-swing'), rights: 'own' as const, capo: 3, variants: { D: 'high' } };
+    const low = { ...own, capo: undefined };
+    for (const make of [(s: typeof own | typeof low) => changeLoop('A', 'G', 'bar', s), (s: typeof own | typeof low) => changeScore('A', 'G', 4, 60, s)]) {
+      expect(make(own).capo).toBe(3);
+      expect(make(own).steps.map((s) => s.strum?.midis)).toEqual(make(low).steps.map((s) => s.strum?.midis.map((m) => m + 3)));
+    }
+    // A songbook song names a capo only as a way to the key of the record, and is played without one.
+    expect(changeLoop('A', 'G', 'bar', { ...own, rights: 'original' }).capo).toBe(0);
+    // And with no song behind it, as in the lessons, the usual shapes.
+    expect(changeScore('A', 'G', 4).steps).toHaveLength(5);
+    // Four strings of Bm in a song are four strings of Bm in its drill.
+    const four = { rights: 'original' as const, variants: { Bm: 'small' } };
+    const whole = { rights: 'original' as const, variants: { Bm: 'full' } };
+    expect(changeScore('A', 'Bm', 2, 60, four).steps[1].strum?.midis).toHaveLength(4);
+    expect(changeScore('A', 'Bm', 2, 60, whole).steps[1].strum?.midis.length).toBeGreaterThan(4);
+  });
+
+  it('shows one strum a bar as a strum and then room to move', () => {
+    expect(strumShown(getSong('porch-swing'), 'bar')).toBe('D.......');
+    expect(strumShown(getSong('amazing-grace'), 'bar')).toBe('D.....');
+    expect(plainStrum(getSong('skip-to-my-lou'))).toBe(true);
+    expect(plainStrum(getSong('porch-swing'))).toBe(false);
   });
 });
 

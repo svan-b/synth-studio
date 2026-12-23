@@ -236,6 +236,16 @@ export function fretSpan(s: Shape): { low: number; high: number } {
   return { low: Math.min(...fretted), high: Math.max(...fretted) };
 }
 
+/** Fingers that have to move to get from one shape to another: put down somewhere new, or only lifted off. At least one. */
+export function fingersMoving(a: Shape, b: Shape): number {
+  const moved = new Set<number>();
+  STRINGS.forEach((_, i) => {
+    const f = b.fingers[i];
+    if (f && (a.fingers[i] !== f || a.frets[i] !== b.frets[i])) moved.add(f);
+  });
+  return Math.max(1, moved.size);
+}
+
 /**
  * Fingers that can stay where they are between two shapes: same finger, same
  * string, same fret. The tip a teacher gives for a change.

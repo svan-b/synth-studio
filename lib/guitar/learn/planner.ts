@@ -2,25 +2,38 @@
  * Builds the daily session: short, varied, and sized to the time the learner
  * has. It always opens by tuning up, brings new material early while
  * attention is fresh, gives most of the time to songs, adds one different
- * skill for contrast, and ends on something already learned.
+ * skill for contrast, and ends with the band, on a short set of songs they
+ * can play.
+ *
+ * Two songs are in hand at a time and take turns: the one nearest to being
+ * theirs, and the newest, which is where the newest chords get their use.
+ * Lessons keep coming. While songs pile up a day or two is left between them,
+ * but never so long that a week goes by with nothing new.
  */
 
 import { allSongs, getLesson, getSong, hasSong, lessonOrder, lessonUnlocked, songInfo } from '../content/catalog';
 import { dayKey } from '../util/emitter';
-import { songProgress, type SongState } from './coach';
+import { atFullSpeed, songProgress, type SongState } from './coach';
 import { isDue, type StoredCard } from './srs';
-import { BAND_SOLID, inSet } from './songbook';
-import type { LessonProgress, PlayRecord, SpeedRecord } from './store';
+import { BAND_SOLID, inSet, oneChord, setWords } from './songbook';
+import type { LessonProgress, PlayRecord, SessionPlace, SpeedRecord } from './store';
 
 export type DrillKind = 'recall' | 'changes' | 'rhythm' | 'ear';
 
-export type Block =
-  | { kind: 'tune'; id: 'tune'; minutes: number; title: string; detail: string }
-  | { kind: 'lesson'; id: string; minutes: number; title: string; detail: string }
-  | { kind: 'song'; id: string; minutes: number; title: string; detail: string }
-  /** A song played along with the band, with nobody listening. */
-  | { kind: 'band'; id: string; minutes: number; title: string; detail: string }
-  | { kind: 'drill'; id: DrillKind; minutes: number; title: string; detail: string };
+export type Block = (
+  | { kind: 'tune'; id: 'tune' }
+  | { kind: 'lesson'; id: string }
+  | { kind: 'song'; id: string }
+  /** A song played along with the band, with nobody listening. With `set`, several, one after another and each played once: `id` is the first. */
+  | { kind: 'band'; id: string; set?: string[] }
+  | { kind: 'drill'; id: DrillKind }
+) & {
+  minutes: number;
+  title: string;
+  detail: string;
+  /** Passed over, in the session it is part of. */
+  skipped?: boolean;
+};
 
 export interface PlanInput {
   minutes: number;
@@ -75,14 +88,26 @@ export function openDrills(lessons: Record<string, LessonProgress>): DrillKind[]
   return order.filter((k) => lessons[DRILL_LESSON[k]]?.done === true);
 }
 
-/** A song the learner can play, to end on: the one left longest, and not one played today. */
-export function songToEndOn(songs: Record<string, SongState>, today: string, plays: Record<string, PlayRecord> = {}): string | null {
-  const last = (id: string) => [songs[id]?.lastOn ?? '', plays[id]?.lastOn ?? ''].sort().pop() ?? '';
-  const mine = allSongs()
+/** The day a song was last played, whichever way. */
+function lastPlayed(id: string, songs: Record<string, SongState>, plays: Record<string, PlayRecord>): string {
+  return [songs[id]?.lastOn ?? '', plays[id]?.lastOn ?? ''].sort().pop() ?? '';
+}
+
+/**
+ * Songs the learner can get through in time, not played today, with the one
+ * left longest first: that is the one a play through does most for.
+ */
+export function songsToEndOn(songs: Record<string, SongState>, today: string, plays: Record<string, PlayRecord> = {}): string[] {
+  return allSongs()
     .map((s) => s.id)
-    .filter((id) => (songs[id]?.learned || (plays[id]?.best ?? 0) >= BAND_SOLID) && last(id) !== today);
-  if (mine.length === 0) return null;
-  return mine.sort((a, b) => last(a).localeCompare(last(b)))[0];
+    .filter((id) => (songs[id]?.learned || songs[id]?.through || (plays[id]?.best ?? 0) >= BAND_SOLID || (plays[id]?.bar ?? 0) > 0) && lastPlayed(id, songs, plays) !== today)
+    .sort((a, b) => lastPlayed(a, songs, plays).localeCompare(lastPlayed(b, songs, plays)));
+}
+
+/** Has the band a part in this song? A strummed one always, and a tune or a picked piece when there are chords written for it. */
+function bandPlays(id: string): boolean {
+  const song = getSong(id);
+  return song.kind === 'strum' || Boolean(song.backing || song.chart);
 }
 
 /**
@@ -100,12 +125,29 @@ export function pickedSong(picked: string[], songs: Record<string, SongState>, p
   return null;
 }
 
-/** The song to work on now: one under way first, then the next not started. One already on the set list is not waiting. */
+/**
+ * The songs of the course in hand, two at most: the one nearest to being the
+ * learner's, and the newest. A new song brings the newest chords into use
+ * while they are fresh, and the other gets finished.
+ */
+export function songsInHand(lessons: Record<string, LessonProgress>, songs: Record<string, SongState>, plays: Record<string, PlayRecord> = {}, speeds: Record<string, SpeedRecord> = {}): string[] {
+  const waiting = waitingSongs(lessons, songs, plays, speeds);
+  if (waiting.length <= 1) return waiting;
+  const far = (id: string) => songProgress(songInfo(id), songs[id]);
+  const nearest = waiting.slice().sort((a, b) => far(b) - far(a) || waiting.indexOf(a) - waiting.indexOf(b))[0];
+  for (const id of lessonOrder().reverse()) {
+    if (!lessons[id]?.done) continue;
+    const newest = (getLesson(id).songs ?? []).find((s) => s !== nearest && waiting.includes(s));
+    if (newest) return [nearest, newest];
+  }
+  return [nearest, waiting.find((id) => id !== nearest) as string];
+}
+
+/** The song to work on now: of the two in hand, the one not played for longer. One already on the set list is not waiting. */
 export function currentSong(lessons: Record<string, LessonProgress>, songs: Record<string, SongState>, plays: Record<string, PlayRecord> = {}, speeds: Record<string, SpeedRecord> = {}): string | null {
-  const known = waitingSongs(lessons, songs, plays, speeds);
-  if (known.length === 0) return null;
-  const started = known.filter((id) => songs[id]);
-  return started.length > 0 ? started[started.length - 1] : known[0];
+  const hand = songsInHand(lessons, songs, plays, speeds);
+  if (hand.length === 0) return null;
+  return hand.slice().sort((a, b) => lastPlayed(a, songs, plays).localeCompare(lastPlayed(b, songs, plays)))[0];
 }
 
 /** Songs the lessons have brought that are not yet the learner's: learned with the coach, made theirs with the band, or played round at full speed. */
@@ -113,10 +155,13 @@ export function waitingSongs(lessons: Record<string, LessonProgress>, songs: Rec
   return introducedSongs(lessons, songs).filter((id) => !inSet(id, songs, plays, speeds));
 }
 
-/** Songs that may wait to be learned before new lessons hold back. */
+/** Songs that may wait to be learned before new lessons are spaced out. */
 export const SONGS_IN_HAND = 2;
-const LONGEST_WAIT = 4;
-const MOST_WAITING = 4;
+
+/** Days of practice to leave after a lesson, by how many songs are waiting. Never more than three: something new keeps coming. */
+function daysBetweenLessons(waiting: number): number {
+  return waiting < SONGS_IN_HAND ? 0 : waiting < 5 ? 1 : waiting < 9 ? 2 : 3;
+}
 
 export type Held = 'taken' | 'songs' | 'turn';
 
@@ -133,7 +178,10 @@ export function dueChords(cards: Record<string, StoredCard>, now: Date): string[
     .map((id) => id.slice(6));
 }
 
+/** Minutes a day may run over what was asked for. */
 const OVER = 2;
+/** Minutes for one song with the band at the end of the day. */
+const SHORTEST_END = 2;
 
 export function planSession(input: PlanInput): Block[] {
   return planDay(input).blocks;
@@ -170,9 +218,10 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const speeds = input.speeds ?? {};
   const waiting = waitingSongs(input.lessons, input.songs, plays, speeds);
   const daysSince = lastLesson ? practised.filter((d) => d > lastLesson).length : 0;
+  const leave = daysBetweenLessons(waiting.length);
   let held: Held | null = null;
   if (input.again || (lessonToday && !onlyTheFirst)) held = 'taken';
-  else if (waiting.length >= SONGS_IN_HAND && (daysSince < LONGEST_WAIT || waiting.length >= MOST_WAITING)) held = 'songs';
+  else if (lastLesson && daysSince < leave) held = 'songs';
 
   const lessonBlock = (id: string): Block => {
     const l = getLesson(id);
@@ -209,7 +258,7 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
 
   const reviewId = songDueForReview(input.songs, input.cards, now);
   const review: Block | null =
-    reviewId && reviewId !== songId ? { kind: 'song', id: reviewId, minutes: 2, title: getSong(reviewId).title, detail: 'Play it through to keep it in your fingers' } : null;
+    reviewId && reviewId !== songId ? { kind: 'song', id: reviewId, minutes: 3, title: getSong(reviewId).title, detail: atFullSpeed(songInfo(reviewId), input.songs[reviewId]) ? 'Play it through to keep it in your fingers' : 'Play it through, then try it a little faster' } : null;
 
   const open = openDrills(input.lessons).filter((k) => k !== 'recall');
   const dayIndex = Math.floor(new Date(today + 'T12:00:00').getTime() / 86400000);
@@ -218,18 +267,6 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const kinds = input.drills ? turn.slice().sort((a, b) => last(a).localeCompare(last(b))) : turn;
   const drillOf = (k: DrillKind): Block => ({ kind: 'drill', id: k, minutes: k === 'changes' ? 2 : 3, title: DRILL_LABEL[k][0], detail: DRILL_LABEL[k][1] });
   const drill = kinds.length > 0 ? drillOf(kinds[0]) : null;
-
-  // The session ends on a song they can play, with the band behind them where the song is strummed, or where the band is how
-  // it became theirs: the best minute of the day comes last.
-  const endId = review ? null : songToEndOn(input.songs, today, plays);
-  const endSong = endId ? getSong(endId) : null;
-  const byBand = endSong !== null && endSong.kind !== 'strum' && input.songs[endSong.id]?.learned !== true && Boolean(endSong.backing || endSong.chart);
-  const ending: Block | null =
-    endId && endSong && endId !== songId && endId !== ownId
-      ? endSong.kind === 'strum' || byBand
-        ? { kind: 'band', id: endId, minutes: 3, title: endSong.title, detail: 'End with the band, on a song you play well' }
-        : { kind: 'song', id: endId, minutes: 2, title: endSong.title, detail: 'End on something you play well' }
-      : null;
 
   // With little time, a new lesson and a song do not both fit. They take the days in turn.
   if (lesson && !second && song && lesson.minutes + song.minutes + tune.minutes > budget + OVER) {
@@ -240,13 +277,18 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     }
   }
 
-  // On a day with no new lesson and time for it, a second song shares the session.
-  const otherId = !lesson && songId && budget >= 20 ? waiting.find((id) => id !== songId && id !== ownId) : undefined;
+  // On a day with no new lesson and time for it, the other song in hand shares the session.
+  const otherId = !lesson && songId && budget >= 20 ? songsInHand(input.lessons, input.songs, plays, speeds).find((id) => id !== songId && id !== ownId) : undefined;
   let song2: Block | null = null;
   if (otherId) {
     const p = songProgress(songInfo(otherId), input.songs[otherId]);
     song2 = { kind: 'song', id: otherId, minutes: 5, title: getSong(otherId).title, detail: p === 0 ? 'Start learning this song' : `Carry on, ${Math.round(p * 100)} percent learned` };
   }
+
+  // The session ends with the band, on a short set of songs they can get through, each played once: the best minutes of the
+  // day come last. Room for one song is kept from the start, and nothing that could wait for tomorrow takes it.
+  const rested = songsToEndOn(input.songs, today, plays);
+  const keep = rested.some((id) => id !== ownId) ? SHORTEST_END : 0;
 
   // The very first lesson teaches tuning itself, so the first day starts with it instead.
   const blocks: Block[] = isDone(order[0]) ? [tune] : [];
@@ -257,7 +299,18 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     blocks.push(b);
     total += b.minutes;
   };
-  const crowded = recall && lesson && recall.minutes + lesson.minutes + total > budget + OVER;
+  const fits = (minutes: number) => total + minutes <= budget + OVER;
+  /** Room for so many minutes more, found by taking a minute or two from the longest song of the day where there is none. */
+  const makeRoom = (minutes: number): boolean => {
+    const short = total + minutes - (budget + OVER);
+    if (short <= 0) return true;
+    const long = blocks.filter((b) => b.kind === 'song' || b.kind === 'band').sort((a, b) => b.minutes - a.minutes)[0];
+    if (!long || long.minutes - short < 4) return false;
+    long.minutes -= short;
+    total -= short;
+    return true;
+  };
+  const crowded = recall && lesson && !fits(recall.minutes + lesson.minutes + keep);
   add(crowded ? null : recall);
   if (lesson) {
     // A lesson is never left out for time. It is the one new thing of the day.
@@ -270,9 +323,56 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   }
   add(own);
   add(song);
-  add(song2);
-  add(review);
-  add(drill);
+  if (song2 && fits(song2.minutes + keep)) add(song2);
+  if (review && makeRoom(review.minutes + keep)) add(review);
+  const yesterday = dayKey(new Date(new Date(today + 'T12:00:00').getTime() - 86400000));
+  const before = (list: string[]) => list.filter((id) => lastPlayed(id, input.songs, plays) < yesterday);
+  /**
+   * The end of the day, made of songs that are not already in it: as long a set as there is time for, and one song at the
+   * least, if that takes a minute from the song before it.
+   *
+   * Songs left for a while lead the set, since those are the ones about to slip away. While there are few, the one just worked
+   * on joins them, at the end, now with everyone behind it. A song played yesterday sits out, so that no day is the day before
+   * over again, unless there is nothing else to end on.
+   */
+  const findEnd = (): Block | null => {
+    const on = blocks.map((b) => b.id);
+    const free = rested.filter((id) => !on.includes(id));
+    const full = free.filter((id) => bandPlays(id) && !oneChord(id));
+    const thin = free.filter(oneChord);
+    const worked = songId && on.includes(songId) && input.songs[songId]?.through && getSong(songId).kind === 'strum' ? [songId] : [];
+    let some = [...before(full), ...worked, ...before(thin)].slice(0, budget >= 30 ? 4 : budget >= 20 ? 3 : 2);
+    if (some.length === 0) some = [...full, ...thin].slice(0, 1);
+    const alone = free.find((id) => !bandPlays(id));
+    /** The end with so many songs in it. The ones first in line stay longest. */
+    const endOn = (n: number): Block | null => {
+      const chosen = some.slice(0, n);
+      const set = [...chosen.filter((id) => !worked.includes(id)), ...chosen.filter((id) => worked.includes(id))];
+      if (set.length > 1) return { kind: 'band', id: set[0], set, minutes: Math.ceil(set.length * 1.5), title: 'Your set', detail: `${setWords(set)}, with the band` };
+      if (set.length === 1) return { kind: 'band', id: set[0], minutes: SHORTEST_END, title: getSong(set[0]).title, detail: worked.includes(set[0]) ? "Today's song, with the band behind you" : 'End with the band, on a song you can play' };
+      return alone ? { kind: 'song', id: alone, minutes: SHORTEST_END, title: getSong(alone).title, detail: 'End on something you play well' } : null;
+    };
+    for (let n = Math.max(1, some.length); n > 0; n--) {
+      const end = endOn(n);
+      if (end && (fits(end.minutes) || (n === 1 && makeRoom(end.minutes)))) return end;
+    }
+    return null;
+  };
+  let ending = findEnd();
+  // In the first days the song that has come back for review may be the only one there is to end on. It is then kept for the
+  // end, with the band, and its review waits until there is another.
+  if (!ending && review && blocks.includes(review)) {
+    const at = blocks.indexOf(review);
+    blocks.splice(at, 1);
+    total -= review.minutes;
+    ending = findEnd();
+    if (!ending) {
+      blocks.splice(at, 0, review);
+      total += review.minutes;
+    }
+  }
+  // An exercise goes before it where there is time for both.
+  if (drill && fits(drill.minutes + (ending?.minutes ?? 0))) add(drill);
   add(ending);
 
   let spare = budget - total;
@@ -290,10 +390,21 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     const at = ending && blocks.includes(ending) ? blocks.indexOf(ending) : blocks.length;
     blocks.splice(at, 0, drillOf(other));
   }
-  const comesIn = held === 'songs' && waiting.length < MOST_WAITING ? Math.max(1, LONGEST_WAIT - daysSince) : null;
+  const comesIn = held === 'songs' ? Math.max(1, leave - daysSince) : null;
   return { blocks, upNext, held: upNext && !blocks.some((b) => b.kind === 'lesson') ? (held ?? 'taken') : null, waiting, comesIn };
 }
 
 export function planMinutes(blocks: Block[]): number {
   return blocks.reduce((a, b) => a + b.minutes, 0);
+}
+
+/**
+ * Today's session, when it was begun and left part way: its parts as they were
+ * begun, and the one to do next. A lesson taken on its own since then is not
+ * asked for a second time.
+ */
+export function sessionLeft(at: SessionPlace | null, today: string, isDone: (lesson: string) => boolean): SessionPlace | null {
+  if (!at || at.day !== today || at.index <= 0) return null;
+  const blocks = at.blocks.filter((b, i) => i < at.index || b.kind !== 'lesson' || !isDone(b.id));
+  return at.index < blocks.length ? { ...at, blocks } : null;
 }

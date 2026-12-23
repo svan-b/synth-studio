@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { guitar, type AudioStatus } from '@/lib/guitar/audio/engine';
 import { chordsKnown } from '@/lib/guitar/content/catalog';
+import type { FollowResult } from '@/lib/guitar/engine/follow';
 import { listener, type ListenStatus } from '@/lib/guitar/input/listen';
+import { weighDelay, type Weighed } from '@/lib/guitar/learn/delay';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { isNative, onVolume } from '@/lib/guitar/native/bridge';
 import { dayKey, type Emitter } from '@/lib/guitar/util/emitter';
@@ -49,6 +51,18 @@ export function useListening(active = true): { status: ListenStatus; start: () =
 /** Must the learner do something before the app can listen: tap to start, or allow the microphone? Not while it is only starting, or resting for an example. */
 export function micAsks(status: ListenStatus): boolean {
   return status.state === 'denied' || status.state === 'error' || (status.state === 'idle' && !listener.agreedTo);
+}
+
+/** The last run that came late, or early, by the same amount from end to end, wherever it was played: in a lesson or in a song. */
+let offBefore: number | null = null;
+
+/** A finished run, weighed for a delay in the sound. One that comes twice is allowed for from then on. See delay.ts. */
+export function weighRun(result: FollowResult): Weighed {
+  const { settings, setSettings } = useGuitar.getState();
+  const heard = weighDelay(result, offBefore, settings.latencyMs);
+  offBefore = heard.before;
+  if (heard.found) setSettings({ latencyMs: heard.found.latencyMs });
+  return heard;
 }
 
 /** Keep the screen awake while practising. */

@@ -61,7 +61,7 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 > Most beginners can hold a chord. What stops a song is getting to the next one in time. New chords come with back and forth changes, and an exercise counts your clean changes in a minute and keeps your best.
 >
 > A COACH FOR EVERY SONG
-> First the chord changes in your own time, since the music waits for you. Then one strum on each beat of a slow click, then the song's own strum, then the whole song faster. A change that keeps catching is taken out, drilled and put back.
+> First the chord changes in your own time, since the music waits for you. Then the whole song with one strum a bar, then a strum on every beat, then the song's own strum. The app hears how long each change takes you and sets the beat so your changes fit inside it. A change that keeps catching is taken out, practised and put back.
 >
 > FEEDBACK THAT SAYS WHAT TO FIX
 > Which chord a strum sounded like, which strings did not ring, changes that came late, and strums that rushed ahead of the click. Each new chord is checked one string at a time.
@@ -70,13 +70,13 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 > Large text you can read from your chair. The app moves on by itself after a step that goes well, one strum starts the next run, and a Bluetooth page turning pedal works too. The tuner follows whichever string you pluck.
 >
 > A BAND BEHIND YOU
-> Play a song with bass and drums at the speed you choose. The band keeps going, so you learn to keep going too and come back in at the next bar.
+> From the first day, play with bass and drums at a speed that suits you, with the tune played over your chords. The band keeps going, so you learn to keep going too and come back in at the next bar.
 >
 > HEAR YOURSELF
 > The first time through each learned song is recorded and kept, with your latest, in the Files app, to play back or send to family.
 >
 > A SESSION FOR TODAY
-> Each day the app plans a short session for the time you have, starting with tuning up and ending on something you already play well. Choose a time to play and the iPad reminds you on days you have not played yet.
+> Each day the app plans a short session for the time you have. It starts with tuning up and ends with a set, a few of your own songs one after another with the band. Choose a time to play and the iPad reminds you on days you have not played yet.
 >
 > PRIVATE
 > No account, no advertising, no tracking. Your progress and recordings stay on your iPad.
@@ -87,7 +87,18 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 >
 > The app listens to an acoustic guitar through the iPad's microphone and asks for permission on first start. Without a guitar, a reviewer can still go through every screen: every step can be skipped, and after two runs that are not heard the main button becomes Move on. Recordings and progress are kept on the iPad and shown in the Files app under Fretward.
 
-**What's New in This Version** (1.3)
+**What's New in This Version** (1.4)
+
+> The beat now fits your hands. The app hears how long each chord change takes you and sets the beat to match, with room in the music to move.
+> New songs start with one strum a bar, then a strum on every beat, then the song's own strum. Speed comes last, and a song is yours before it is perfect.
+> The band is there from the first day, and plays the tune over your chords.
+> Each session ends with a set, a few of your songs one after another with the band.
+> New lessons and songs come steadily, and yesterday's song makes way for another.
+> With Bluetooth hearing aids or a Bluetooth speaker the click arrives a little late. The app now notices by itself and allows for it.
+
+If 1.3 was never released, add its notes, which follow.
+
+**What was new in 1.3**
 
 > A songbook of 85 songs to grow into, with the songs you can play tonight at the top. Choose one and it gets a few minutes of every session.
 > Play a song with a band behind you, at the speed you choose.

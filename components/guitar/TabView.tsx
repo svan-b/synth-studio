@@ -57,11 +57,11 @@ export function TabView({
     [left, mLen, mW, perRow, score],
   );
 
-  // Keep the row being played in view.
+  // Keep the row being played in view. Before a run begins that is the first row.
   const currentRow = current !== null ? (placed[current]?.row ?? 0) : 0;
   useEffect(() => {
     const el = scroller.current;
-    if (!el || current === null) return;
+    if (!el) return;
     const target = currentRow * rowH - rowH * 0.3;
     if (Math.abs(el.scrollTop - target) > rowH * 0.5) el.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
   }, [current, currentRow, rowH]);

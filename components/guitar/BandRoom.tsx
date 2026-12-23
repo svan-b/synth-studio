@@ -10,21 +10,34 @@
  * and joins in again at the next bar, which is the most useful habit a
  * player can have.
  *
- * How it went is the learner's own word, asked once at the end. Feeling good
- * twice at a speed offers the next one up. Feeling good near full speed puts
- * the song on their set list.
+ * One of the band plays the song's tune, so from the first time through it is
+ * the song that is heard, and not only its chords. The learner can take the
+ * tune for themselves, to sing it.
+ *
+ * What is strummed is set by the learner's hands. Where the chord changes take
+ * them a while, it is one strum a bar, with the rest of the bar to move in.
+ * How it went is their own word, asked once at the end. Feeling good brings a
+ * strum on every beat, then the song's own strum, then more speed. Feeling
+ * good at three quarters speed, strumming every beat, puts the song on their
+ * set list.
+ *
+ * A day at the guitar ends with a set: a few of the songs they can play, one
+ * after another, each played once. A song left for some days gains most from
+ * being called up again, and a set is how a player uses songs.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
-import { getSong, simpleStrum, songCapo, songScore } from '@/lib/guitar/content/catalog';
+import { getSong, plainStrum, simpleStrum, songCapo, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import type { SongPart } from '@/lib/guitar/content/types';
-import { BAND_SOLID, BAND_STEPS, inSet } from '@/lib/guitar/learn/songbook';
+import { roomFor } from '@/lib/guitar/learn/hands';
+import { BAND_SOLID, BAND_STEPS, bandPlace, bandWords, inSet, type BandPlace } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
-import { parseScore, sliceScore } from '@/lib/guitar/music/score';
+import { parseScore, sliceScore, type StrumWay } from '@/lib/guitar/music/score';
 import { useListening, usePracticeTimer, useWakeLock } from './hooks';
+import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
 import { ActionBar, StageMessage, useFocus } from './Stage';
@@ -38,16 +51,47 @@ const FELT: Array<{ value: Felt; label: string; sub: string }> = [
   { value: 'good', label: 'Felt good', sub: 'start to finish' },
 ];
 
-/** The step of speed nearest to one kept from before the band moved only in steps. */
-function nearestStep(pct: number): number {
-  return BAND_STEPS.reduce((a, b) => (Math.abs(b - pct) < Math.abs(a - pct) ? b : a));
+/** The strum in a few words, for the line under the speed. */
+function strumName(way: StrumWay, plain: boolean): string {
+  return way === 'bar' ? 'one strum a bar' : way === 'beat' || plain ? 'one strum a beat' : "the song's strum";
 }
 
-export default function BandRoom({ songId, minutes, onClose }: { songId: string; minutes?: number; onClose: () => void }) {
+/** How much strumming there is in each way, least first. */
+const MUCH: StrumWay[] = ['bar', 'beat', 'song'];
+
+/** What to say when the band offers a different strum for the next time through. */
+function strumSaid(next: BandPlace, now: BandPlace, plain: boolean): string {
+  if (MUCH.indexOf(next.way) < MUCH.indexOf(now.way))
+    return next.way === 'bar' ? 'Next, one strum a bar, with the rest of the bar to change chord in. Keeping going is the thing, and you did.' : 'Next, one plain strum on each beat, so there is less to think about. Keeping going is the thing, and you did.';
+  const slower = next.pct < now.pct ? ', a little slower' : '';
+  return next.way === 'song' && !plain ? `Twice through, and it felt good. Next, the song's own strum${slower}.` : `Good. You are ready for more of it. Next, one strum on every beat${slower}.`;
+}
+
+/** Where a song comes in a set, and the one after it. */
+interface SetPlace {
+  at: number;
+  of: number;
+  next: string | null;
+}
+
+const COUNT = ['No songs', 'One song', 'Two songs', 'Three songs', 'Four songs', 'Five songs'];
+
+/** One song with the band, or a set of them, one after another. */
+export default function BandRoom({ songId, set, minutes, onClose }: { songId: string; set?: string[]; minutes?: number; onClose: () => void }) {
+  const [at, setAt] = useState(0);
+  const onNext = useCallback(() => setAt((i) => i + 1), []);
+  if (!set || set.length < 2) return <BandSong songId={songId} minutes={minutes} onClose={onClose} />;
+  const here = Math.min(at, set.length - 1);
+  return <BandSong key={here} songId={set[here]} inSetAt={{ at: here, of: set.length, next: set[here + 1] ?? null }} onNext={onNext} onClose={onClose} />;
+}
+
+function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: string; /** Left out for a song on its own. */ inSetAt?: SetPlace; minutes?: number; onNext?: () => void; onClose: () => void }) {
   const song = getSong(songId);
   const record = useGuitar((s) => s.plays[songId]);
   const wasMine = useGuitar((s) => inSet(songId, s.songs, s.plays));
   const guide = useGuitar((s) => s.settings.guide !== false);
+  const sung = useGuitar((s) => s.settings.tune !== false);
+  const hands = useGuitar((s) => s.hands);
   const setSettings = useGuitar((s) => s.setSettings);
   const recordPlay = useGuitar((s) => s.recordPlay);
   const logPractice = useGuitar((s) => s.logPractice);
@@ -56,30 +100,31 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
   useWakeLock(true);
   usePracticeTimer((seconds, first) => logPractice(seconds, 0, first ? 1 : 0));
 
-  // A song met before starts at the speed it reached. A new one starts gently.
-  const [pct, setPct] = useState(() => (record ? nearestStep(record.pct) : wasMine ? 100 : BAND_STEPS[1]));
+  const strummed = song.kind === 'strum';
+  const plain = plainStrum(song);
+  // A song met before is taken up where it was left. A new one starts at what these hands can keep up with.
+  const [{ way, pct }, setPlace] = useState<BandPlace>(() => bandPlace(song, { play: record, state: useGuitar.getState().songs[songId], mine: wasMine, pattern }, songFit(songId, hands)));
+  const setPct = (to: number) => setPlace((at) => ({ ...at, pct: to }));
   const [stage, setStage] = useState<'ready' | 'playing' | 'after' | 'timeup'>('ready');
   const [run, setRun] = useState(0);
-  const [plain, setPlain] = useState<boolean>(() => song.kind === 'strum' && !pattern && !record);
   // A tune with chords written under it: the band plays the chords and the tune is the learner's.
   const tune = song.kind === 'melody' && Boolean(song.backing);
   const [part, setPart] = useState<SongPart | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [said, setSaid] = useState<{ felt: Felt; text: string; next: number; joined: boolean } | null>(null);
+  const [said, setSaid] = useState<{ felt: Felt; text: string; next: BandPlace; joined: boolean } | null>(null);
   const startedAt = useRef(performance.now());
   const warned = useRef(false);
   // While it waits to begin, the app listens, so a strum can start the band. It lets the microphone go before the band comes in.
   const { status: hearing } = useListening(stage === 'ready' || stage === 'after');
 
   const score = useMemo(() => {
-    const whole =
-      song.kind === 'strum' && plain
-        ? parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) })
-        : song.kind === 'strum' || tune
-          ? songScore(songId)
-          : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) });
-    return part ? sliceScore(whole, part.from - 1, part.to - 1) : whole;
-  }, [part, plain, song, songId, tune]);
+    const all = strummed || tune ? songScore(songId, way) : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) });
+    const cut = part ? sliceScore(all, part.from - 1, part.to - 1) : all;
+    // Each change is given the room these hands need for it, as it is with the coach.
+    return strummed ? roomFor(cut, hands, (song.tempo * pct) / 100) : cut;
+  }, [hands, part, pct, song, songId, strummed, tune, way]);
+  // The song's tune, for the band to play over the chords, unless the learner would sooner sing it.
+  const melody = useMemo(() => (strummed ? songMelody(songId, score) : null), [score, songId, strummed]);
   // Under a tune the band plays the chords written for it. Those begin at the tune's first full bar.
   const backing = useMemo(() => (tune ? parseScore({ time: song.time, tempo: song.tempo, chart: song.backing, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) }) : undefined), [song, tune]);
   const parts = useMemo(() => {
@@ -109,46 +154,53 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
   const feel = useCallback(
     (felt: Felt) => {
       const before = wasMine;
-      const rec = recordPlay(songId, pct, felt, whole);
-      const joined = !before && whole && felt === 'good' && pct >= BAND_SOLID;
+      const rec = recordPlay(songId, pct, felt, whole, way);
+      const next: BandPlace = { way: rec.way ?? way, pct: rec.pct };
+      const joined = !before && whole && felt === 'good' && way !== 'bar' && pct >= BAND_SOLID;
       if (joined) instrument.chime();
-      const text =
-        joined
-          ? 'This one is yours now. It is on your set list.'
+      const text = joined
+        ? 'This one is yours now. It is on your set list.'
+        : next.way !== way
+          ? strumSaid(next, { way, pct }, plain)
           : felt === 'good'
-            ? rec.pct > pct
-              ? `Twice at this speed, and it felt good. Next, ${rec.pct} percent.`
+            ? next.pct > pct
+              ? `${way === 'bar' ? 'Good.' : 'Twice at this speed, and it felt good.'} Next, ${next.pct} percent.`
               : pct >= 100
                 ? 'Full speed, and it felt good.'
                 : 'Good. Once more like that and it moves up a step.'
             : felt === 'rough'
-              ? rec.pct < pct
-                ? `A step slower next, at ${rec.pct} percent. Keeping going is the thing, and you did.`
-                : 'Losing the place is how everyone starts. Keep the strumming hand moving, and come back in on the next bar.'
-              : 'Hanging on through the slips is exactly the skill. Same speed again.';
-      setSaid({ felt, text, next: rec.pct, joined });
+              ? next.pct < pct
+                ? `A step slower next, at ${next.pct} percent. Keeping going is the thing, and you did.`
+                : `Losing the place is how everyone starts. Keep ${strummed ? 'the strumming hand' : 'your eyes'} moving, and come back in on the next bar.`
+              : 'Hanging on through the slips is exactly the skill. The same again.';
+      setSaid({ felt, text, next, joined });
     },
-    [pct, recordPlay, songId, wasMine, whole],
+    [pct, plain, recordPlay, songId, strummed, wasMine, way, whole],
   );
 
   const again = useCallback(() => {
     // Moving on without saying how it felt counts as hanging on: nothing goes up or down.
-    const next = said ? said.next : recordPlay(songId, pct, 'nearly', whole).pct;
+    if (!said) recordPlay(songId, pct, 'nearly', whole, way);
+    if (said) setPlace(said.next);
     const elapsed = (performance.now() - startedAt.current) / 60000;
     if (minutes && elapsed >= minutes && !warned.current) {
       warned.current = true;
-      setPct(next);
       setStage('timeup');
       return;
     }
-    setPct(next);
     start();
-  }, [minutes, pct, recordPlay, said, songId, start, whole]);
+  }, [minutes, pct, recordPlay, said, songId, start, way, whole]);
 
   const finish = useCallback(() => {
-    if (stage === 'after' && !said) recordPlay(songId, pct, 'nearly', whole);
+    if (stage === 'after' && !said) recordPlay(songId, pct, 'nearly', whole, way);
     onClose();
-  }, [onClose, pct, recordPlay, said, songId, stage, whole]);
+  }, [onClose, pct, recordPlay, said, songId, stage, way, whole]);
+
+  /** On to the next song of the set. */
+  const goOn = useCallback(() => {
+    if (!said) recordPlay(songId, pct, 'nearly', whole, way);
+    onNext?.();
+  }, [onNext, pct, recordPlay, said, songId, way, whole]);
 
   // The band stops when the screen is left.
   useEffect(() => () => instrument.stop(), []);
@@ -175,11 +227,14 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
       </IconButton>
       <div className={`min-w-0 flex-1 transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>
         <div className="truncate font-os-serif text-[1.5rem] leading-tight">{song.title}</div>
-        <div className="truncate text-[14px] text-os-muted">{byLine(song)}</div>
+        <div className="truncate text-[14px] text-os-muted">{inSetAt ? `Your set, song ${inSetAt.at + 1} of ${inSetAt.of}` : byLine(song)}</div>
       </div>
       <div className={`mr-3 text-right transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>
         <div className="font-os-serif text-[1.5rem] font-semibold leading-none tabular-nums">{pct} percent</div>
-        <div className="text-[14px] text-os-muted">{bpm} beats a minute</div>
+        <div className="text-[14px] text-os-muted">
+          {strummed ? `${strumName(way, plain)}, ` : ''}
+          {bpm} beats a minute
+        </div>
       </div>
     </header>
   );
@@ -202,7 +257,11 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
       {head}
       {stage === 'after' ? (
         <>
-          <StageMessage text={said ? said.text : 'How did that feel?'} tone={said ? (said.felt === 'rough' ? 'hint' : 'ok') : undefined} />
+          <StageMessage
+            text={said ? said.text : 'How did that feel?'}
+            sub={!said || !inSetAt ? null : inSetAt.next ? `Next in your set, ${getSong(inSetAt.next).title}.` : `That was your set. ${COUNT[inSetAt.of] ?? `${inSetAt.of} songs`}, one after another.`}
+            tone={said ? (said.felt === 'rough' ? 'hint' : 'ok') : undefined}
+          />
           <div className="flex min-h-0 flex-1 items-center justify-center gap-5 px-8">
             {FELT.map((f) => (
               <button
@@ -218,15 +277,28 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
               </button>
             ))}
           </div>
-          <ActionBar
-            extras={[{ label: 'Done', onClick: finish }]}
-            primary={{
-              label: said && said.next > pct ? 'Again, a step faster' : said && said.next < pct ? 'Again, a step slower' : 'Again',
-              onClick: again,
-              // Before the question is answered, a strum may be the learner finishing the bar. It means Again only after.
-              strum: said !== null && hearing.state === 'listening',
-            }}
-          />
+          {inSetAt ? (
+            <ActionBar
+              again={{ label: 'Again', onClick: again }}
+              extras={[inSetAt.next !== null && { label: 'Stop here', onClick: finish }]}
+              primary={
+                inSetAt.next !== null
+                  ? { label: 'Next song', onClick: goOn, strum: said !== null && hearing.state === 'listening' }
+                  : // The set is over. Once they have said how it went, the hands can stay on the guitar.
+                    { label: 'Finish', onClick: finish, auto: said ? 12 : undefined }
+              }
+            />
+          ) : (
+            <ActionBar
+              extras={[{ label: 'Done', onClick: finish }]}
+              primary={{
+                label: !said ? 'Again' : said.next.way !== way ? `Again, ${said.next.way === 'bar' ? 'once a bar' : said.next.way === 'beat' || plain ? 'once a beat' : 'its own strum'}` : said.next.pct > pct ? 'Again, a step faster' : said.next.pct < pct ? 'Again, a step slower' : 'Again',
+                onClick: again,
+                // Before the question is answered, a strum may be the learner finishing the bar. It means Again only after.
+                strum: said !== null && hearing.state === 'listening',
+              }}
+            />
+          )}
         </>
       ) : (
         <>
@@ -234,8 +306,8 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
             text={part ? `${part.name}, with the band.` : 'Play along with the band.'}
             sub={
               stage === 'ready'
-                ? song.kind === 'strum'
-                  ? 'If you lose your place, keep the hand moving and come back in at the next bar. The band will not stop.'
+                ? strummed
+                  ? `${bandWords(way, plain)} If you lose your place, come back in at the next bar. The band will not stop.`
                   : tune
                     ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
                     : 'The band plays the chords. Strum along, or pick over them.'
@@ -247,15 +319,16 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
               score={score}
               mode="listen"
               tempoPct={pct}
+              way={way}
               display={tune ? 'tab' : 'chart'}
-              pattern={song.kind === 'strum' ? (plain ? simpleStrum(song.time) : song.strum) : undefined}
+              pattern={strummed ? strumShown(song, way) : undefined}
               lyrics={part ? undefined : song.lyrics}
               words={Boolean(song.lyrics) && !part}
               runId={run}
               onDone={onDone}
               held={stage !== 'playing'}
               leadIn={150}
-              band={{ feel: song.feel, parts, guide, backing }}
+              band={{ feel: song.feel, parts, guide, backing, tune: sung ? melody : null }}
             />
           </div>
           {stage === 'ready' ? (
@@ -276,15 +349,32 @@ export default function BandRoom({ songId, minutes, onClose }: { songId: string;
 
       <Sheet open={choosing} onClose={() => setChoosing(false)} title="How to play it">
         <div className="space-y-6">
-          {song.kind === 'strum' && (
+          {strummed && (
             <div>
               <div className="text-[1.15rem] font-semibold">The strum</div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {[
-                  { on: true, label: 'One strum a beat' },
-                  { on: false, label: "The song's own strum" },
+                  { to: 'bar' as StrumWay, label: 'One strum a bar' },
+                  ...(plain ? [] : [{ to: 'beat' as StrumWay, label: 'One strum a beat' }]),
+                  { to: 'song' as StrumWay, label: plain ? 'One strum a beat' : "The song's own strum" },
                 ].map((o) => (
-                  <button key={o.label} onClick={() => setPlain(o.on)} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${plain === o.on ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
+                  <button key={o.to} onClick={() => setPlace((at) => ({ ...at, way: o.to }))} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${way === o.to ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {melody && (
+            <div>
+              <div className="text-[1.15rem] font-semibold">The tune</div>
+              <p className="text-[1.05rem] text-os-muted">One of the band plays it over your chords. Turn it off to sing it yourself.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[
+                  { on: true, label: 'The band plays it' },
+                  { on: false, label: 'Off: I sing it' },
+                ].map((o) => (
+                  <button key={o.label} onClick={() => setSettings({ tune: o.on })} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${sung === o.on ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
                     {o.label}
                   </button>
                 ))}

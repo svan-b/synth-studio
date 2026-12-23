@@ -1,4 +1,4 @@
-import type { ScoreSource } from '../music/score';
+import type { ScoreSource, StrumWay } from '../music/score';
 import type { StringNo, TimeSig } from '../music/theory';
 
 /** A song or tune in the songbook: what the practice coach teaches. */
@@ -139,8 +139,10 @@ export type Step =
       display?: Display;
       hints?: Hints;
       mode?: 'wait' | 'tempo';
-      /** Percent of the written tempo, with a beat. */
+      /** Percent of the written tempo, with a beat. Strummed music is slowed, or strummed less, where the learner's changes need the time. */
       tempoPct?: number;
+      /** How much of the strum is played with the beat. Left out, the strum as it is written. */
+      way?: StrumWay;
       /** Good runs needed in a row. */
       passes?: number;
       /** Any strum will do: only the timing is judged. */
@@ -149,6 +151,8 @@ export type Step =
       changesOnly?: boolean;
       why?: string;
     }
+  /** A whole song along with the band, its tune over the chords. Nobody listens and nothing is marked: this is what the lesson was for. */
+  | { kind: 'band'; text: string; music: MusicRef; way?: StrumWay; tempoPct?: number }
   /** Pick each string of a chord, one at a time, and hear which ones ring. */
   | { kind: 'strings'; text: string; chord: string; variant?: string; why?: string }
   /** Play the strings asked for, by name. */

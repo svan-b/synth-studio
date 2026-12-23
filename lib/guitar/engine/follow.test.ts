@@ -169,7 +169,70 @@ describe('the follower, with a beat', () => {
     expect(r.accuracy).toBe(1);
     expect(r.onTime).toBe(1);
     expect(r.chordsRight).toBe(1);
-    expect(r.changes).toEqual([{ from: 'G', to: 'C', measure: 1, state: 'ok' }]);
+    // Two beats at 80 for the change, since the last strum of the G may be let go.
+    expect(r.changes).toEqual([{ from: 'G', to: 'C', measure: 1, state: 'ok', room: 1.5 }]);
+  });
+
+  it('lets the last strum before a change go, to make room to move, and counts nothing against it', () => {
+    const score = parseScore({ chart: 'G | C | G', strum: 'D.D.D.D.', tempo: 80 });
+    const f = new Follower(score, { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { events, result } = run(f);
+    // The fourth beat of the first two bars is left out.
+    playAll(f, (i) => (i === 3 || i === 7 ? null : of(f.steps[i].strum!.chord)));
+    const r = result()!;
+    expect(r.accuracy).toBe(1);
+    expect(r.missedSteps).toBe(0);
+    expect(r.totalSteps).toBe(10);
+    expect(r.clean).toBe(true);
+    expect(r.detail.filter((d) => d.state === 'lifted').map((d) => d.index)).toEqual([3, 7]);
+    expect(events.some((e) => e.type === 'mark' && e.state === 'bad')).toBe(false);
+    // The last bar leads nowhere, so all of it is asked for.
+    expect(r.perMeasure.map((m) => m.steps)).toEqual([3, 3, 4]);
+  });
+
+  it('tells a strum that did not ring from one that was late', () => {
+    const score = parseScore({ chart: 'G | G | G', strum: 'D...', tempo: 80, time: [2, 4] });
+    const f = new Follower(score, { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { events, result } = run(f);
+    for (let i = 0; i < f.steps.length; i++) {
+      const due = f.timeOfStep(i) + (i === 2 ? 0.2 : 0);
+      vi.advanceTimersByTime(Math.max(0, (due - guitar.now()) * 1000));
+      strike(i === 1 ? chroma([1, 6, 10]) : of('G'), due);
+    }
+    vi.advanceTimersByTime(3000);
+    const r = result()!;
+    // Both are marked the same as they are played. Only one of them was a matter of time.
+    expect(events.flatMap((e) => (e.type === 'mark' ? [e.state] : []))).toEqual(['ok', 'warn', 'warn']);
+    expect(r.detail.map((d) => d.state)).toEqual(['ok', 'ok', 'off']);
+    expect(r.detail.map((d) => d.unclear ?? false)).toEqual([false, true, false]);
+  });
+
+  it('still misses a strum left out anywhere else', () => {
+    const score = parseScore({ chart: 'G | C', strum: 'D.D.D.D.', tempo: 80 });
+    const f = new Follower(score, { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { result } = run(f);
+    playAll(f, (i) => (i === 4 ? null : of(f.steps[i].strum!.chord)));
+    const r = result()!;
+    expect(r.missedSteps).toBe(1);
+    expect(r.changes[0].state).toBe('late');
+  });
+
+  it('asks for one strum a bar, and leaves what is played in between alone', () => {
+    const score = parseScore({ chart: 'G | C | D . G . | G', strum: 'bar', tempo: 80 });
+    const f = new Follower(score, { mode: 'tempo', inputDelay: 0, metronome: false, spare: true });
+    // One strum for each chord as it comes, and one at the start of every bar.
+    expect(f.steps.map((s) => `${s.start}${s.strum!.chord}`)).toEqual(['0G', '4C', '8D', '10G', '12G']);
+    const { result } = run(f);
+    playAll(f, (i) => of(f.steps[i].strum!.chord));
+    // A learner who strums the other beats too is doing more than was asked.
+    for (const beat of [1, 2, 3, 5, 6]) setTimeout(() => strike(of(beat < 4 ? 'G' : 'C')), (f.timeOfStep(0) + (beat * 60) / 80 - guitar.now()) * 1000);
+    vi.advanceTimersByTime(20000);
+    const r = result()!;
+    expect(r.accuracy).toBe(1);
+    expect(r.extraStrikes).toBe(0);
+    expect(r.spareStrikes).toBe(5);
+    expect(r.clean).toBe(true);
+    expect(r.changes.map((c) => c.room)).toEqual([3, 3, 1.5]);
   });
 
   it('finds the change that comes late: still on the old chord at the first strum', () => {

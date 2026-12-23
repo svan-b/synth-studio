@@ -21,7 +21,7 @@ import type { Shelf, Song } from '@/lib/guitar/content/types';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { pickedSong } from '@/lib/guitar/learn/planner';
 import { canEdit, readSongs } from '@/lib/guitar/learn/mysongs';
-import { ERAS, chordNote, chordsToCome, eraDistance, eraLabel, inSet, isOpen, ladder, missingChords, readyTonight, songbook } from '@/lib/guitar/learn/songbook';
+import { ERAS, chordNote, chordsToCome, eraDistance, eraLabel, inSet, isOpen, ladder, missingChords, oneChord, readyTonight, setWords, songbook } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
@@ -59,7 +59,8 @@ function SongCard({ song, onOpen, note, mark }: { song: Song; onOpen: () => void
   const play = useGuitar((s) => s.plays[song.id]);
   const speed = useGuitar((s) => s.speeds[song.id]);
   const mine = inSet(song.id, state ? { [song.id]: state } : {}, play ? { [song.id]: play } : {}, speed ? { [song.id]: speed } : {});
-  const p = mine ? 1 : Math.max(songProgress(songInfo(song.id), state), (play?.best ?? 0) / 100 / 1.2, speed ? (speed.best / song.tempo) * 0.9 : 0);
+  // Through it with the band counts for something on the way: more with a strum on every beat than with one a bar.
+  const p = mine ? 1 : Math.max(songProgress(songInfo(song.id), state), (play?.best ?? 0) / 100 / 1.2, play?.bar ? 0.35 : 0, speed ? (speed.best / song.tempo) * 0.9 : 0);
   const chords = song.kind === 'melody' ? [] : songChords(song.id);
   return (
     <button onClick={onOpen} className="text-left">
@@ -351,13 +352,11 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
     setProfile({ twentyIn: y });
     setJustSaid(y);
   };
-  const playSomething = () => {
-    // Any one of the songs they can play, with the band, and not the one played last.
-    const pool = book.set.filter((s) => s.kind === 'strum');
-    if (pool.length === 0) return;
-    const pick = pool.length > 1 ? pool.slice(1)[Math.floor(Math.random() * (pool.length - 1))] : pool[0];
-    onStart({ kind: 'band', id: pick.id });
-  };
+  // A set to play now: up to three of the songs they can play, the ones left longest first.
+  const few = useMemo(() => {
+    const rested = book.set.filter((s) => s.kind === 'strum').map((s) => s.id).reverse();
+    return [...rested.filter((id) => !oneChord(id)), ...rested.filter(oneChord)].slice(0, 3);
+  }, [book]);
 
   return (
     <div className="os-scroll h-full">
@@ -416,11 +415,11 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
           <section>
             <Heading
               title={book.set.length === 1 ? 'One song you can play' : `${book.set.length} songs you can play`}
-              text="Your set list."
+              text={few.length > 1 ? `Your set list. Next up, ${setWords(few)}.` : 'Your set list.'}
               right={
-                book.set.some((s) => s.kind === 'strum') ? (
-                  <Button onClick={playSomething} icon={<Icon.Play size={18} />}>
-                    Play something
+                few.length > 0 ? (
+                  <Button onClick={() => onStart({ kind: 'band', id: few[0], set: few })} icon={<Icon.Play size={18} />}>
+                    {few.length === 1 ? 'Play it with the band' : 'Play a set with the band'}
                   </Button>
                 ) : undefined
               }

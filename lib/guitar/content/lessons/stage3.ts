@@ -51,6 +51,11 @@ export const STAGE3: Lesson[] = [
         music: { song: 'shady-grove' },
         display: 'chart',
       },
+      {
+        kind: 'band',
+        text: 'Now **Shady Grove** with the band. It goes by quickly. If you miss a change, let it go and catch the next one.',
+        music: { song: 'shady-grove' },
+      },
     ],
   },
   {
@@ -116,6 +121,11 @@ export const STAGE3: Lesson[] = [
         display: 'chart',
       },
       {
+        kind: 'band',
+        text: 'Now **Michael, Row the Boat Ashore** with the band.',
+        music: { song: 'michael-row' },
+      },
+      {
         kind: 'say',
         title: 'The campfire chords',
         text: 'With G, C and D you can play a great many songs. **Jingle Bells** has joined your songs as well.',
@@ -174,6 +184,11 @@ export const STAGE3: Lesson[] = [
         display: 'chart',
       },
       {
+        kind: 'band',
+        text: 'Now **Red River Valley** with the band.',
+        music: { song: 'red-river-valley' },
+      },
+      {
         kind: 'say',
         title: 'More songs',
         text: '**My Bonnie Lies over the Ocean** and **Silent Night** have joined your songs too. Open any song from the Songs page whenever you like.',
@@ -227,6 +242,11 @@ export const STAGE3: Lesson[] = [
         text: 'Play each new chord once, in your own time.',
         music: { song: 'evening-song' },
         display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now **Evening Song** with the band. The same four chords, and a tune to go with them.',
+        music: { song: 'evening-song' },
       },
     ],
   },

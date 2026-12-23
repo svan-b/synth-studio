@@ -21,7 +21,7 @@ import { MARGIN, OTHER_MARGIN, judgeChord, type ChordVerdict } from '../dsp/chor
 import { noteBus, strikeBus, type NoteInput, type StrikeInput } from '../input/bus';
 import { listener } from '../input/listen';
 import { chordPitchClasses } from '../music/chords';
-import { changeSteps, type Score, type Step } from '../music/score';
+import { changeRoom, changeSteps, liftSteps, type Score, type Step } from '../music/score';
 import { measureBeats } from '../music/theory';
 import { Emitter, clamp } from '../util/emitter';
 
@@ -54,6 +54,12 @@ export interface FollowOptions {
    * is never left stranded on a chord the microphone keeps mishearing. 0 for never.
    */
   giveAfter?: number;
+  /**
+   * Tempo mode: strums played between the ones asked for are the learner's
+   * own business, and never a slip. For one strum a bar, where strumming the
+   * other beats as well is doing more than was asked, not less.
+   */
+  spare?: boolean;
 }
 
 export interface MeasureStat {
@@ -77,10 +83,14 @@ export interface StepOutcome {
    * off: right, but off the beat, or found after a slip or with help.
    * wrong: a strike that was not the chord asked for.
    * missed: nothing was played for it.
+   * lifted: left out in the last beat before a change, to make room for it.
+   *   That is how players do it, and it counts for nothing either way.
    */
-  state: 'ok' | 'off' | 'wrong' | 'missed';
+  state: 'ok' | 'off' | 'wrong' | 'missed' | 'lifted';
   /** Tempo mode: milliseconds from the beat, positive is late. */
   errMs?: number;
+  /** Tempo mode: the strum came, but not every string of the chord rang. */
+  unclear?: true;
 }
 
 /** A change from one chord to the next, and how it went. */
@@ -92,12 +102,15 @@ export interface ChangeStat {
   seconds?: number;
   /** Tempo mode: on time with the right chord, late, or not the chord. */
   state: 'ok' | 'late' | 'wrong';
+  /** Tempo mode: seconds the music gave for this change, from the last strum that had to be there. */
+  room?: number;
 }
 
 export interface FollowResult {
   mode: FollowMode;
   kind: Score['kind'];
   bpm: number;
+  /** Steps that were asked for. Strums left out to make room for a change are not among them. */
   totalSteps: number;
   /** Steps played right with no slip first (wait), or matched in time (tempo). */
   rightSteps: number;
@@ -119,6 +132,8 @@ export interface FollowResult {
   chordsRight: number | null;
   /** Tempo: strikes that matched nothing in the music. */
   extraStrikes: number;
+  /** Tempo: strums between the ones asked for, where those are the learner's own business. */
+  spareStrikes: number;
   /** Strikes with no pitch at all: a muted strum. */
   deadStrikes: number;
   /** Wait: share of steps played without a long pause. */
@@ -203,10 +218,14 @@ export class Follower {
   /** Picked music: when wrong notes were named. */
   private wrongNamedAt: number[] = [];
   private missed = new Set<number>();
+  /** Strums in the last beat before a change, which may be left out, and those that were. */
+  private readonly lift: Set<number>;
+  private lifted = new Set<number>();
   private chordJudged = new Map<number, ChordVerdict>();
   private ticker: ReturnType<typeof setInterval> | null = null;
   private early = 0;
   private extra = 0;
+  private spares = 0;
 
   // totals
   private wrong = 0;
@@ -235,8 +254,10 @@ export class Follower {
       stopAfter: opts.stopAfter ?? null,
       inputDelay: opts.inputDelay ?? 0.06,
       giveAfter: opts.giveAfter ?? 0,
+      spare: opts.spare ?? false,
     };
     this.steps = this.options.mode === 'wait' && this.options.changesOnly && score.kind === 'strum' ? changeSteps(score) : score.steps;
+    this.lift = this.options.mode === 'tempo' && !this.options.anyStrike ? liftSteps(score) : new Set();
   }
 
   get mode(): FollowMode {
@@ -538,7 +559,7 @@ export class Follower {
   }
 
   private get onTimeWindow(): number {
-    return clamp(0.18 * this.beatSeconds, 0.07, 0.12);
+    return onTimeWindow(this.options.bpm);
   }
 
   private gapCache: number | null = null;
@@ -621,7 +642,7 @@ export class Follower {
   private nearestStep(t: number, wanted: (i: number) => boolean): { index: number; err: number } | null {
     let best: { index: number; err: number } | null = null;
     for (let i = 0; i < this.steps.length; i++) {
-      if (!wanted(i) || this.matched.has(i) || this.missed.has(i)) continue;
+      if (!wanted(i) || this.matched.has(i) || this.missed.has(i) || this.lifted.has(i)) continue;
       const err = t - this.transport.timeOfBeat(this.steps[i].start);
       if (Math.abs(err) <= this.matchWindow && (!best || Math.abs(err) < Math.abs(best.err))) best = { index: i, err };
     }
@@ -642,6 +663,11 @@ export class Follower {
     if (Array.from(this.namedAt.values()).some((at) => Math.abs(at - t) < 0.15)) return;
     const hit = this.nearestStep(t, () => true);
     if (!hit) {
+      // Nor is a strum in the space left for a change a slip. It is only a chance to move not taken.
+      if (this.options.spare || this.score.moves?.some((m) => Math.abs(t - this.transport.timeOfBeat(m)) <= this.beatSeconds * 0.45)) {
+        this.spares++;
+        return;
+      }
       this.extra++;
       const beat = this.transport.beatAt(t);
       const step = this.steps.reduce((a, s) => (s.start <= beat + 0.25 ? s : a), this.steps[0]);
@@ -652,7 +678,8 @@ export class Follower {
     this.matched.set(hit.index, hit.err);
     const onTime = Math.abs(hit.err) <= this.onTimeWindow;
     const strum = this.steps[hit.index].strum;
-    if (!this.options.anyStrike && strum && strum.dir === 'down') {
+    // In the last beat before a change the hand may already be on its way, so the chord there is not judged.
+    if (!this.options.anyStrike && strum && strum.dir === 'down' && !this.lift.has(hit.index)) {
       const v = this.judge(ev, hit.index);
       this.chordJudged.set(hit.index, v);
       if (!v.dead) {
@@ -709,9 +736,13 @@ export class Follower {
     // A strike is reported a moment after it happens, so a step is called missed only once its report would have come.
     const now = guitar.now() - this.soundDelay - this.options.inputDelay;
     for (let i = 0; i < this.steps.length; i++) {
-      if (this.matched.has(i) || this.missed.has(i)) continue;
+      if (this.matched.has(i) || this.missed.has(i) || this.lifted.has(i)) continue;
       if (this.transport.timeOfBeat(this.steps[i].start) + this.matchWindow + 0.45 < now) {
         if (this.byPluck(i)) continue;
+        if (this.lift.has(i)) {
+          this.lifted.add(i);
+          continue;
+        }
         this.missed.add(i);
         this.addError(this.steps[i].measure);
         this.events.emit({ type: 'mark', index: i, state: 'bad' });
@@ -744,7 +775,9 @@ export class Follower {
     if (this.phase === 'done' || this.phase === 'stopped') return;
     if (this.options.mode === 'tempo') {
       for (let i = 0; i < this.steps.length; i++) {
-        if (!this.matched.has(i) && !this.missed.has(i) && !this.byPluck(i)) {
+        if (this.matched.has(i) || this.missed.has(i) || this.lifted.has(i) || this.byPluck(i)) continue;
+        if (this.lift.has(i)) this.lifted.add(i);
+        else {
           this.missed.add(i);
           this.addError(this.steps[i].measure);
         }
@@ -782,6 +815,7 @@ export class Follower {
   private changeStats(): ChangeStat[] {
     const out: ChangeStat[] = [];
     let prev: { chord: string; index: number } | null = null;
+    const room = new Map(this.options.mode === 'tempo' ? changeRoom(this.score).map((c) => [c.index, Math.round(c.beats * this.beatSeconds * 100) / 100]) : []);
     for (let i = 0; i < this.steps.length; i++) {
       const c = this.steps[i].strum?.chord;
       if (!c) continue;
@@ -795,7 +829,7 @@ export class Follower {
           const err = this.matched.get(i);
           const v = this.chordJudged.get(i);
           const state: ChangeStat['state'] = err === undefined ? 'late' : v?.heard === prev.chord ? 'late' : v?.heard ? 'wrong' : Math.abs(err) > this.onTimeWindow ? 'late' : 'ok';
-          out.push({ from: prev.chord, to: c, measure, state });
+          out.push({ from: prev.chord, to: c, measure, state, room: room.get(i) });
         }
       }
       prev = { chord: c, index: i };
@@ -804,7 +838,7 @@ export class Follower {
   }
 
   private buildResult(): FollowResult {
-    const total = this.steps.length;
+    const total = this.steps.length - this.lifted.size;
     const seconds = guitar.now() - this.startedAt;
     const wait = this.options.mode === 'wait';
     const hes = wait ? this.hesitations() : { byMeasure: new Map<number, number>(), count: 0, median: null };
@@ -812,14 +846,15 @@ export class Follower {
       const base = { index: i, measure: s.measure + this.score.measureOffset, start: s.start, kind: s.strum ? ('strum' as const) : ('notes' as const), chord: s.strum?.chord ?? null };
       if (wait) return { ...base, state: this.outcome.get(i) ?? 'missed' };
       const err = this.matched.get(i);
-      if (err === undefined) return { ...base, state: 'missed' };
+      if (err === undefined) return { ...base, state: this.lifted.has(i) ? 'lifted' : 'missed' };
       const v = this.chordJudged.get(i);
       const state = v && !v.ok && v.heard ? 'wrong' : Math.abs(err) <= this.onTimeWindow ? 'ok' : 'off';
-      return { ...base, state, errMs: Math.round(err * 1000) };
+      return { ...base, state, errMs: Math.round(err * 1000), ...(v && !v.ok && !v.dead && !v.heard ? { unclear: true as const } : {}) };
     });
     const perMeasureSteps = new Map<number, number>();
     const playedIn = new Map<number, number>();
     for (const d of detail) {
+      if (d.state === 'lifted') continue;
       perMeasureSteps.set(d.measure, (perMeasureSteps.get(d.measure) ?? 0) + 1);
       if (d.state !== 'missed') playedIn.set(d.measure, (playedIn.get(d.measure) ?? 0) + 1);
     }
@@ -866,6 +901,7 @@ export class Follower {
         meanAbsMs: 0,
         biasMs: 0,
         extraStrikes: 0,
+        spareStrikes: 0,
         fluency: 1 - hes.count / Math.max(1, total),
         pace: hes.median !== null && hes.median > 0 ? 60 / this.score.tempo / hes.median : null,
         clean: this.wrong === 0 && this.unclear === 0 && this.hinted === 0 && !this.cutShort,
@@ -891,6 +927,7 @@ export class Follower {
       meanAbsMs: meanAbs * 1000,
       biasMs: bias * 1000,
       extraStrikes: this.extra,
+      spareStrikes: this.spares,
       fluency: 1,
       pace: null,
       clean: accuracy >= 0.95 && this.missed.size === 0 && this.usedPlucks.size === 0 && (shared.chordsRight === null || shared.chordsRight >= 0.9),
@@ -899,10 +936,15 @@ export class Follower {
   }
 }
 
+/** Seconds from the beat, either way, within which a strum or a note counts as on it. */
+export function onTimeWindow(bpm: number): number {
+  return clamp((0.18 * 60) / bpm, 0.07, 0.12);
+}
+
 /** A timed run in which nothing, or next to nothing, was played is not an attempt, and is never judged. */
 export function notAttempted(result: FollowResult): 'nothing' | 'barely' | null {
   if (result.mode !== 'tempo') return null;
-  const played = result.totalSteps - result.missedSteps + result.extraStrikes + result.wrongTries;
+  const played = result.totalSteps - result.missedSteps + result.extraStrikes + result.spareStrikes + result.wrongTries;
   if (played === 0) return 'nothing';
   return result.totalSteps >= 8 && played <= result.totalSteps * 0.15 ? 'barely' : null;
 }

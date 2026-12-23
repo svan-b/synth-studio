@@ -8,10 +8,11 @@ import type { SongFeel, SongPart } from '@/lib/guitar/content/types';
 import { Follower, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
 import { strikeBus } from '@/lib/guitar/input/bus';
 import { listener } from '@/lib/guitar/input/listen';
+import { clearedBy } from '@/lib/guitar/learn/delay';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { sayChord, shapeFor } from '@/lib/guitar/music/chords';
-import { changeSteps, type Score, type Step } from '@/lib/guitar/music/score';
-import { STRING_NAME, noteLetter, pulsesPerMeasure, sayLetter } from '@/lib/guitar/music/theory';
+import { changeSteps, movesIn, strumsIn, type Score, type Step, type StrumWay } from '@/lib/guitar/music/score';
+import { STRING_NAME, noteLetter, pulseBeats, pulsesPerMeasure, sayLetter } from '@/lib/guitar/music/theory';
 import { ChartView, WordsView } from './ChartView';
 import { ChordDiagram, LiveChord, type Sweep } from './ChordDiagram';
 import { Neck, PatternView } from './Figures';
@@ -51,6 +52,8 @@ export interface SurfaceProps {
   words?: boolean;
   /** The strum pattern, to show above the chart. */
   pattern?: string;
+  /** How much of the strum is asked for. At one strum a bar, what is played in between is the learner's own business. */
+  way?: StrumWay;
   /** Record the learner during a run with the beat. */
   record?: boolean;
   onTake?: (blob: Blob, seconds: number) => void;
@@ -61,9 +64,10 @@ export interface SurfaceProps {
   /**
    * Play along with the band, when listening. The band counts in, plays the
    * chords of the score in a feel, and lands an ending. `guide` has the app's
-   * own guitar strum along. Nothing is listened to or judged.
+   * own guitar strum along, and `tune` has one of the band play the song's
+   * tune over it. Nothing is listened to or judged.
    */
-  band?: { feel?: SongFeel; parts?: SongPart[]; guide: boolean; backing?: Score };
+  band?: { feel?: SongFeel; parts?: SongPart[]; guide: boolean; backing?: Score; tune?: Score | null };
   /** Told the way to start a timed run while it waits to be started, and null otherwise, so the screen's own bar can offer it. */
   onGate?: (start: (() => void) | null) => void;
   /** When the music waits: tries at one step before it is let go. 0 for never. */
@@ -125,6 +129,8 @@ export default function PlaySurface(props: SurfaceProps) {
   onTakeRef.current = props.onTake;
   const followRef = useRef<Follower | null>(null);
   const startedRef = useRef(false);
+  // The run just finished, and the delay that was allowed for while it was played.
+  const finished = useRef<{ result: FollowResult; latencyMs: number } | null>(null);
   const givenRef = useRef<number | null>(null);
   const phaseRef = useRef<'gate' | 'countin' | 'playing' | 'done' | 'listening'>('gate');
   const [restart, setRestart] = useState(0);
@@ -140,7 +146,8 @@ export default function PlaySurface(props: SurfaceProps) {
     for (let i = (current ?? 0) + 1; i < steps.length; i++) {
       const c = steps[i].strum?.chord;
       // Within a beat of the change, the next chord is the thing to look at.
-      if (c && c !== stepNow.strum.chord) return { chord: c, soon: steps[i].start - stepNow.start <= 1 };
+      // So it is from the last strum of this chord on, however long that leaves: the hand is free to go.
+      if (c && c !== stepNow.strum.chord) return { chord: c, soon: steps[i].start - stepNow.start <= 1 || i === (current ?? 0) + 1 };
     }
     return null;
   }, [current, stepNow, steps]);
@@ -150,6 +157,7 @@ export default function PlaySurface(props: SurfaceProps) {
   useEffect(() => strikeBus.subscribe(() => setHeard((h) => h + 1)), []);
 
   const reset = useCallback(() => {
+    finished.current = null;
     setCurrent(null);
     setMarks(new Map());
     setHint(null);
@@ -161,6 +169,21 @@ export default function PlaySurface(props: SurfaceProps) {
     setSlot(null);
     setStrumPulse(null);
   }, []);
+
+  // A new run starts with a clean page, even while it waits to begin.
+  useEffect(() => reset(), [reset, runId]);
+
+  // A run can show that the sound is late in reaching the app. It is then marked again with that allowed for, so the marks agree with what is said of it.
+  useEffect(() => {
+    const ran = finished.current;
+    if (!ran || ran.latencyMs === latencyMs) return;
+    const cleared = clearedBy(ran.result, latencyMs - ran.latencyMs);
+    setMarks((m) => {
+      const again = new Map(m);
+      cleared.forEach((i) => again.set(i, 'ok'));
+      return again;
+    });
+  }, [latencyMs]);
 
   // ------------------------------------------------------------- listening
 
@@ -189,6 +212,7 @@ export default function PlaySurface(props: SurfaceProps) {
               parts: band.parts,
               guide: band.guide,
               backing: band.backing,
+              tune: band.tune,
               onStep: (i) => {
                 setCurrent(i);
                 setCount(null);
@@ -199,6 +223,8 @@ export default function PlaySurface(props: SurfaceProps) {
               onPulse: (n, accent, countIn) => {
                 setPulse({ n, accent });
                 setCount(countIn ? n : null);
+                // The place in the bar goes on through the counts with no strum in them.
+                if (!countIn) setSlot(Math.round((n - 1) * pulseBeats(score.time) * 2));
               },
               onDone: () => {
                 setExampleOver(true);
@@ -258,6 +284,7 @@ export default function PlaySurface(props: SurfaceProps) {
       inputDelay: 0.06 + latencyMs / 1000,
       // A chord the microphone keeps mishearing is let go after three tries, so nobody is left stranded.
       giveAfter: mode === 'wait' ? (props.giveAfter ?? 3) : 0,
+      spare: props.way === 'bar',
     });
     followRef.current = f;
     let recording = false;
@@ -279,6 +306,8 @@ export default function PlaySurface(props: SurfaceProps) {
         case 'pulse':
           setPulse({ n: ev.number, accent: ev.accent });
           if (ev.countIn) setCount(ev.number);
+          // The place in the bar goes on through the counts with no strum in them.
+          else setSlot(Math.round((ev.number - 1) * pulseBeats(score.time) * 2));
           break;
         case 'step': {
           setCurrent(ev.index);
@@ -365,6 +394,7 @@ export default function PlaySurface(props: SurfaceProps) {
               if (blob && onTakeRef.current) onTakeRef.current(blob, seconds);
             });
           }
+          finished.current = { result: ev.result, latencyMs };
           onDoneRef.current(ev.result);
           break;
       }
@@ -471,6 +501,14 @@ export default function PlaySurface(props: SurfaceProps) {
   const wrongNow = heardAs !== null && mode === 'wait';
   const beatNow = current !== null && steps[current] ? steps[current].start : null;
   const changeSoon = Boolean(nextUp?.soon) && ((mode === 'tempo' && phase === 'playing') || withBand) && current !== null;
+  // The strum shown is the one for the bar being played, with the counts that are free to move in. Before the start it is a bar that has some.
+  const bar = useMemo(() => {
+    if (current !== null && score.steps[current]) return score.steps[current].measure;
+    for (let m = 0; m < score.measureCount; m++) if (movesIn(score, m, props.way === 'bar').size > 0) return m;
+    return 0;
+  }, [current, props.way, score]);
+  const move = useMemo(() => (mode === 'tempo' || props.band ? movesIn(score, bar, props.way === 'bar') : undefined), [bar, mode, props.band, props.way, score]);
+  const strums = props.pattern && props.way === 'bar' ? strumsIn(score, bar) : props.pattern;
 
   return (
     <div className={`relative flex h-full min-h-0 flex-col ${props.veil ? 'os-veil' : ''}`}>
@@ -563,7 +601,7 @@ export default function PlaySurface(props: SurfaceProps) {
                         nextChord ? (
                           <div className={`flex items-center gap-3 rounded-[1.25rem] py-1 pl-3 pr-1 transition-colors duration-150 ${changeSoon ? 'bg-os-accent/20 ring-4 ring-os-accent' : 'bg-os-surface'}`}>
                             <div>
-                              <div className={`text-[1rem] font-semibold uppercase tracking-widest ${changeSoon ? 'text-os-ink' : 'text-os-muted'}`}>Next</div>
+                              <div className={`text-[1rem] font-semibold uppercase tracking-widest ${changeSoon ? 'text-os-ink' : 'text-os-muted'}`}>{changeSoon ? 'Move to' : 'Next'}</div>
                               <div className="font-os-serif text-[2.6rem] font-semibold leading-tight">{nextChord}</div>
                             </div>
                             <ChordDiagram chord={nextChord} width={148} name={false} letters={false} />
@@ -575,9 +613,9 @@ export default function PlaySurface(props: SurfaceProps) {
                 </div>
                 {!big && (
                   <div className="flex min-h-0 flex-col gap-4">
-                    {props.pattern && mode !== 'wait' && (
+                    {strums && mode !== 'wait' && (
                       <div className="flex shrink-0 justify-center landscape:justify-start">
-                        <PatternView pattern={props.pattern} time={score.time} now={(mode === 'tempo' && phase === 'playing') || withBand ? slot : null} large />
+                        <PatternView pattern={strums} time={score.time} now={(mode === 'tempo' && phase === 'playing') || withBand ? slot : null} move={move} large />
                       </div>
                     )}
                     <div className="os-scroll min-h-0 flex-1">

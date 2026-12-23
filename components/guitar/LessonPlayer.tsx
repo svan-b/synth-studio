@@ -1,19 +1,22 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
-import { changeScore, getLesson, getSong, resolveMusic } from '@/lib/guitar/content/catalog';
-import type { Step } from '@/lib/guitar/content/types';
+import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import type { Music, Step } from '@/lib/guitar/content/types';
 import { Follower, notAttempted, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
 import { diagnose, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
+import { roomFor } from '@/lib/guitar/learn/hands';
+import { bandStart, bandWords } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { playedStrings, sayChord, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
-import { chordsUsed, parseScore } from '@/lib/guitar/music/score';
+import { chordsUsed, parseScore, type StrumWay } from '@/lib/guitar/music/score';
 import { OPEN_MIDI, STRING_NAME, noteLetter, noteName, sayLetter, type StringNo } from '@/lib/guitar/music/theory';
 import { ChordDiagram, type StringMark } from './ChordDiagram';
 import FigureView, { StringsFigure } from './Figures';
-import { readingMs, useListenStatus, useListening, usePracticeTimer, useWakeLock } from './hooks';
+import { readingMs, useListenStatus, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
 import Tuner from './Tuner';
@@ -45,7 +48,7 @@ function Why({ text }: { text: string }) {
 }
 
 /** The kinds of step that are played, not read or heard. A lesson counts as taken when at least one of them was played through. */
-const PLAYING = new Set(['play', 'strings', 'find', 'echo', 'changes']);
+const PLAYING = new Set(['play', 'band', 'strings', 'find', 'echo', 'changes']);
 
 /** Start listening, when the browser needs a tap for it. Inside the iPad app it starts by itself. */
 function MicStart({ start }: { start: () => void }) {
@@ -187,16 +190,36 @@ function describe(result: FollowResult): string {
   return `${tempoSummary(result)}.`;
 }
 
+/** The strum a lesson's music shows above it, for music that has one. */
+function strumOf(music: Music, way: StrumWay): string | undefined {
+  if ('song' in music) return getSong(music.song).kind === 'strum' ? strumShown(getSong(music.song), way) : undefined;
+  return music.chart && music.strum ? strumShown({ time: music.time ?? [4, 4], strum: music.strum }, way) : music.strum;
+}
+
+/** What a passage asks for when there is less of the strum in it than the lesson planned, to give the changes time. */
+function easedText(way: StrumWay): string {
+  return way === 'bar' ? 'With the beat, and one strum a bar for now. Use the rest of the bar to move to the next chord.' : 'With the beat, and one plain strum on each click for now, to give your changes time.';
+}
+
 function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () => void; onPass: () => void }) {
   const back = useBack();
-  const score = useMemo(() => resolveMusic(step.music), [step.music]);
-  const song = 'song' in step.music ? getSong(step.music.song) : null;
   const mode = step.mode ?? 'wait';
   const need = step.passes ?? 1;
+  const noteHands = useGuitar((s) => s.noteHands);
   const [run, setRun] = useState(0);
+  // With a beat, the music is set to the learner's own changes, as they were when this run began.
+  const [stand, setStand] = useState(() => ({ run, hands: useGuitar.getState().hands }));
+  if (stand.run !== run) setStand({ run, hands: useGuitar.getState().hands });
+  const planned = step.way ?? 'song';
+  const { score, way, pct } = useMemo(
+    () => (mode === 'tempo' && !step.anyStrike ? setToHands(step.music, step.tempoPct ?? 100, stand.hands, planned) : { score: resolveMusic(step.music), way: planned, pct: step.tempoPct ?? 100 }),
+    [mode, planned, stand.hands, step],
+  );
+  const less = way !== planned;
+  const slower = !less && pct < (step.tempoPct ?? 100);
   const [have, setHave] = useState(0);
   const [fails, setFails] = useState(0);
-  const [verdict, setVerdict] = useState<{ ok: boolean; text: string; more: boolean } | null>(null);
+  const [verdict, setVerdict] = useState<{ ok: boolean; text: string; more: boolean; news?: boolean } | null>(null);
   const [gate, setGate] = useState<(() => void) | null>(null);
   const onGate = useCallback((start: (() => void) | null) => setGate(() => start), []);
   const again = useCallback(() => {
@@ -204,24 +227,27 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
     setRun((r) => r + 1);
   }, []);
   const onDone = useCallback(
-    (result: FollowResult | null) => {
-      if (!result) return;
-      if (notAttempted(result)) {
+    (raw: FollowResult | null) => {
+      if (!raw) return;
+      if (notAttempted(raw)) {
         again();
         return;
       }
+      const { result, lag, found: delay } = weighRun(raw);
+      // Every change the lesson hears says how quick these hands are, and sets the beat of what comes after.
+      if (result.kind === 'strum' && lag === null) noteHands(result.changes);
       const ok =
         mode === 'wait'
           ? result.accuracy >= (score.kind === 'strum' ? 0.5 : 0.6) && result.hintedSteps <= Math.max(1, result.totalSteps * 0.5)
           : result.accuracy >= 0.7 && (result.chordsRight === null || result.chordsRight >= 0.5);
-      const text = describe(result);
+      const text = delay ? `${describe(result)} ${delay.words}` : describe(result);
       if (ok) {
         const total = have + 1;
         setHave(total);
         setFails(0);
         instrument.chime();
         if (total >= need) onPass();
-        setVerdict(total >= need ? { ok: true, text, more: false } : { ok: true, text: `${text} Once more to make it stick.`, more: true });
+        setVerdict(total >= need ? { ok: true, text, more: false, news: delay !== undefined } : { ok: true, text: `${text} Once more to make it stick.`, more: true });
       } else {
         setHave(0);
         setFails((n) => n + 1);
@@ -229,7 +255,7 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
         setVerdict({ ok: false, more: false, text: `${text} ${found ?? (mode === 'wait' ? 'Go slowly, and look at each shape before you play it.' : 'Try again, and keep the strumming hand going through any slip.')}` });
       }
     },
-    [again, have, mode, need, onPass, score.kind],
+    [again, have, mode, need, noteHands, onPass, score.kind],
   );
   // Whatever happens next can happen without a touch: a pass moves on, and a miss sets up another try.
   const stuck = verdict !== null && !verdict.ok && fails >= 2;
@@ -237,7 +263,7 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
     ? verdict.ok
       ? verdict.more
         ? { label: 'Once more', onClick: again, auto: readSeconds(verdict.text) }
-        : { label: 'Continue', onClick: onNext, auto: Math.min(4, readSeconds(verdict.text)) }
+        : { label: 'Continue', onClick: onNext, auto: Math.min(verdict.news ? 9 : 4, readSeconds(verdict.text)) }
       : stuck
         ? { label: 'Move on', onClick: onNext }
         : { label: 'Try again', onClick: again, auto: readSeconds(verdict.text) }
@@ -247,8 +273,8 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
   return (
     <div className="flex h-full min-h-0 flex-col">
       <StageMessage
-        text={verdict ? verdict.text : step.text}
-        sub={stuck ? 'It will come. Move on for now, and open this lesson again another day to try it fresh.' : null}
+        text={verdict ? verdict.text : less ? easedText(way) : step.text}
+        sub={stuck ? 'It will come. Move on for now, and open this lesson again another day to try it fresh.' : slower && !verdict ? 'A little slower than it is written, to give your changes time.' : null}
         tone={verdict ? (verdict.ok ? 'ok' : 'hint') : undefined}
         right={
           need > 1 ? (
@@ -264,13 +290,14 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
         <PlaySurface
           score={score}
           mode={mode}
-          tempoPct={step.tempoPct ?? 100}
+          tempoPct={pct}
+          way={way}
           display={step.display ?? 'chart'}
           hints={step.hints ?? 'delay'}
           anyStrike={step.anyStrike}
           changesOnly={step.changesOnly}
           confusers={chordsUsed(score)}
-          pattern={song?.strum ?? ('strum' in step.music ? step.music.strum : undefined)}
+          pattern={strumOf(step.music, way)}
           runId={run}
           onDone={onDone}
           onGate={onGate}
@@ -284,6 +311,92 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
         primary={primary}
         retry={verdict && !verdict.ok ? again : null}
       />
+    </div>
+  );
+}
+
+/**
+ * A whole song along with the band, its tune over the chords. This is what
+ * the lesson was for. Nobody listens and nothing is marked, and what there is
+ * to strum is set by the learner's own changes, so there is always a way
+ * through to the last chord.
+ */
+function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () => void; onPass: () => void }) {
+  const back = useBack();
+  const id = step.music.song;
+  const song = getSong(id);
+  const plain = plainStrum(song);
+  const guide = useGuitar((s) => s.settings.guide !== false);
+  const sung = useGuitar((s) => s.settings.tune !== false);
+  const [run, setRun] = useState(0);
+  const [stage, setStage] = useState<'ready' | 'playing' | 'after'>('ready');
+  const [hands] = useState(() => useGuitar.getState().hands);
+  const place = useMemo(() => {
+    const at = bandStart({ plain, fit: songFit(id, hands) });
+    return { way: step.way ?? at.way, pct: step.tempoPct ?? at.pct };
+  }, [hands, id, plain, step.tempoPct, step.way]);
+  const score = useMemo(() => roomFor(songScore(id, place.way), hands, (song.tempo * place.pct) / 100), [hands, id, place, song.tempo]);
+  const melody = useMemo(() => songMelody(id, score), [id, score]);
+  // While it waits to begin, the app listens, so a strum can start the band. It lets the microphone go before the band comes in.
+  const { status: hearing } = useListening(stage !== 'playing');
+  const start = useCallback(() => {
+    setStage('playing');
+    setRun((r) => r + 1);
+  }, []);
+  const onDone = useCallback(() => {
+    setStage((s) => (s === 'playing' ? 'after' : s));
+    onPass();
+    instrument.chime();
+  }, [onPass]);
+  // The band's sounds are made ready while the step is read.
+  useEffect(() => {
+    void guitar
+      .unlock()
+      .then(() => band.warm())
+      .catch(() => undefined);
+  }, []);
+  // Put away in the middle, the band waits at Start again.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') setStage((s) => (s === 'playing' ? 'ready' : s));
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <StageMessage
+        text={stage === 'after' ? `That was **${song.title}**, start to finish, with a band.` : step.text}
+        sub={stage === 'after' ? 'If you lost your place and came back in, that counts too. It is what players do.' : `${bandWords(place.way, plain)} Nobody is listening now. If you lose your place, come back in at the next bar.`}
+        tone={stage === 'after' ? 'ok' : undefined}
+      />
+      <div className="min-h-0 flex-1">
+        <PlaySurface
+          score={score}
+          mode="listen"
+          tempoPct={place.pct}
+          way={place.way}
+          display="chart"
+          pattern={strumShown(song, place.way)}
+          lyrics={song.lyrics}
+          words={Boolean(song.lyrics)}
+          runId={run}
+          onDone={onDone}
+          held={stage !== 'playing'}
+          leadIn={150}
+          band={{ feel: song.feel, parts: song.parts, guide, tune: sung ? melody : null }}
+        />
+      </div>
+      {stage === 'playing' ? (
+        <ActionBar skip={{ label: 'Stop', onClick: () => setStage('ready') }} />
+      ) : (
+        <ActionBar
+          back={back}
+          again={stage === 'after' ? { label: 'Again', onClick: start } : null}
+          skip={stage === 'ready' ? { label: 'Skip', onClick: onNext } : null}
+          primary={stage === 'ready' ? { label: 'Start', onClick: start, icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' } : { label: 'Continue', onClick: onNext, auto: 7 }}
+        />
+      )}
     </div>
   );
 }
@@ -576,6 +689,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
         const times = ev.result.changes.map((c) => c.seconds ?? 0).filter((x) => x > 0);
         const avg = times.length ? times.reduce((a, x) => a + x, 0) / times.length : 0;
         const best = times.length ? Math.min(...times) : 0;
+        useGuitar.getState().noteHands(ev.result.changes);
         passed.current();
         instrument.chime();
         setVerdict(avg > 0 ? `Your changes took about ${avg.toFixed(1)} seconds each, the quickest ${best.toFixed(1)}. With practice they shrink toward a single beat.` : 'Done.');
@@ -779,6 +893,9 @@ export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; 
         break;
       case 'play':
         body = <PlayStep key={index} step={step} onNext={next} onPass={onPass} />;
+        break;
+      case 'band':
+        body = <BandStep key={index} step={step} onNext={next} onPass={onPass} />;
         break;
       case 'strings':
         body = <StringsStep key={index} step={step} onNext={next} onPass={onPass} />;

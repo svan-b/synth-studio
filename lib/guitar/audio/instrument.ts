@@ -14,7 +14,7 @@ import type { Score, Step } from '../music/score';
 import { shapeNoteOn } from '../music/chords';
 import type { StringNo } from '../music/theory';
 import { listener } from '../input/listen';
-import { arrange, band, bandEvents, feelsFor, swung } from './band';
+import { arrange, band, bandEvents, feelsFor, swung, tuneEvents } from './band';
 import { guitar } from './engine';
 import { measureBeats, pulseBeats, pulsesPerMeasure } from '../music/theory';
 import { Transport, measureStartFor, playStep, scoreEvents, type TimedEvent } from './transport';
@@ -238,6 +238,9 @@ export function playSong(chords: Score, melody: Score | null, opts: { bpm?: numb
  * For a tune, `backing` is the chords under it. The band plays those, and
  * the guitar to follow plays the tune.
  *
+ * For strummed chords, `tune` is the song's tune, which one of the band sings
+ * over them. Left out, it is the learner's to sing.
+ *
  * `onPulse` is told each counted beat, with whether it is the first of its
  * bar and whether it is still the count in. `onStep` follows the music.
  */
@@ -249,6 +252,7 @@ export function playAlong(
     parts?: SongPart[];
     guide?: boolean;
     backing?: Score | null;
+    tune?: Score | null;
     onStep?: (index: number) => void;
     onPulse?: (n: number, accent: boolean, countIn: boolean) => void;
     onDone?: () => void;
@@ -291,6 +295,7 @@ export function playAlong(
     events.push({ beat: b, run: (when) => later(when, () => opts.onPulse?.(inBar + 1, inBar === 0, false)) });
   }
   for (const e of bandEvents(arr, spb)) events.push({ beat: e.beat + shift, run: e.run });
+  if (opts.tune && !opts.backing) events.push(...tuneEvents(opts.tune, spb, lean).filter((e) => e.beat > -countBeats));
   for (const step of score.steps) {
     events.push({
       beat: lean(step.start),

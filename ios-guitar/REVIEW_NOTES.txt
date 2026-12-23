@@ -11,7 +11,7 @@ No account, login or sample files are needed, and the app works offline.
 1. First launch asks about experience and practice time, then asks for microphone permission, which the app needs to hear the guitar.
 2. Today: the planned session for the day, starting with tuning. Tap Start.
 3. Lessons: 24 lessons in six stages. Each step listens for the chord or note asked for.
-4. Songs: choose a song. The coach takes it from chord changes in your own time, to one strum per beat, to the full strum, to full speed.
+4. Songs: choose a song. The coach takes it from chord changes in your own time, to one strum a bar, to a strum on every beat, to the song's own strum, and then up to speed. A song can also be played along with the band.
 5. Practice: the tuner, chord change drills and strumming patterns.
 6. Progress: practice history and the recordings of learned songs, which are also in the Files app under Fretward.
 7. Settings: text size, appearance and practice reminders.

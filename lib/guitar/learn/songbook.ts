@@ -12,16 +12,122 @@
  * all their lives.
  */
 
-import { allSongs, getLesson, getSong, hasSong, isBuiltIn, lessonForSong, lessonOrder, shelfOf, songChords } from '../content/catalog';
+import { allSongs, getLesson, getSong, hasSong, isBuiltIn, lessonForSong, lessonOrder, plainStrum, shelfOf, songChords } from '../content/catalog';
 import type { Shelf, Song } from '../content/types';
+import type { StrumWay } from '../music/score';
 import type { SongState } from './coach';
 import type { LessonProgress, PlayRecord, SongRecordings, SpeedRecord } from './store';
 
-/** Percent of a song's full speed at which playing it with the band, and it feeling good, makes it one of the learner's songs. */
-export const BAND_SOLID = 90;
+/** Percent of a song's full speed at which playing it with the band, strumming every beat or more, and it feeling good, makes it one of the learner's songs. */
+export const BAND_SOLID = 75;
 
 /** The steps of speed the band offers, in percent of the song's own. */
 export const BAND_STEPS = [60, 75, 90, 100];
+
+export interface BandPlace {
+  way: StrumWay;
+  pct: number;
+}
+
+/** What else is known of a song when the band chooses its next step: whether its own strum is one a beat, and what the hands can keep up with. */
+export interface BandHints {
+  plain?: boolean;
+  fit?: Record<StrumWay, number>;
+  /** A tune or a picked piece. There is no strum to thin out, so only its speed moves. */
+  speedOnly?: boolean;
+}
+
+const stepUnder = (pct: number): number => BAND_STEPS.filter((p) => p <= pct).pop() ?? BAND_STEPS[0];
+
+/** A strummed song with no chord change in it: good company in the first week, and thin once there are others. */
+export function oneChord(id: string): boolean {
+  return getSong(id).kind === 'strum' && songChords(id).length < 2;
+}
+
+/** The songs of a set in words: "Clementine, then Porch Swing", or "Clementine, Porch Swing and Amazing Grace". */
+export function setWords(ids: string[]): string {
+  const names = ids.map((id) => getSong(id).title);
+  if (names.length === 2) return `${names[0]}, then ${names[1]}`;
+  return listOf(names);
+}
+
+/** The step of speed nearest to one kept from before the band moved only in steps. */
+export function nearestStep(pct: number): number {
+  return BAND_STEPS.reduce((a, b) => (Math.abs(b - pct) < Math.abs(a - pct) ? b : a));
+}
+
+/** How much to strum with the band, in words. */
+export function bandWords(way: StrumWay, plain: boolean): string {
+  if (way === 'bar') return 'One strum a bar, and the rest of the bar to move to the next chord.';
+  return way === 'beat' || plain ? 'One strum on each beat.' : "The song's own strum.";
+}
+
+/**
+ * Where to start a song with the band. As much of the strum as these hands can
+ * keep up with, at a speed that still sounds like the song. Less strum comes
+ * before less speed: one strum a bar at three quarters is more of a song than
+ * four at a crawl.
+ */
+export function bandStart(hints: BandHints): BandPlace {
+  const { plain, fit } = hints;
+  if (!fit) return { way: plain ? 'song' : 'beat', pct: 75 };
+  const every: StrumWay = plain ? 'song' : 'beat';
+  if (fit[every] >= 75) return { way: every, pct: 75 };
+  return { way: 'bar', pct: Math.min(90, stepUnder(fit.bar)) };
+}
+
+/**
+ * Where a song is taken up with the band: where it was left last time, or at
+ * the speed the coach has heard it held at, or else at what these hands can
+ * keep up with.
+ */
+export function bandPlace(song: Song, kept: { play?: PlayRecord; state?: SongState; mine?: boolean; pattern?: boolean }, fit: Record<StrumWay, number> | undefined): BandPlace {
+  const { play, state, mine, pattern } = kept;
+  const strummed = song.kind === 'strum';
+  const plain = plainStrum(song);
+  // Learned with the coach since the band last played it: the band takes it up from there, not from where it was left.
+  const since = state?.learned === true && (state.learnedOn ?? '') > (play?.lastOn ?? '') && !((!strummed || play?.way === 'song') && play !== undefined && play.pct >= (state.held ?? 0));
+  // A tune or a picked piece has only its speed.
+  if (!strummed) return { way: 'song', pct: play && !since ? nearestStep(play.pct) : mine ? stepUnder(state?.held ?? 100) : 75 };
+  if (play && !since) {
+    // Records from before the strum was kept do not say which it was. One strum a beat, until the pattern has been taught.
+    const way = play.way ?? (pattern ? 'song' : 'beat');
+    return { way: way === 'beat' && plain ? 'song' : way, pct: nearestStep(play.pct) };
+  }
+  if (mine) return { way: 'song', pct: stepUnder(state?.held ?? 100) };
+  return bandStart({ plain, fit });
+}
+
+/**
+ * What the band offers after a time through, from how it felt. Once at one
+ * strum a bar is enough to try every beat, when the hands are ready for it.
+ * After that it takes feeling good twice to go up. Losing the place more than
+ * once brings a little less to do, and then a slower speed.
+ */
+export function bandNext(now: BandPlace, felt: 'rough' | 'nearly' | 'good', good: number, hints: BandHints = {}): BandPlace {
+  const { plain, fit, speedOnly } = hints;
+  const up = BAND_STEPS.find((p) => p > now.pct);
+  const down = BAND_STEPS.filter((p) => p < now.pct).pop();
+  const every: StrumWay = plain ? 'song' : 'beat';
+  if (speedOnly) return { way: now.way, pct: (felt === 'rough' ? down : felt === 'good' && good >= 2 ? up : undefined) ?? now.pct };
+  if (felt === 'rough') {
+    if (now.way === 'song' && !plain) return { way: 'beat', pct: now.pct };
+    if (now.way !== 'bar' && now.pct <= 75) return { way: 'bar', pct: 75 };
+    return { way: now.way, pct: down ?? now.pct };
+  }
+  if (felt === 'good') {
+    if (now.way === 'bar') {
+      if (!fit || fit[every] >= 60) return { way: every, pct: Math.min(75, fit ? stepUnder(Math.max(60, fit[every])) : 75, Math.max(60, now.pct)) };
+      // Near the song's real speed there is little more to be had from one strum a bar. Every beat is worth a try, slowly.
+      return now.pct >= 90 ? { way: every, pct: 60 } : { way: 'bar', pct: up ?? now.pct };
+    }
+    if (good >= 2) {
+      if (now.way === 'beat' && !plain) return { way: 'song', pct: Math.min(75, now.pct) };
+      if (up !== undefined) return { way: now.way, pct: up };
+    }
+  }
+  return now;
+}
 
 export interface SongbookInput {
   known: string[];
@@ -45,7 +151,7 @@ export function eraLabel(year: number): string {
 
 /**
  * A song the learner can play: learned with the coach listening, played with
- * the band near full speed and feeling good, or, for a piece played round and
+ * the band at three quarters speed or more and feeling good, or, for a piece played round and
  * round, played clean at the speed it is written at.
  */
 export function inSet(id: string, songs: Record<string, SongState>, plays: Record<string, PlayRecord>, speeds: Record<string, SpeedRecord> = {}): boolean {
@@ -74,9 +180,9 @@ export function chordsToCome(lessons: Record<string, LessonProgress>): Map<strin
   return out;
 }
 
-/** Chords in words: "F", "F and G7", "C, F and G7". */
-function listOf(chords: string[]): string {
-  return chords.length <= 1 ? (chords[0] ?? '') : `${chords.slice(0, -1).join(', ')} and ${chords[chords.length - 1]}`;
+/** A list in words: "F", "F and G7", "C, F and G7". */
+function listOf(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 /**
@@ -202,20 +308,23 @@ export interface LadderStep {
  */
 export function ladder(song: Song, state: SongState | undefined, play: PlayRecord | undefined, recordings: SongRecordings | undefined): LadderStep[] {
   const started = Boolean(state) || Boolean(play);
-  const withClick = state?.learned === true;
+  const learned = state?.learned === true;
   const best = play?.best ?? 0;
   if (song.kind !== 'strum') {
     return [
       { name: 'Begun', done: started },
-      { name: 'The notes', done: (state?.sections.some((s) => s.rung >= 2) ?? false) || withClick },
-      { name: 'In time', done: withClick },
+      { name: 'The notes', done: (state?.sections.some((s) => s.rung >= 2) ?? false) || learned },
+      { name: 'Learned', done: learned },
+      { name: 'Full speed', done: learned && (state?.held ?? 0) >= 100 },
     ];
   }
+  const mine = learned || best >= BAND_SOLID;
   return [
     { name: 'Begun', done: started },
-    { name: 'With the band', done: best >= BAND_STEPS[0] },
-    { name: 'Full speed', done: best >= 100 || (withClick && best >= BAND_SOLID) },
-    { name: 'In time, alone', done: withClick },
+    { name: 'Through it, in time', done: mine || state?.through === true || best > 0 || (play?.bar ?? 0) > 0 },
+    { name: 'A strum on every beat', done: mine || best > 0 || (state?.wholeRung ?? 0) >= 2 },
+    { name: 'Learned', done: mine },
+    { name: 'Full speed', done: best >= 100 || (learned && (state?.held ?? 0) >= 100) },
     { name: 'Recorded', done: Boolean(recordings) },
   ];
 }

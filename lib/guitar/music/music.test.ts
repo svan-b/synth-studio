@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SHAPES, anchorFingers, chordPitchClasses, parseChord, sayChord, shapeFor, shapeMidis } from './chords';
-import { bassStrings, changeSteps, changeTip, changesIn, parseChart, parseScore, sliceScore } from './score';
+import { SHAPES, anchorFingers, chordPitchClasses, fingersMoving, parseChord, sayChord, shapeFor, shapeMidis } from './chords';
+import { ONE_A_BAR, bassStrings, changeRoom, changeSteps, changeTip, changesIn, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
 import { OPEN_MIDI, firstPosition, nearestString, noteName, parseNote, pitchClass } from './theory';
 
 describe('the guitar', () => {
@@ -64,6 +64,17 @@ describe('chords', () => {
     expect(keep.map((k) => k.finger).sort()).toEqual([1, 2]);
     expect(changeTip('C', 'Am')).toMatch(/first and second fingers stay/);
     expect(changeTip('Em', 'E')).toMatch(/second and third fingers stay/);
+  });
+
+  it('counts the fingers a change moves, and never none', () => {
+    // From Em to E7 one finger comes off and one moves over. From A to D all three move.
+    expect(fingersMoving(shapeFor('A'), shapeFor('D'))).toBe(3);
+    expect(fingersMoving(shapeFor('G'), shapeFor('C'))).toBe(3);
+    expect(fingersMoving(shapeFor('E'), shapeFor('Am'))).toBe(3);
+    expect(fingersMoving(shapeFor('Am'), shapeFor('C'))).toBeLessThan(fingersMoving(shapeFor('G'), shapeFor('C')));
+    // A finger only lifted off is still a move to be made.
+    expect(fingersMoving(shapeFor('A'), shapeFor('A7'))).toBeGreaterThanOrEqual(1);
+    for (const a of SHAPES) for (const b of SHAPES) expect(fingersMoving(a, b)).toBeGreaterThanOrEqual(1);
   });
 
   it('picks bass notes for a boom chick pattern', () => {
@@ -168,5 +179,85 @@ describe('the notation', () => {
     expect(part.measureOffset).toBe(1);
     expect(part.steps[0].start).toBe(0);
     expect(part.chords.map((c) => c.symbol)).toEqual(['C', 'D']);
+  });
+});
+
+describe('strumming less, and room to move', () => {
+  const starts = (s: ReturnType<typeof parseScore>) => s.steps.map((x) => x.start);
+  const every = (chart: string, time: [number, number] = [4, 4], strum = 'D.D.D.D.') => parseScore({ chart, strum, time });
+
+  it('strums once a bar, and wherever the chord changes inside one', () => {
+    const s = parseScore({ chart: 'A | D | A D | A . . D', strum: ONE_A_BAR });
+    // The D on the last beat is gone again within the beat, so it is passed over: there is no time in it to let anything ring.
+    expect(starts(s)).toEqual([0, 4, 8, 10, 12]);
+    expect(s.steps.every((x) => x.strum?.dir === 'down')).toBe(true);
+    // The whole bar is there for the change.
+    expect(changeRoom(s).map((c) => c.beats)).toEqual([4, 4, 2, 2]);
+    expect(starts(parseScore({ chart: 'A | D | A', strum: ONE_A_BAR, time: [3, 4] }))).toEqual([0, 3, 6]);
+    // A bar of the same chord is strummed again: the beat is kept by the learner, not only heard.
+    expect(starts(parseScore({ chart: 'A | A | A', strum: ONE_A_BAR }))).toEqual([0, 4, 8]);
+  });
+
+  it('knows the strums that may be let go to reach the next chord', () => {
+    const s = every('A | D | D');
+    // The fourth beat of the first bar only: after that the chord stays.
+    expect(Array.from(liftSteps(s)).map((i) => s.steps[i].start)).toEqual([3]);
+    const pattern = every('A | D', [4, 4], 'D.DU.UDU');
+    expect(Array.from(liftSteps(pattern)).map((i) => pattern.steps[i].start)).toEqual([3, 3.5]);
+    // The first strum of a chord is always asked for, however short the chord is.
+    const quick = every('A D A D');
+    expect(liftSteps(quick).size).toBe(0);
+    // A tune has no strums to let go.
+    expect(liftSteps(parseScore({ line: 'E4q F4q G4q E4q' })).size).toBe(0);
+  });
+
+  it('takes out the strums inside the space a change needs, and no others', () => {
+    const s = every('A | D | A');
+    const one = makeRoom(s, () => 1.5);
+    expect(starts(one)).toEqual([0, 1, 2, 4, 5, 6, 8, 9, 10, 11]);
+    expect(one.moves).toEqual([3, 7]);
+    // Never wider than two beats, and never the last strum of the song.
+    const wide = makeRoom(s, () => Infinity);
+    expect(starts(wide)).toEqual([0, 1, 2, 4, 5, 6, 8, 9, 10, 11]);
+    expect(changeRoom(wide).map((c) => c.beats)).toEqual([2, 2]);
+    // Asked for no room, it is the very same music.
+    expect(makeRoom(s, () => 0)).toBe(s);
+    // Two beats counted in six eight are six eighth notes.
+    const jig = every('Am | G | Am', [6, 8], 'D.DD.D');
+    expect(changeRoom(makeRoom(jig, () => Infinity)).every((c) => c.beats >= 3 - 1e-6)).toBe(true);
+    // A tune is left as it is.
+    const tune = parseScore({ line: 'E4q F4q G4q E4q' });
+    expect(makeRoom(tune, () => Infinity)).toBe(tune);
+  });
+
+  it('makes room only for the changes that need it', () => {
+    const s = every('A | D | E7 | A');
+    const some = makeRoom(s, (from, to) => (from === 'D' && to === 'E7' ? 2 : 0));
+    expect(some.moves).toEqual([7]);
+    expect(some.steps).toHaveLength(15);
+  });
+
+  it('says on which counts to move, and to what', () => {
+    const s = makeRoom(every('A | D | A'), () => 2);
+    // Eighth notes from the bar line: the fourth beat, and the half beats on either side of it.
+    expect(Array.from(movesIn(s, 0))).toEqual([[5, 'D'], [6, 'D'], [7, 'D']]);
+    expect(Array.from(movesIn(s, 2))).toEqual([]);
+    // As written there is no space, so there is nothing to say.
+    expect(movesIn(every('A | D | A'), 0).size).toBe(0);
+    // With one strum a bar, all of the bar after the strum is for the move, when another chord comes next.
+    const once = parseScore({ chart: 'A | A | D', strum: ONE_A_BAR });
+    expect(movesIn(once, 0, true).size).toBe(0);
+    expect(Array.from(movesIn(once, 1, true).keys())).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    // Two chords in a bar are two strums, and each has its own time to move in.
+    const two = parseScore({ chart: 'A . D . | A | A', strum: ONE_A_BAR });
+    expect(strumsIn(two, 0)).toBe('D...D...');
+    expect(strumsIn(two, 1)).toBe('D.......');
+    expect(Array.from(movesIn(two, 0, true))).toEqual([[1, 'D'], [2, 'D'], [3, 'D'], [5, 'A'], [6, 'A'], [7, 'A']]);
+    expect(strumsIn(sliceScore(two, 1, 2), 0)).toBe('D.......');
+    expect(strumsIn(parseScore({ chart: 'A | D', strum: 'D.DU.UDU' }), 1)).toBe('D.DU.UDU');
+    // A space goes with the measures it is in when they are cut out.
+    const cut = sliceScore(makeRoom(every('A | D | E7 | A'), () => 2), 1, 2);
+    expect(Array.from(movesIn(cut, 0).values())[0]).toBe('E7');
+    expect(movesIn(cut, 1).size).toBe(0);
   });
 });

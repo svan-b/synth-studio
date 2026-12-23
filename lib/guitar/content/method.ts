@@ -26,12 +26,28 @@ export const PRINCIPLES: Principle[] = [
     sources: ['Cash, Allen, Simmons and Duke, 2014, Journal of Research in Music Education'],
   },
   {
-    title: 'Right chords first, then the beat, then speed',
-    what: 'A new song starts with its chord changes in your own time, because the music waits for you. Then one strum on each beat of a slow click, then the song\'s own strum, then faster. Speed goes up after two good runs in a row, or one clean one.',
+    title: 'Right chords first, then a little strumming, then more',
+    what: 'A new song starts with its chord changes in your own time, because the music waits for you. Then the whole song with one strum a bar, which leaves the rest of the bar to change chord. Then a strum on every beat, then the song\'s own strum. Speed comes last. You move on after two good runs in a row, or one clean one.',
     evidence:
-      'Among 17 advanced pianists, practice time and repetitions did not predict how well a passage was played the next day. The share of correct attempts did, along with slowing down to get things right. It is one small study of pianists, and no trial has compared this with practising at speed.',
+      'Guitar teachers start a new song this way, one strum a bar and then one on every beat, because it leaves time for the changes. Among 17 advanced pianists, practice time and repetitions did not predict how well a passage was played the next day. The share of correct attempts did, along with slowing down to get things right. It is one small study of pianists, and no trial has tested the order of the steps.',
     strength: 'moderate',
-    sources: ['Duke, Simmons and Cash, 2009, Journal of Research in Music Education', 'Allingham and Wöllner, 2022, Psychology of Music'],
+    sources: ['Andy Guitar, beginner\'s course, lesson 4', 'Duke, Simmons and Cash, 2009, Journal of Research in Music Education', 'Allingham and Wöllner, 2022, Psychology of Music'],
+  },
+  {
+    title: 'A beat that fits your hands',
+    what: 'The app hears how long each chord change takes you, and sets the beat so that your changes fit inside it. Where a change needs more time than that, the last strums before it are left out, and the screen shows the space as the place to move. As your hands get quicker, the beat follows and the spaces close.',
+    evidence:
+      'The challenge point idea says that practice teaches most when a task is hard enough to learn from but not so hard that it falls apart, and that the right level moves as you improve. A review in 2025 of 100 papers on it found it well regarded, and still little tested in everyday teaching. No study has set a guitar beat this way, so this is a reasoned step from it.',
+    strength: 'limited',
+    sources: ['Guadagnoli and Lee, 2004, Journal of Motor Behavior', 'Thomas and colleagues, 2025, Journal of Motor Behavior'],
+  },
+  {
+    title: 'A song is yours before it is perfect',
+    what: 'A song counts as learned once you can play it all the way through with its own strum at an easy speed. It joins your set list then, and gets quicker on the days it comes back. The next song and the next lesson do not wait for it to be perfect.',
+    evidence:
+      'In an experiment on timing a movement, learners who were told that only a very exact try counted as a good one felt less able, and did worse a day later, than learners given an easier mark or none. It was a laboratory task and not music.',
+    strength: 'limited',
+    sources: ['Chiviacowsky, Wulf and Lewthwaite, 2012, Frontiers in Psychology'],
   },
   {
     title: 'Practise the change, not just the chord',
@@ -69,7 +85,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'A little on most days',
-    what: 'Sessions are short, ten to thirty minutes. The app stops a song when its time is up and tells you to come back tomorrow. It also gives sore fingertips the time they need to toughen.',
+    what: 'Sessions are short, ten to thirty minutes. The app stops a song when its time is up, and a step that does not come after three tries is put by until tomorrow. It also gives sore fingertips the time they need to toughen.',
     evidence:
       'Spreading practice out beats cramming across hundreds of memory experiments, and across movement tasks too. In one study of musicians learning a short sequence, accuracy improved between sessions only when they were a day apart, which suggests the skill settles overnight.',
     strength: 'strong',
@@ -183,8 +199,8 @@ export const PRINCIPLES: Principle[] = [
     sources: ['Renwick and McPherson, 2002, British Journal of Music Education', 'Patall, Cooper and Robinson, 2008, Psychological Bulletin'],
   },
   {
-    title: 'End on something that goes well',
-    what: 'When there is time, a session closes with a song you already play well.',
+    title: 'End with your songs, and the band',
+    what: 'A session closes with a short set, two or three songs you can already play, one after another with the band behind you. The ones you have not played for longest come first, so that none of them slips away.',
     evidence: 'People judge an experience largely by how it ended, and are more willing to repeat one that ended well. That comes from studies of discomfort, not music, so this is a reasoned choice about wanting to come back tomorrow.',
     strength: 'limited',
     sources: ['Kahneman, Fredrickson, Schreiber and Redelmeier, 1993, Psychological Science'],
@@ -206,7 +222,7 @@ export const NOT_USED: Array<{ title: string; why: string }> = [
   },
   {
     title: 'A fixed success rate',
-    why: 'The idea that learning is fastest at a set rate of success comes from computer learning, not hands. Difficulty here simply follows how you are doing.',
+    why: 'The idea that learning is fastest at a set rate of success comes from computer learning, not hands. The beat here simply follows how long your own changes take.',
   },
   {
     title: 'Forced rests between tries',
@@ -221,6 +237,7 @@ export const TIPS: string[] = [
   'Press just behind the fret, with the very tip of the finger. Less pressure than you think.',
   'When a change is hard, look at the next shape before you move, then move all the fingers at once.',
   'Keep the strumming hand moving, even when a chord is late. The beat matters more than any one chord.',
+  'Need more time for a change? Leave out the last strum before it, and use that beat to move.',
   'If a chord sounds dull, pick it one string at a time to find the finger that is in the way.',
   'Sing or hum along. Your hands follow your voice.',
   'Missed a day? Just pick it up again. One day off does not undo a habit.',

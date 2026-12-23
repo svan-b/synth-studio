@@ -3,7 +3,7 @@ import { FFT } from '../dsp/fft';
 import { parseChord } from '../music/chords';
 import { parseScore, type Score } from '../music/score';
 import { measureBeats, pitchClass, type TimeSig } from '../music/theory';
-import { FEEL_LABEL, arrange, band, bandEvents, bassSound, drumSound, feelsFor, swung, type Arrangement, type BandHit, type BandVoice, type Feel } from './band';
+import { FEEL_LABEL, arrange, band, bandEvents, bassSound, drumSound, feelsFor, swung, tuneEvents, tuneSound, type Arrangement, type BandHit, type BandVoice, type Feel } from './band';
 import { Biquad } from './synth';
 
 const FEELS = Object.keys(FEEL_LABEL) as Feel[];
@@ -13,7 +13,7 @@ const TIMES: TimeSig[] = [
   [2, 4],
   [6, 8],
 ];
-const DRUMS: Array<Exclude<BandVoice, 'bass'>> = ['kick', 'snare', 'rim', 'hat', 'openhat', 'ride', 'crash', 'tom', 'shaker', 'stick'];
+const DRUMS: Array<Exclude<BandVoice, 'bass' | 'tune'>> = ['kick', 'snare', 'rim', 'hat', 'openhat', 'ride', 'crash', 'tom', 'shaker', 'stick'];
 
 /** A strummed chart in any of the app's time signatures. */
 function chart(text: string, time: TimeSig = [4, 4]): Score {
@@ -698,6 +698,29 @@ describe('events for the transport', () => {
   });
 });
 
+describe('the tune the band sings', () => {
+  it('has one event for each note, where the note comes in the song', () => {
+    const tune = parseScore({ line: 'E4q F4q G4h | rq G4q D4h' });
+    const events = tuneEvents(tune, 0.5);
+    expect(events.map((e) => e.beat)).toEqual([0, 1, 2, 5, 6]);
+    for (const e of events) expect(() => e.run(0)).not.toThrow();
+  });
+
+  it('counts from the first full bar, so notes before it come in during the count', () => {
+    const tune = parseScore({ line: 'D4q | G4h. B4q', time: [4, 4], pickup: 1 });
+    expect(tuneEvents(tune, 0.5).map((e) => e.beat)).toEqual([-1, 0, 3]);
+  });
+
+  it('leans with the band when it swings', () => {
+    const tune = parseScore({ line: 'G4e F4e E4q G4h' });
+    expect(tuneEvents(tune, 0.5, (b) => swung(b, 0.33)).map((e) => Math.round(e.beat * 100) / 100)).toEqual([0, Math.round(swung(0.5, 0.33) * 100) / 100, 1, 2]);
+  });
+
+  it('is silent where there is no tune', () => {
+    expect(tuneEvents(parseScore({ chart: 'G | C', strum: 'D.D.D.D.' }), 0.5)).toEqual([]);
+  });
+});
+
 // ------------------------------------------------------------------ sounds
 
 const RATE = 44100;
@@ -846,6 +869,32 @@ describe('the sounds', () => {
     // The rim and the sticks are clicks in the middle, where an older ear hears best.
     expect(share(drumSound('rim', RATE), 1000, 3200)).toBeGreaterThan(-4);
     expect(share(drumSound('stick', RATE), 1000, 4000)).toBeGreaterThan(-3);
+  });
+
+  it('sings the tune in tune, softly enough to start and end without a click', () => {
+    for (const midi of [55, 62, 69, 76, 81]) {
+      const note = tuneSound(midi, RATE);
+      const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+      const n = 32768;
+      const fft = new FFT(n);
+      const mags = new Float32Array(n / 2 + 1);
+      fft.magnitudes(note.subarray(0, n), mags);
+      let top = 1;
+      for (let k = 2; k < n / 2; k++) if (mags[k] > mags[top]) top = k;
+      const cents = 1200 * Math.log2((top * RATE) / n / f0);
+      expect(Math.abs(cents), `tune ${midi}`).toBeLessThan(25);
+      expect(peak(note), `tune ${midi}`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(note[0]), `tune ${midi}`).toBeLessThan(0.01);
+      expect(Math.abs(note[note.length - 1]), `tune ${midi}`).toBeLessThan(0.01);
+      // Little of it is up where the pick is heard, so it is never taken for the guitar.
+      expect(share(note, 4000, 20000), `tune ${midi}`).toBeLessThan(-25);
+    }
+  });
+
+  it('gives a low note of the tune enough for a small speaker to play', () => {
+    const low = tuneSound(55, RATE);
+    const high = tuneSound(72, RATE);
+    expect(Math.abs(loudestDb(throughSmallSpeaker(low)) - loudestDb(throughSmallSpeaker(high)))).toBeLessThan(6);
   });
 
   it('makes the brushed snare softer edged than the struck one', () => {
