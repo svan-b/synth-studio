@@ -153,7 +153,7 @@ export const PRINCIPLES: Principle[] = [
     title: 'Then make it music',
     what: 'A learned piece has more to give. Bring its tune out over the other hand, shape its phrases so that they grow and settle, then play it by heart. A piano on a cable or Bluetooth reports how hard you strike each key, so the app can show you how it sounded.',
     evidence:
-      'In an experiment with 36 guitar players, those given feedback by a computer on how expressively they played improved more than those taught by teachers and those who only repeated. That was another instrument and a program that listened for emotion, so this is a reasoned step from it. Playing by heart is here for its own sake. The study that tested recall as a way to memorise piano melodies did not find the benefit it looked for.',
+      'In an experiment with 36 guitar players, feedback from a computer program did more than feedback from teachers, or repeating with none, to improve how well their playing carried an emotion. That was another instrument and a program that listened for emotion, not for loudness, so this is a reasoned step from it. Playing by heart is here for its own sake. The study that tested recall as a way to memorise piano melodies did not find the benefit it looked for.',
     strength: 'limited',
     sources: ['Juslin and colleagues, 2006, Journal of Experimental Psychology: Applied', 'Telesco and colleagues, 2021, College Music Symposium'],
   },
