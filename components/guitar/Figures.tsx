@@ -115,12 +115,13 @@ export function PatternView({ pattern, time = [4, 4], now = null, large = false,
       parts.push(
         <div key={i} className="flex min-w-0 shrink flex-col" style={{ width: `${n * width + (n - 1) * 0.375}rem` }}>
           <span
-            className={`flex items-center justify-center overflow-hidden whitespace-nowrap rounded-2xl border-[3px] border-dashed font-semibold transition-colors duration-75 ${large ? 'h-[4.5rem]' : 'h-9'} ${lit ? 'border-os-accent bg-os-accent text-white' : 'border-os-accent/60 bg-os-accent/10 text-os-ink'}`}
+            className={`flex items-center justify-center overflow-hidden whitespace-nowrap rounded-2xl border-[3px] border-dashed font-semibold transition-colors duration-75 ${large ? 'h-16' : 'h-9'} ${lit ? 'border-os-accent bg-os-accent text-white' : 'border-os-accent/60 bg-os-accent/10 text-os-ink'}`}
             style={{ containerType: 'inline-size' }}
           >
             <span style={{ fontSize: `min(${large ? 1.5 : 0.875}rem, calc((100cqw - 0.9rem) / ${(text.length * 0.56).toFixed(2)}))` }}>{text}</span>
           </span>
-          <span className="flex">
+          {/* The same space under the counts as the strums beside it have, so all the counts stand on one line. */}
+          <span className={`flex ${large ? 'pb-2' : 'pb-1.5'}`}>
             {Array.from({ length: n }, (_, k) => (
               <span key={k} className="flex flex-1 justify-center">
                 {count(from + k)}
