@@ -33,6 +33,9 @@ yarn-error.log*
 next-env.d.ts
 backup/
 
+# Claude Code agent worktrees
+.claude/
+
 # iPad app: the exported web app and Xcode leftovers
 /out-app/
 /ios/MiddleC/web/

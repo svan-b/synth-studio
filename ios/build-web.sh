@@ -39,4 +39,10 @@ cp -R out-app/piano/samples out-app/piano/icons "$dest/piano/"
 cp out-app/piano/capture-worklet.js out-app/piano/manifest.webmanifest out-app/piano/licences.txt "$dest/piano/"
 rm -rf out-app
 
+# Synth Studio, on the same site, is about other makers' instruments. None of it belongs in here.
+if grep -rlqE "Subharmonicon|Elektron" "$dest"; then
+  echo "Synth Studio's code got into the app. Its pages must be named page.web.tsx (see next.config.mjs)."
+  exit 1
+fi
+
 echo "Done. The web app is in $dest ($(du -sh "$dest" | cut -f1)). Now build the app in Xcode."
