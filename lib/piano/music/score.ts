@@ -82,6 +82,8 @@ export interface ScoreSource {
   clefs?: Partial<Record<Hand, Clef>>;
   /** Chord symbols per measure: "C | F G | C". */
   chords?: string;
+  /** The harmony the players take, written the same way. It is heard and never shown. */
+  players?: string;
 }
 
 export interface ChordMark {
@@ -107,6 +109,8 @@ export interface Score {
   notes: NoteEvent[];
   steps: Step[];
   chords: ChordMark[];
+  /** The harmony for the players who accompany the learner. Empty where the music is played alone. */
+  players: ChordMark[];
   /** Offset of this score's first measure in the score it was sliced from. */
   measureOffset: number;
 }
@@ -325,6 +329,7 @@ export function parseScore(src: ScoreSource): Score {
     notes,
     steps: buildSteps(notes),
     chords: parseChords(src.chords, measureStarts, measureLengths),
+    players: parseChords(src.players, measureStarts, measureLengths),
     measureOffset: 0,
   };
 }
@@ -368,6 +373,7 @@ export function sliceScore(score: Score, from: number, to: number): Score {
     notes,
     steps: buildSteps(notes),
     chords: score.chords.filter((c) => inRange(c.measure)).map((c) => ({ ...c, measure: c.measure - a, start: c.start - t0 })),
+    players: score.players.filter((c) => inRange(c.measure)).map((c) => ({ ...c, measure: c.measure - a, start: c.start - t0 })),
     measureOffset: score.measureOffset + a,
   };
 }

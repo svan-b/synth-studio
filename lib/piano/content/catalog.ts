@@ -124,7 +124,16 @@ export function pieceScore(id: string): Score {
   let s = scoreCache.get(id);
   if (!s) {
     const p = getPiece(id);
-    s = parseScore({ key: p.key, time: p.time, tempo: p.tempo, pickup: p.pickup, rh: p.rh, lh: p.lh, chords: p.chords });
+    s = parseScore({
+      key: p.key,
+      time: p.time,
+      tempo: p.tempo,
+      pickup: p.pickup,
+      rh: p.rh,
+      lh: p.lh,
+      chords: p.chords,
+      players: p.players === false ? undefined : (p.players ?? p.chords),
+    });
     scoreCache.set(id, s);
   }
   return s;
@@ -139,7 +148,8 @@ export function pieceInfo(id: string): PieceInfo {
   // A hand that only rests through a phrase has nothing to practise there on its own.
   const sectionHands = sections.map(([from, to]) => score.hands.filter((h) => score.notes.some((n) => n.hand === h && !n.tied && n.measure >= from && n.measure <= to)));
   const uneven = sectionHands.some((h) => h.length < score.hands.length);
-  return { id, title: p.title, hands: score.hands, sections, measures: score.measureCount, ...(uneven ? { sectionHands } : {}) };
+  const tune = p.tune !== undefined ? p.tune : score.hands.length === 2 ? 'R' : score.hands[0];
+  return { id, title: p.title, hands: score.hands, sections, measures: score.measureCount, tune, ...(uneven ? { sectionHands } : {}) };
 }
 
 function isRef(m: Music): m is MusicRef {

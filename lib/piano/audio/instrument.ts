@@ -4,6 +4,7 @@
  */
 
 import { piano } from './engine';
+import { players } from './players';
 import { midi } from '../input/midi';
 import { listener } from '../input/listen';
 
@@ -51,6 +52,7 @@ export const instrument = {
 
   stop(): void {
     piano.allOff();
+    players.stop();
     midi.silence();
   },
 };

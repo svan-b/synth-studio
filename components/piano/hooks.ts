@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { piano, type AudioStatus } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
+import { players } from '@/lib/piano/audio/players';
 import { input, type InputMode, type RemoteAction } from '@/lib/piano/input/hub';
 import { listener, type ListenStatus } from '@/lib/piano/input/listen';
 import { midi, type MidiStatus } from '@/lib/piano/input/midi';
@@ -42,6 +43,20 @@ export function useSound(): SoundInfo | null {
 }
 
 /** How the learner is playing right now. */
+/** The longest delay of the app's own sound, in seconds, at which the players can still seem to follow. */
+const FOLLOW_WITHIN = 0.13;
+
+/**
+ * Whether the strings and bass can play with the learner. They sit out where a
+ * microphone is the ear, since it would take them for the learner. Following a
+ * learner without a beat also needs sound without much delay, so over a
+ * Bluetooth speaker they only play where there is a beat to keep.
+ */
+export function playersCan(mode: 'listen' | 'wait' | 'tempo', inputMode: InputMode): boolean {
+  if (inputMode === 'listen') return false;
+  return mode !== 'wait' || piano.outputLatency() < FOLLOW_WITHIN;
+}
+
 export function useInputMode(): InputMode {
   const m = useMidiStatus();
   const l = useListenStatus();
@@ -198,6 +213,7 @@ export function useApplySettings(): void {
   useEffect(() => {
     piano.setPianoVolume(settings.pianoVolume);
     piano.setClickVolume(settings.clickVolume);
+    players.set(settings.players, settings.playersVolume);
     instrument.where = settings.demoChosen ? (settings.demoOnPiano ? 'piano' : 'ipad') : 'auto';
     midi.rememberTouch(settings.touchLevel);
     input.remoteKeys = settings.remoteKeys;

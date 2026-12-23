@@ -6,9 +6,11 @@
 
 import type { Take } from '../engine/flow';
 import { midi } from '../input/midi';
-import type { Score, Step } from '../music/score';
+import { stepsFor, type Score, type Step } from '../music/score';
+import type { Hand } from '../music/theory';
 import { piano } from './engine';
 import { instrument } from './instrument';
+import { Follower, playersEvents } from './players';
 import { Transport, clickEvents, measureStartFor, type TimedEvent } from './transport';
 
 export interface ReplayOptions {
@@ -16,6 +18,10 @@ export interface ReplayOptions {
   score?: Score;
   /** Sound the beat the take was played to. Only a take made with a beat has one. */
   click?: boolean;
+  /** Have the strings and bass play along again, where the music has a part for them. */
+  players?: boolean;
+  /** The hands the take was played with. Defaults to every hand in the music. */
+  hands?: Hand[];
   /** A key going down or coming up, for lighting the keyboard. */
   onKey?: (midiNote: number, down: boolean) => void;
   /** The steps the cursor follows. Defaults to every step in the music. */
@@ -48,6 +54,31 @@ export function playbackTimes(take: Take): number[] {
 export function playbackSeconds(take: Take): number {
   const times = playbackTimes(take);
   return take.notes.reduce((end, n, i) => Math.max(end, times[i] + n[2]), 0);
+}
+
+/**
+ * Where a take without a beat reached each step of its music: the place in
+ * the take of the first right key of the step, and the beat it stands on.
+ */
+export function stepsReached(take: Take, steps: Step[]): Array<{ note: number; beat: number }> {
+  const out: Array<{ note: number; beat: number }> = [];
+  const order = take.notes.map((n, i) => ({ midi: n[0], at: n[1], i })).sort((a, b) => a.at - b.at);
+  let index = 0;
+  let pending = new Set((steps[0]?.notes ?? []).map((n) => n.midi));
+  let begun = false;
+  for (const key of order) {
+    if (index >= steps.length) break;
+    if (!pending.has(key.midi)) continue;
+    if (!begun) out.push({ note: key.i, beat: steps[index].start });
+    begun = true;
+    pending.delete(key.midi);
+    if (pending.size === 0) {
+      index++;
+      begun = false;
+      pending = new Set((steps[index]?.notes ?? []).map((n) => n.midi));
+    }
+  }
+  return out;
 }
 
 export class TakePlayer {
@@ -108,6 +139,16 @@ export class TakePlayer {
         (opts.steps ?? score.steps).forEach((step, index) => {
           events.push({ beat: take.lead + step.start * beat, run: (when) => this.at(when, () => opts.onStep?.(index)) });
         });
+      }
+    }
+    if (score && opts.players) {
+      if (beat > 0) {
+        events.push(...playersEvents(score, beat, (b) => take.lead + b * beat));
+      } else {
+        const follower = new Follower(score);
+        const reached = follower.playing ? stepsReached(take, stepsFor(score, opts.hands ?? score.hands)) : [];
+        for (const r of reached) events.push({ beat: times[r.note], run: (when) => follower.reach(r.beat, when) });
+        if (reached.length > 0) events.push({ beat: playbackSeconds(take), run: () => follower.finish() });
       }
     }
     const end = Math.max(playbackSeconds(take), score && beat > 0 ? take.lead + score.totalBeats * beat : 0) + 0.4;

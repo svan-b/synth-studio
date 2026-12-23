@@ -60,6 +60,8 @@ export interface PieceInfo {
   /** Sections as 0 based measure ranges, inclusive. */
   sections: Array<[number, number]>;
   measures: number;
+  /** The hand with the tune, or null where neither hand gives way to the other. See Piece.tune. */
+  tune?: Hand | null;
   /** The hands that have notes in each section. Given where some section has a hand that only rests. */
   sectionHands?: Hand[][];
 }

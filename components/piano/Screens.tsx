@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TakePlayer } from '@/lib/piano/audio/replay';
-import { allPieces, allStages, coursePieces, getLesson, getPiece, lessonOrder, pieceInfo } from '@/lib/piano/content/catalog';
+import { allPieces, allStages, coursePieces, getLesson, getPiece, lessonOrder, pieceInfo, pieceScore } from '@/lib/piano/content/catalog';
 import { NOT_USED, PRINCIPLES, TIPS, type Strength } from '@/lib/piano/content/method';
 import type { FlowResult } from '@/lib/piano/engine/flow';
 import { pieceProgress } from '@/lib/piano/learn/coach';
@@ -632,7 +632,7 @@ export function ProgressScreen() {
   const player = useRef<TakePlayer | null>(null);
   const [hearing, setHearing] = useState<string | null>(null);
   useEffect(() => () => player.current?.stop(), []);
-  const hear = (key: string, recording: Recording) => {
+  const hear = (key: string, recording: Recording, id: string) => {
     const p = (player.current ??= new TakePlayer());
     p.stop();
     if (hearing === key) {
@@ -640,7 +640,7 @@ export function ProgressScreen() {
       return;
     }
     setHearing(key);
-    p.play(recording.take, { onDone: () => setHearing((now) => (now === key ? null : now)) });
+    p.play(recording.take, { score: pieceScore(id), players: true, onDone: () => setHearing((now) => (now === key ? null : now)) });
   };
   const kept = allPieces().filter((p) => recordings[p.id]);
   const total = lessonOrder().length;
@@ -736,7 +736,7 @@ export function ProgressScreen() {
                       {takes.map(([key, label, recording]) => (
                         <button
                           key={key}
-                          onClick={() => hear(key, recording)}
+                          onClick={() => hear(key, recording, p.id)}
                           className={`flex h-11 items-center gap-2 rounded-full px-4 text-[1.1rem] font-semibold active:scale-[0.97] ${
                             hearing === key ? 'bg-mc-ink text-mc-bg' : 'bg-mc-raised text-mc-ink'
                           }`}
@@ -904,6 +904,23 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
           <Row title="Piano volume" text="The sampled piano inside the app.">
             <input type="range" className="mc-range w-56" min={0} max={1} step={0.05} value={settings.pianoVolume} onChange={(e) => setSettings({ pianoVolume: Number(e.target.value) })} />
           </Row>
+          <Row title="Strings" text="Strings and a bass play with you, in music that has a part for them. They follow you when there is no beat. They sit out when the app is listening through a microphone.">
+            <Toggle value={settings.players} onChange={(v) => setSettings({ players: v })} label="Strings" />
+          </Row>
+          {settings.players && (
+            <Row title="Strings volume">
+              <input
+                type="range"
+                className="mc-range w-56"
+                aria-label="Strings volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.playersVolume}
+                onChange={(e) => setSettings({ playersVolume: Number(e.target.value) })}
+              />
+            </Row>
+          )}
           <Row
             title="Timing check"
             text={

@@ -95,7 +95,7 @@ export const STAGE3: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to the first phrase.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'] },
       { kind: 'play', text: 'Right hand, first phrase.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'With the beat. Hold each long note for its whole length.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], mode: 'tempo', tempoPct: 90, hold: true },
+      { kind: 'play', text: 'With the beat. Hold each long note for its whole length.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], mode: 'tempo', tempoPct: 90, hold: true, players: true },
     ],
   },
   {
@@ -137,7 +137,7 @@ export const STAGE3: Lesson[] = [
         title: 'Twice in a row',
         text: 'You were just asked to get that right twice. Once can be luck. Twice in a row starts to be knowledge.\n\nNow the first phrase with both hands, then the coach takes over.',
       },
-      { kind: 'play', text: 'Both hands, first phrase.', music: { piece: 'ode-to-joy', from: 1, to: 4 }, hints: 'delay' },
+      { kind: 'play', text: 'Both hands, first phrase.', music: { piece: 'ode-to-joy', from: 1, to: 4 }, hints: 'delay', players: true },
       {
         kind: 'quiz',
         question: 'You keep stumbling at the same measure. What is the best thing to do?',
@@ -236,7 +236,7 @@ export const STAGE3: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to **Open Road**.', music: { piece: 'open-road' } },
       { kind: 'play', text: 'The first half, both hands.', music: { piece: 'open-road', from: 1, to: 4 }, hints: 'delay' },
-      { kind: 'play', text: 'The second half.', music: { piece: 'open-road', from: 5, to: 8 }, hints: 'delay' },
+      { kind: 'play', text: 'The second half.', music: { piece: 'open-road', from: 5, to: 8 }, hints: 'delay', players: true },
     ],
   },
   {
@@ -283,7 +283,7 @@ export const STAGE3: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to the first half.', music: { piece: 'jingle-bells', from: 1, to: 8 } },
       { kind: 'play', text: 'Right hand, measures one to four.', music: { piece: 'jingle-bells', from: 1, to: 4 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'Both hands, measures one to four.', music: { piece: 'jingle-bells', from: 1, to: 4 }, hints: 'delay' },
+      { kind: 'play', text: 'Both hands, measures one to four.', music: { piece: 'jingle-bells', from: 1, to: 4 }, hints: 'delay', players: true },
       {
         kind: 'quiz',
         question: 'What is the interval from C up to G?',

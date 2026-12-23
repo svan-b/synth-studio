@@ -137,12 +137,13 @@ export const STAGE1: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen once through, and follow the shape.', music: { piece: 'hot-cross-buns' }, display: 'contour' },
       { kind: 'play', text: 'Play it. Take your time, the music waits for you.', music: { piece: 'hot-cross-buns' }, display: 'contour', hints: 'always' },
-      { kind: 'play', text: 'Once more, with the keys dark.', music: { piece: 'hot-cross-buns' }, display: 'contour', hints: 'delay' },
+      { kind: 'play', text: 'Once more, with the keys dark.', music: { piece: 'hot-cross-buns' }, display: 'contour', hints: 'delay', players: 'Once more, with the keys dark. This time a few **strings** play with you. They follow you, so take all the time you like.' },
       {
         kind: 'play',
         text: 'Last time, with nothing to look at. It starts on **E**, finger 3. If you get stuck, the next key will show itself.',
         music: { piece: 'hot-cross-buns' },
         display: 'hidden',
+        players: true,
         hints: 'delay',
       },
       {
@@ -205,12 +206,13 @@ export const STAGE1: Lesson[] = [
       { kind: 'listen', text: 'Follow the shape as you listen. Hear where it jumps up to G.', music: { piece: 'mary-lamb' }, display: 'contour' },
       { kind: 'play', text: 'The first half. No beat yet, just the notes.', music: { piece: 'mary-lamb', from: 1, to: 4 }, display: 'contour', hints: 'always' },
       { kind: 'play', text: 'The second half.', music: { piece: 'mary-lamb', from: 5, to: 8 }, display: 'contour', hints: 'always' },
-      { kind: 'play', text: 'All of it, keys dark.', music: { piece: 'mary-lamb' }, display: 'contour', hints: 'delay' },
+      { kind: 'play', text: 'All of it, keys dark.', music: { piece: 'mary-lamb' }, display: 'contour', hints: 'delay', players: 'All of it, keys dark, with the strings.' },
       {
         kind: 'play',
         text: 'And with the beat, at an easy pace.',
         music: { piece: 'mary-lamb' },
         display: 'contour',
+        players: true,
         mode: 'tempo',
         tempoPct: 75,
       },
@@ -250,13 +252,14 @@ export const STAGE1: Lesson[] = [
         text: 'The second phrase is the same as the first until its last measure, where it comes to rest on C.\n\nSeeing that means you only have one new measure to learn. Looking for what repeats is one of the most useful habits in music.',
       },
       { kind: 'play', text: 'The second phrase.', music: { piece: 'ode-first', from: 5, to: 8 }, display: 'contour', hints: 'delay' },
-      { kind: 'play', text: 'Both phrases together.', music: { piece: 'ode-first' }, display: 'contour', hints: 'delay' },
-      { kind: 'play', text: 'With the beat now, slowly.', music: { piece: 'ode-first' }, display: 'contour', mode: 'tempo', tempoPct: 70 },
+      { kind: 'play', text: 'Both phrases together.', music: { piece: 'ode-first' }, display: 'contour', hints: 'delay', players: 'Both phrases together, with the strings under you.' },
+      { kind: 'play', text: 'With the beat now, slowly.', music: { piece: 'ode-first' }, display: 'contour', mode: 'tempo', tempoPct: 70, players: true },
       {
         kind: 'play',
         text: 'From memory. It starts on **E**. If you are stuck for a while, the next key will light.',
         music: { piece: 'ode-first' },
         display: 'hidden',
+        players: true,
         hints: 'delay',
       },
       {
@@ -308,7 +311,7 @@ export const STAGE1: Lesson[] = [
       },
       { kind: 'listen', text: '**Au clair de la lune.** Listen first.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour' },
       { kind: 'play', text: 'Play it with your left hand.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour', hints: 'always' },
-      { kind: 'play', text: 'Again, keys dark.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour', hints: 'delay' },
+      { kind: 'play', text: 'Again, keys dark.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour', hints: 'delay', players: 'Again, keys dark, with the strings.' },
       {
         kind: 'say',
         title: 'Taking turns',
@@ -317,7 +320,7 @@ export const STAGE1: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen. Blue bars are the right hand, grey bars are the left.', music: { piece: 'stepping-stones' }, display: 'contour' },
       { kind: 'play', text: 'Play it, each hand in turn.', music: { piece: 'stepping-stones' }, display: 'contour', hints: 'always' },
-      { kind: 'play', text: 'Once more, keys dark.', music: { piece: 'stepping-stones' }, display: 'contour', hints: 'delay' },
+      { kind: 'play', text: 'Once more, keys dark.', music: { piece: 'stepping-stones' }, display: 'contour', hints: 'delay', players: true },
     ],
   },
   {
@@ -357,7 +360,7 @@ export const STAGE1: Lesson[] = [
       { kind: 'listen', text: 'Listen to both hands.', music: { piece: 'ode-drone' }, display: 'contour' },
       { kind: 'play', text: 'The first phrase, both hands. Slowly.', music: { piece: 'ode-drone', from: 1, to: 4 }, display: 'contour', hints: 'always' },
       { kind: 'play', text: 'The second phrase.', music: { piece: 'ode-drone', from: 5, to: 8 }, display: 'contour', hints: 'always' },
-      { kind: 'play', text: 'All of it, keys dark.', music: { piece: 'ode-drone' }, display: 'contour', hints: 'delay' },
+      { kind: 'play', text: 'All of it, keys dark.', music: { piece: 'ode-drone' }, display: 'contour', hints: 'delay', players: 'All of it, keys dark. Both hands, and the strings with them.' },
       {
         kind: 'quiz',
         question: 'In both hands, which finger is number 1?',

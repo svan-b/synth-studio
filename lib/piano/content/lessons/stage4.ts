@@ -343,7 +343,7 @@ export const STAGE4: Lesson[] = [
       { kind: 'listen', text: 'Listen to the first round.', music: { piece: 'canon', from: 1, to: 4 } },
       { kind: 'play', text: 'The left hand. Eight notes, two in each measure.', music: { piece: 'canon', from: 1, to: 4 }, hands: ['L'], hints: 'delay' },
       { kind: 'play', text: 'The right hand. Remember that every F and C is sharp.', music: { piece: 'canon', from: 1, to: 4 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'Both hands.', music: { piece: 'canon', from: 1, to: 4 }, hints: 'delay' },
+      { kind: 'play', text: 'Both hands.', music: { piece: 'canon', from: 1, to: 4 }, hints: 'delay', players: true },
       {
         kind: 'quiz',
         question: 'A piece has one sharp in its key signature. Which note is always sharp?',
@@ -384,14 +384,14 @@ export const STAGE4: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to the first phrase.', music: { piece: 'amazing-grace', from: 1, to: 5 } },
       { kind: 'play', text: 'The melody alone.', music: { piece: 'amazing-grace', from: 1, to: 5 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'Now with the roots in the left hand.', music: { piece: 'amazing-grace', from: 1, to: 5 }, hints: 'delay' },
+      { kind: 'play', text: 'Now with the roots in the left hand.', music: { piece: 'amazing-grace', from: 1, to: 5 }, hints: 'delay', players: true },
       {
         kind: 'listen',
         text: 'One more for your practice, the **Lullaby** by Brahms. It opens with a pickup too, and its left hand plays roots.',
         music: { piece: 'lullaby', from: 1, to: 5 },
       },
       { kind: 'play', text: 'Its tune alone first, right hand. Three beats in a measure.', music: { piece: 'lullaby', from: 1, to: 5 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'Now both hands. The left hand holds one low note through each measure.', music: { piece: 'lullaby', from: 1, to: 5 }, hints: 'delay' },
+      { kind: 'play', text: 'Now both hands. The left hand holds one low note through each measure.', music: { piece: 'lullaby', from: 1, to: 5 }, hints: 'delay', players: true },
       {
         kind: 'say',
         title: 'Yours to arrange',

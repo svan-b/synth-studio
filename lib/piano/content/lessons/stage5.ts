@@ -112,7 +112,7 @@ export const STAGE5: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to the first phrase.', music: { piece: 'greensleeves', from: 1, to: 5 } },
       { kind: 'play', text: 'The melody. It covers more ground than you are used to, so follow the fingering.', music: { piece: 'greensleeves', from: 1, to: 5 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'Both hands. The left hand holds one note in each measure.', music: { piece: 'greensleeves', from: 1, to: 5 }, hints: 'delay' },
+      { kind: 'play', text: 'Both hands. The left hand holds one note in each measure.', music: { piece: 'greensleeves', from: 1, to: 5 }, hints: 'delay', players: true },
     ],
   },
   {

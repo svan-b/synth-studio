@@ -381,6 +381,7 @@ export const BOOK: Piece[] = [
     tempo: 100,
     rh: FIFTH_RH,
     lh: FIFTH_LH,
+    tune: null,
     sections: [[1, 5]],
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
@@ -397,6 +398,7 @@ export const BOOK: Piece[] = [
     tempo: 108,
     rh: NACHT_RH,
     lh: NACHT_LH,
+    tune: null,
     sections: [[1, 4]],
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
@@ -413,6 +415,7 @@ export const BOOK: Piece[] = [
     tempo: 60,
     rh: TOCCATA_RH,
     lh: TOCCATA_LH,
+    tune: null,
     sections: [
       [1, 3],
       [4, 5],
@@ -432,6 +435,7 @@ export const BOOK: Piece[] = [
     tempo: 54,
     rh: MOON_1_RH,
     lh: MOON_1_LH,
+    tune: null,
     sections: [
       [1, 4],
       [5, 7],
@@ -453,6 +457,7 @@ export const BOOK: Piece[] = [
     tempo: 54,
     rh: MOON_2_RH,
     lh: MOON_2_LH,
+    tune: null,
     sections: [
       [1, 3],
       [4, 6],
@@ -473,6 +478,7 @@ export const BOOK: Piece[] = [
     tempo: 54,
     rh: join(MOON_1_RH, MOON_2_RH),
     lh: join(MOON_1_LH, MOON_2_LH),
+    tune: null,
     sections: [
       [1, 4],
       [5, 7],
@@ -496,6 +502,7 @@ export const BOOK: Piece[] = [
     tempo: 66,
     rh: ELISE_2_RH,
     lh: ELISE_2_LH,
+    tune: null,
     sections: [
       [1, 4],
       [5, 8],
@@ -519,6 +526,7 @@ export const BOOK: Piece[] = [
     // It opens on a pickup, so its last measure is that much short.
     rh: join(bars(ELISE.rh!, 1, 8), bars(ELISE_2_RH, 1, 14), 'A4q:2'),
     lh: join(bars(ELISE.lh!, 1, 8), bars(ELISE_2_LH, 1, 14), 'A2s:5 E3s:2 A3e:1'),
+    tune: null,
     sections: [
       [1, 5],
       [6, 8],
@@ -763,6 +771,8 @@ export const BOOK: Piece[] = [
     tempo: 126,
     rh: BELLS_RH,
     lh: BELLS_LH,
+    // The bells ring on the same four notes throughout. The line that moves is under them.
+    tune: null,
     sections: [
       [1, 8],
       [9, 16],
@@ -808,6 +818,8 @@ export const BOOK: Piece[] = [
     rh: BOOGIE_RH,
     lh: BOOGIE_LH,
     chords: 'C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | C',
+    players: false,
+    tune: null,
     sections: [
       [1, 4],
       [5, 8],

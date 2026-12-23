@@ -163,9 +163,9 @@ export const STAGE2: Lesson[] = [
         text: 'Lightly Row begins with skips coming down, then climbs back by step. See if you can spot both before you play.',
       },
       { kind: 'play', text: 'The first half of **Lightly Row**.', music: { piece: 'lightly-row', from: 1, to: 4 }, hints: 'delay' },
-      { kind: 'play', text: 'All of it.', music: { piece: 'lightly-row' }, hints: 'delay' },
+      { kind: 'play', text: 'All of it.', music: { piece: 'lightly-row' }, hints: 'delay', players: true },
       { kind: 'listen', text: 'Hear how it goes before you play it with the beat. The open notes last twice as long as the filled ones.', music: { piece: 'lightly-row' } },
-      { kind: 'play', text: 'With the beat.', music: { piece: 'lightly-row' }, mode: 'tempo', tempoPct: 80 },
+      { kind: 'play', text: 'With the beat.', music: { piece: 'lightly-row' }, mode: 'tempo', tempoPct: 80, players: 'With the beat. The strings and the bass keep it with you.' },
     ],
   },
   {
@@ -229,7 +229,7 @@ export const STAGE2: Lesson[] = [
       { kind: 'listen', text: 'Now listen and check what you expected.', music: { piece: 'aunt-rhody' } },
       { kind: 'play', text: 'The first half.', music: { piece: 'aunt-rhody', from: 1, to: 4 }, hints: 'delay' },
       { kind: 'play', text: 'The second half.', music: { piece: 'aunt-rhody', from: 5, to: 8 }, hints: 'delay' },
-      { kind: 'play', text: 'All of it, with the beat.', music: { piece: 'aunt-rhody' }, mode: 'tempo', tempoPct: 80 },
+      { kind: 'play', text: 'All of it, with the beat.', music: { piece: 'aunt-rhody' }, mode: 'tempo', tempoPct: 80, players: true },
     ],
   },
   {
@@ -323,7 +323,7 @@ export const STAGE2: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to the first phrase.', music: { piece: 'aura-lee', from: 1, to: 4 } },
       { kind: 'play', text: 'Play the first phrase.', music: { piece: 'aura-lee', from: 1, to: 4 }, hints: 'delay' },
-      { kind: 'play', text: 'The whole song.', music: { piece: 'aura-lee' }, hints: 'delay' },
+      { kind: 'play', text: 'The whole song.', music: { piece: 'aura-lee' }, hints: 'delay', players: true },
       {
         kind: 'quiz',
         question: 'A note moves from a line to the very next space. What is that?',

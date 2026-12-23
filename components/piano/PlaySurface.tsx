@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
+import { playersEvents } from '@/lib/piano/audio/players';
 import { TakePlayer } from '@/lib/piano/audio/replay';
 import { Transport, scoreEvents, type TimedEvent } from '@/lib/piano/audio/transport';
 import type { Display, Hints } from '@/lib/piano/content/types';
@@ -14,7 +15,7 @@ import { scoreRange, stepsFor, type Score } from '@/lib/piano/music/score';
 import { pulseBeats, pulsesPerMeasure, type Hand } from '@/lib/piano/music/theory';
 import ChordChart from './ChordChart';
 import ContourView from './ContourView';
-import { useInputMode } from './hooks';
+import { useInputMode, playersCan } from './hooks';
 import { Keyboard, flashKey, keyboardRange, type KeyMark } from './Keyboard';
 import ScoreView, { type ScoreViewHandle } from './ScoreView';
 import { Icon } from './ui';
@@ -67,6 +68,10 @@ export interface PlaySurfaceProps {
   countFirstHint?: boolean;
   /** The rhythm on any key asks for notes to be held, so the wording says play, not tap. */
   sustain?: boolean;
+  /** The strings and bass play with the learner, where the music has a part for them and they can be heard in time. */
+  players?: boolean;
+  /** Shown over the music in its place, as a picture of how the run sounded. */
+  cover?: ReactNode;
   /** Milliseconds before a demonstration begins, to leave time to read what to listen for. */
   leadIn?: number;
   /**
@@ -105,6 +110,8 @@ export default function PlaySurface({
   followOctave = false,
   countFirstHint = false,
   sustain = false,
+  players = false,
+  cover = null,
   leadIn = 350,
   replay = null,
   onReplayDone,
@@ -149,6 +156,7 @@ export default function PlaySurface({
   const steps = useMemo(() => stepsFor(score, active), [score, active]);
   const bpm = Math.max(30, Math.round((score.tempo * tempoPct) / 100));
   const touch = inputMode === 'touch';
+  const accompanied = players && score.players.length > 0 && inputMode !== 'listen';
 
   const range = useMemo(() => {
     if (keys) return keys;
@@ -217,6 +225,7 @@ export default function PlaySurface({
           );
         },
       });
+      if (accompanied) events.push(...playersEvents(score, secondsPerBeat));
       steps.forEach((step, index) => {
         events.push({ beat: step.start, run: (when) => atAudio(when, () => viewRef.current?.setCursor(index)) });
       });
@@ -268,6 +277,7 @@ export default function PlaySurface({
         metronome: click || settings.metronome,
         // Fill in the other hand when the app can play without being overheard.
         accompany: active.length < score.hands.length && inputMode !== 'listen',
+        players: accompanied && playersCan(mode, inputMode),
         anyPitch: anyKey,
         anyOctave,
         // The run is armed a moment after it appears. A note struck in that moment still counts.
@@ -427,6 +437,8 @@ export default function PlaySurface({
           return next;
         }),
       steps,
+      hands: active,
+      players: accompanied,
       onStep: tempo ? (index) => view?.setCursor(index) : undefined,
       onDone: () => {
         view?.setCursor(null);
@@ -469,6 +481,7 @@ export default function PlaySurface({
         )}
         {display === 'contour' && <ContourView ref={viewRef} score={score} steps={steps} label={contourLabel} />}
         {display === 'chart' && <ChordChart ref={viewRef} score={score} steps={steps} />}
+        {cover && <div className="absolute inset-x-5 inset-y-0 z-[5] bg-mc-bg">{cover}</div>}
         {display === 'hidden' && (
           <div className="flex h-full flex-col items-center justify-center gap-4 text-mc-muted">
             <div className={`flex h-24 w-24 items-center justify-center rounded-full bg-mc-raised ${mode === 'listen' && phase === 'playing' ? 'mc-pulse' : ''}`}>

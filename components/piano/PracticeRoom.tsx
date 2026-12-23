@@ -23,7 +23,7 @@ import { outcomeFromAccuracy } from '@/lib/piano/learn/srs';
 import { usePiano } from '@/lib/piano/learn/store';
 import { sliceScore } from '@/lib/piano/music/score';
 import type { Hand } from '@/lib/piano/music/theory';
-import { readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
+import { playersCan, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import PlaySurface from './PlaySurface';
 import { useOnward } from './session';
 import { Button, Icon, IconButton, Pill, ProgressBar, Segmented, Sheet } from './ui';
@@ -62,6 +62,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const reviewCard = usePiano((s) => s.reviewCard);
   const addCards = usePiano((s) => s.addCards);
   const inputMode = useInputMode();
+  const playersOn = usePiano((s) => s.settings.players);
+  const setSettings = usePiano((s) => s.setSettings);
 
   const [state, setState] = useState<PieceState>(() => stored ?? newPieceState(info));
   const [run, setRun] = useState(0);
@@ -111,7 +113,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     if (free) {
       const [from, to] = free.section < 0 ? [0, info.measures - 1] : info.sections[free.section];
       const hands: Hand[] = free.hands === 'both' ? info.hands : [free.hands];
-      return { from, to, hands, mode: free.mode, tempoPct: free.tempoPct, stopAfter: null, followOctave: false };
+      return { from, to, hands, mode: free.mode, tempoPct: free.tempoPct, stopAfter: null, followOctave: false, accompanied: true };
     }
     if (!task) return null;
     return {
@@ -123,6 +125,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
       stopAfter: modelOnce ? null : (task.stopAfter ?? null),
       // A first play through begun on the wrong C still shows the piece is known.
       followOctave: !modelOnce && task.scope.type === 'trial',
+      accompanied: task.scope.type !== 'trial' && task.scope.type !== 'focus',
     };
   }, [free, info, modelOnce, task]);
 
@@ -132,6 +135,11 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const [stand, setStand] = useState({ run, view });
   if (stand.run !== run) setStand({ run, view });
   const shown = stand.run === run ? stand.view : view;
+
+  // The strings and bass play with the learner, except where the notes themselves are the question: in the
+  // first play through, and in a trouble spot taken out to be mended.
+  const joined = shown !== null && (shown.mode === 'listen' || shown.accompanied);
+  const canJoin = full.players.length > 0 && inputMode !== 'listen';
 
   const score = useMemo(() => (shown ? sliceScore(full, shown.from, shown.to) : full), [full, shown]);
   // Early pieces are shown as a picture of their shape until reading has been taught.
@@ -323,8 +331,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     const recording = kept?.latest ?? kept?.first;
     if (!recording) return;
     setEncore(true);
-    player.play(recording.take, { onDone: () => setEncore(false) });
-  }, [encore, kept]);
+    player.play(recording.take, { score: full, players: inputMode !== 'listen', onDone: () => setEncore(false) });
+  }, [encore, full, inputMode, kept]);
 
   // Inside the day's session, the way out of a finished piece is the way on to the next part.
   const { label: onward, session } = useOnward('Done');
@@ -405,6 +413,17 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         {/* The screens that close a piece have their own buttons, and nothing on the stand to hear or plan. */}
         {stage !== 'learned' && stage !== 'timeup' && (
           <>
+            {canJoin && joined && playersCan(shown?.mode ?? 'wait', inputMode) && (
+              <Button
+                variant={playersOn ? 'soft' : 'ghost'}
+                size="sm"
+                onClick={() => setSettings({ players: !playersOn })}
+                icon={<Icon.Strings size={16} />}
+                aria-pressed={playersOn}
+              >
+                {playersOn ? 'Strings on' : 'Strings off'}
+              </Button>
+            )}
             <Button variant="soft" size="sm" onClick={hearModel} icon={<Icon.Ear size={16} />} hint={hints.bottom}>
               Hear it
             </Button>
@@ -526,6 +545,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 onDone={onDone}
                 held={options}
                 veil={stage === 'reflect'}
+                players={joined}
                 stopAfter={shown.stopAfter}
                 followOctave={shown.followOctave}
                 // The coach's own demonstration leaves time to read what to listen for.

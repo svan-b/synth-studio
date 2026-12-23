@@ -66,6 +66,7 @@ class PianoEngine {
   ctx: AnyAudioContext | null = null;
   private master: GainNode | null = null;
   private pianoBus: GainNode | null = null;
+  private comp: DynamicsCompressorNode | null = null;
   private clickBus: GainNode | null = null;
   private samples = new Map<number, Sample>();
   private voices: Voice[] = [];
@@ -91,10 +92,14 @@ class PianoEngine {
     return this.ctx ? this.ctx.currentTime : performance.now() / 1000;
   }
 
-  /** How long after scheduling a sound actually leaves the speaker. */
   /** Everything the app plays, just before the speakers. Development tools tap it. */
   get outlet(): AudioNode | null {
     return this.master;
+  }
+
+  /** Where other instruments join the piano, ahead of the limiter they share. */
+  get mix(): AudioNode | null {
+    return this.comp;
   }
 
   /**
@@ -195,6 +200,7 @@ class PianoEngine {
     comp.ratio.value = 5;
     comp.attack.value = 0.004;
     comp.release.value = 0.22;
+    this.comp = comp;
     this.master = ctx.createGain();
     this.master.gain.value = 1;
     this.pianoBus = ctx.createGain();

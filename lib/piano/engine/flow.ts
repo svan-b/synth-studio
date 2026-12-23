@@ -11,6 +11,7 @@
  */
 
 import { piano } from '../audio/engine';
+import { Follower, playersEvents } from '../audio/players';
 import { Transport, clickEvents, measureStartFor, scoreEvents, type TimedEvent } from '../audio/transport';
 import { noteBus, recentNotes, type NoteInput, type NoteSource } from '../input/bus';
 import { input, isRemoteKey } from '../input/hub';
@@ -36,6 +37,12 @@ export interface FlowOptions {
   hintAfterWrong?: number;
   /** Tempo mode: the app plays the hands the learner is not playing. */
   accompany?: boolean;
+  /**
+   * The strings and bass play with the learner, where the music has a part for
+   * them. With a beat they keep it. Without one they follow, and change chord
+   * as the learner gets there.
+   */
+  players?: boolean;
   /** Tempo mode: audible metronome. */
   metronome?: boolean;
   /** Extra seconds of input delay to subtract, per source, from calibration. */
@@ -115,6 +122,8 @@ export interface NoteOutcome {
   errMs?: number;
   /** Tempo mode: share of the written length the key stayed down, when the input can tell. */
   held?: number;
+  /** How hard the key was struck, 0 to 1, when a connected piano reports it. */
+  vel?: number;
 }
 
 /** A key that was pressed where the music asked for something else. */
@@ -232,6 +241,7 @@ export class FlowSession {
   /** Keys that are down now, with their place in the take and when they went down. */
   private down = new Map<number, { at: number; index: number; noteId: string | null }>();
   private heldShare = new Map<string, number>();
+  private struck = new Map<string, number>();
   private outcome = new Map<string, 'ok' | 'off'>();
   private wrongPresses: WrongPress[] = [];
   private measureHints = new Map<number, number>();
@@ -260,6 +270,8 @@ export class FlowSession {
   private shift = 0;
   private shiftSettled = false;
   private early = 0;
+  /** The players, following the learner. Null when they are not playing. */
+  private follower: Follower | null = null;
 
   // tempo mode
   private matched = new Map<string, number>();
@@ -288,6 +300,7 @@ export class FlowSession {
       hintDelayMs: opts.hintDelayMs ?? 3500,
       hintAfterWrong: opts.hintAfterWrong ?? 2,
       accompany: opts.accompany ?? false,
+      players: opts.players ?? false,
       metronome: opts.metronome ?? true,
       anyPitch: opts.anyPitch ?? false,
       anyOctave: opts.anyOctave ?? false,
@@ -440,6 +453,12 @@ export class FlowSession {
     this.velocityCount++;
   }
 
+  /** Keep how hard a key was struck with the notes it played. Only a piano's own report is trusted for it. */
+  private strike(ev: NoteInput, notes: NoteEvent[]): void {
+    if (ev.source !== 'midi') return;
+    for (const n of notes) this.struck.set(n.id, Math.round(ev.velocity * 1000) / 1000);
+  }
+
   private addMeasureError(measure: number): void {
     const m = measure + this.score.measureOffset;
     this.measureErrors.set(m, (this.measureErrors.get(m) ?? 0) + 1);
@@ -450,6 +469,10 @@ export class FlowSession {
   private startWait(): void {
     this.setPhase('playing');
     this.stepIndex = 0;
+    if (this.options.players) {
+      const follower = new Follower(this.score);
+      if (follower.playing) this.follower = follower;
+    }
     this.activateStep();
     this.catchUp();
   }
@@ -547,6 +570,9 @@ export class FlowSession {
     if (match) {
       this.noteVelocity(ev);
       this.keyDown(ev, match.id);
+      this.strike(ev, step.notes.filter((n) => this.pending.has(n.id) && n.midi === match.midi));
+      // The players come in under the first right key of the step, and wait there with the learner.
+      this.follower?.reach(step.start);
       const rescued = this.stepWrong > 0 || (this.stepHinted && !this.stepGuided && this.options.hintDelayMs > 0);
       // Two hands can be written on the same key at the same moment, as when both thumbs
       // share middle C. There is one key to press, and pressing it plays both notes.
@@ -658,6 +684,8 @@ export class FlowSession {
       }
     }
 
+    if (this.options.players) events.push(...playersEvents(score, this.beatSeconds));
+
     this.steps.forEach((step, index) => {
       events.push({
         beat: step.start,
@@ -739,6 +767,7 @@ export class FlowSession {
       for (const n of this.notes) {
         if (n !== twin && (n.midi !== twin.midi || Math.abs(n.start - twin.start) > 1e-6 || this.matched.has(n.id) || this.missed.has(n.id))) continue;
         this.matched.set(n.id, bestErr);
+        this.strike(ev, [n]);
         this.events.emit({ type: 'note', id: n.id, state: onTime ? 'ok' : 'warn', midi: this.options.anyOctave ? ev.midi : n.midi });
       }
     } else {
@@ -784,6 +813,7 @@ export class FlowSession {
       this.keyUp({ type: 'off', midi: midiNote, velocity: 0, time: now, source: 'midi' }, true);
     }
     const result = this.buildResult();
+    this.follower?.finish();
     this.cleanup();
     this.setPhase('done');
     this.events.emit({ type: 'done', result });
@@ -841,7 +871,8 @@ export class FlowSession {
 
     // What became of each note.
     const detail: NoteOutcome[] = this.notes.map((n) => {
-      const base = { id: n.id, hand: n.hand, measure: n.measure + this.score.measureOffset, start: n.start, dur: n.dur, midi: n.midi };
+      const vel = this.struck.get(n.id);
+      const base = { id: n.id, hand: n.hand, measure: n.measure + this.score.measureOffset, start: n.start, dur: n.dur, midi: n.midi, ...(vel === undefined ? {} : { vel }) };
       if (wait) return { ...base, state: this.outcome.get(n.id) ?? ('missed' as const) };
       const err = this.matched.get(n.id);
       if (err === undefined) return { ...base, state: 'missed' as const };

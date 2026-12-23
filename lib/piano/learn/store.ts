@@ -38,6 +38,9 @@ export interface Settings {
   metronome: boolean;
   pianoVolume: number;
   clickVolume: number;
+  /** Strings and bass play with the learner, in music that has a part for them. */
+  players: boolean;
+  playersVolume: number;
   /** Extra input delay found by calibration, in milliseconds. */
   latencyMs: number;
   /** Show letter names under the notes while reading is new. */
@@ -181,6 +184,8 @@ const defaultSettings: Settings = {
   metronome: true,
   pianoVolume: 0.9,
   clickVolume: 0.6,
+  players: true,
+  playersVolume: 0.6,
   latencyMs: 0,
   noteNames: false,
   autoMidi: false,
@@ -401,6 +406,11 @@ export const usePiano = create<State>()(
         // A session saved against the old list of lessons is not picked up.
         if (version < COURSE) state.session = null;
         return state as State;
+      },
+      // Settings added since the progress was last written start at their defaults, and are not left without a value.
+      merge: (kept, now) => {
+        const saved = (kept ?? {}) as Partial<State>;
+        return { ...now, ...saved, settings: { ...now.settings, ...(saved.settings ?? {}) } };
       },
       storage: createJSONStorage(() => progressStorage),
       partialize: (s) => ({

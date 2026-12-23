@@ -13,7 +13,7 @@ import { midi } from '@/lib/piano/input/midi';
 import { usePiano } from '@/lib/piano/learn/store';
 import { pitchClass } from '@/lib/piano/music/theory';
 import FigureView from './Figures';
-import { QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
+import { playersCan, QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import { Keyboard, flashKey } from './Keyboard';
 import PlaySurface from './PlaySurface';
 import type { Activity } from './Screens';
@@ -176,6 +176,7 @@ function ListenStep({ step, onNext, onAuto }: { step: StepOf<'listen'>; onNext: 
           hands={step.hands}
           mode="listen"
           display={step.display ?? 'staff'}
+          players={step.players}
           runId={run}
           onDone={() => setDone(true)}
           // The first time, leave time to read what to listen for. A longer line gets longer.
@@ -208,6 +209,9 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
   const [hearing, setHearing] = useState(false);
   const canHear = step.display !== 'hidden' && !step.anyKey;
   const inputMode = useInputMode();
+  // The players are only spoken of where they will be heard.
+  const playersOn = usePiano((s) => s.settings.players);
+  const text = typeof step.players === 'string' && playersOn && playersCan(mode, inputMode) ? step.players : step.text;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -339,7 +343,7 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <Brief text={verdict ? verdict.text : step.text} tone={verdict ? (verdict.ok ? 'ok' : 'hint') : undefined}>
+      <Brief text={verdict ? verdict.text : text} tone={verdict ? (verdict.ok ? 'ok' : 'hint') : undefined}>
         {need > 1 && (
           <Pill tone={have > 0 ? 'ok' : 'muted'}>
             {have} of {need}
@@ -393,6 +397,7 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
           anyKey={step.anyKey}
           sustain={step.hold}
           contourLabel={step.anyKey ? 'none' : 'finger'}
+          players={step.players !== undefined}
           runId={run}
           onDone={onDone}
         />

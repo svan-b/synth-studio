@@ -14,6 +14,18 @@ export interface Piece {
   rh?: string;
   lh?: string;
   chords?: string;
+  /**
+   * The harmony for the strings and bass that accompany the learner, one entry per measure as in
+   * `chords`. It is heard and never shown, so an early tune can have it long before chord symbols are
+   * taught. Left out, the players take `chords`. False where the music is meant to be played alone.
+   */
+  players?: string | false;
+  /**
+   * The hand that has the tune, for a piece where the other hand accompanies it. Left out, that is the
+   * right hand of a piece for two hands. Null where neither hand gives way: two lines that talk to each
+   * other, both hands on the same notes, or a pattern with no tune in it.
+   */
+  tune?: Hand | null;
   /** Phrases as 1 based measure numbers, inclusive. Defaults to groups of four measures. */
   sections?: Array<[number, number]>;
   /** What to listen for, one or two sentences. */
@@ -76,7 +88,7 @@ export type Step =
       /** The learner plays on this page, so the pedal is left to be a pedal. */
       playing?: boolean;
     }
-  | { kind: 'listen'; text: string; music: Music; display?: Display; hands?: Hand[] }
+  | { kind: 'listen'; text: string; music: Music; display?: Display; hands?: Hand[]; players?: true }
   | {
       kind: 'play';
       text: string;
@@ -99,6 +111,8 @@ export type Step =
       hold?: boolean;
       /** Ask for the right pedal to be used and changed, checked when the piano reports its pedal. */
       pedal?: boolean;
+      /** The strings and bass play with the learner here. Words given are shown in place of `text` when they will be heard. */
+      players?: true | string;
       why?: string;
     }
   | { kind: 'echo'; text: string; motifs: string[]; key?: string; hand?: Hand; why?: string }

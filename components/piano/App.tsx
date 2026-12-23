@@ -390,9 +390,15 @@ export default function App() {
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.search.includes('mcdebug')) {
       // Development tools, loaded only when asked for in the address.
-      void Promise.all([import('@/lib/piano/dev/robot'), import('@/lib/piano/content/catalog'), import('@/lib/piano/engine/flow')]).then(
-        ([robot, catalog, flow]) => {
-          (window as unknown as { __mc: unknown }).__mc = { piano, midi, noteBus, input, store: usePiano, robot, catalog, flow, planSession };
+      void Promise.all([
+        import('@/lib/piano/dev/robot'),
+        import('@/lib/piano/content/catalog'),
+        import('@/lib/piano/engine/flow'),
+        import('@/lib/piano/audio/players'),
+        import('@/lib/piano/audio/replay'),
+      ]).then(
+        ([robot, catalog, flow, band, replay]) => {
+          (window as unknown as { __mc: unknown }).__mc = { piano, midi, noteBus, input, store: usePiano, robot, catalog, flow, band, replay, planSession };
         },
       );
     }
