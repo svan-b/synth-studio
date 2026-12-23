@@ -354,14 +354,16 @@ export function planDay(input: PlanInput): {
   // Keep a learned piece alive. One that went rusty gets a little longer, to win it back.
   const reviewId = pieceDueForReview(input.pieces, input.cards, now);
   const rusty = reviewId ? isRusty(input.pieces[reviewId]) : false;
+  // By heart comes last of the things to do with a learned piece, and needs nothing but the learner. While it is open there is something to do.
+  const more = reviewId !== null && !rusty && !input.pieces[reviewId]?.music?.heart;
   const review: Block | null =
     reviewId && reviewId !== pieceId
       ? {
           kind: 'piece',
           id: reviewId,
-          minutes: rusty ? 4 : 2,
+          minutes: rusty || more ? 4 : 2,
           title: pieceInfo(reviewId).title,
-          detail: rusty ? 'It slipped last time. A little work brings it back' : 'Play it through to keep it in your fingers',
+          detail: rusty ? 'It slipped last time. A little work brings it back' : more ? 'Play it through, then make more music of it' : 'Play it through to keep it in your fingers',
         }
       : null;
 

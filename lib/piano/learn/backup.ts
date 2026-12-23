@@ -9,6 +9,7 @@
 
 import { allPieces, entryOf, lessonOrder, pieceInfo } from '../content/catalog';
 import { newPieceState, type PieceState, type SectionState } from './coach';
+import { AIMS } from './music';
 import type { StoredCard } from './srs';
 import type { DayLog, DrillState, LessonProgress, PieceRecordings, Profile, Recording, Settings } from './store';
 
@@ -162,6 +163,14 @@ function cleanPieces(x: unknown): Record<string, PieceState> {
     };
     if (isDay(v.learnedOn)) piece.learnedOn = v.learnedOn;
     if (isNum(v.joinFails)) piece.joinFails = count(v.joinFails);
+    if (learned && isObj(v.music)) {
+      const music: NonNullable<PieceState['music']> = {};
+      for (const aim of AIMS) {
+        const on = v.music[aim];
+        if (isDay(on)) music[aim] = on;
+      }
+      if (Object.keys(music).length > 0) piece.music = music;
+    }
     const f = v.focus;
     if (isObj(f) && isNum(f.from) && isNum(f.to) && isNum(f.left) && Array.isArray(f.hands)) {
       const hands = f.hands.filter((h): h is 'R' | 'L' => h === 'R' || h === 'L');

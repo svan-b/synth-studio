@@ -201,6 +201,7 @@ export class Follower {
   private readonly chords: PlayersChord[];
   private index = -1;
   private measure = -1;
+  private since = 0;
 
   constructor(private readonly score: Score) {
     this.chords = setChords(score);
@@ -226,8 +227,11 @@ export class Follower {
     this.score.measureStarts.forEach((s, i) => {
       if (s <= beat + EPS) measure = i;
     });
-    if (at !== this.index) {
+    const now = when ?? piano.now();
+    // One who stopped long enough for the strings to fall silent is met by them again.
+    if (at !== this.index || now - this.since > HOLD) {
       this.index = at;
+      this.since = now;
       players.hold(chord.strings, 0.6, when);
       players.bass(chord.bass, when ?? piano.now(), 2.6, 0.6);
     } else if (measure !== this.measure) {
@@ -244,6 +248,9 @@ export class Follower {
 }
 
 // -------------------------------------------------------------------- the sound
+
+/** How long the strings wait for a learner who has stopped, in seconds, before they fall silent. */
+const HOLD = 9;
 
 /** How loud the players are at the top of their slider, against the sampled piano. */
 const PLAYERS_GAIN = 0.75;
@@ -310,7 +317,7 @@ class Players {
     const { ctx, bus } = out;
     const t = Math.max(when, ctx.currentTime);
     const f = midiToFreq(midi);
-    const gain = ctx.createGain();
+    const gain = quiet(ctx);
     gain.gain.setValueAtTime(0.0001, t);
     const peak = 0.085 * Math.pow(clamp(velocity, 0.05, 1), 1.2);
     gain.gain.setTargetAtTime(peak, t, attack);
@@ -392,7 +399,7 @@ class Players {
     });
   }
 
-  /** The strings, held until the next chord or until they are let go. If nobody comes they sink to a murmur and wait. */
+  /** The strings, held until the next chord or until they are let go. If nobody comes they sink to a murmur, and after a while to nothing. */
   hold(notes: number[], velocity: number, when: number = piano.now()): void {
     this.held.forEach((v) => this.end(v, when + 0.03, 0.22));
     this.held = [];
@@ -401,6 +408,7 @@ class Players {
       const v = this.string(m, when, velocity, 0.07, Players.pan(i));
       if (!v) return;
       v.gain.gain.setTargetAtTime(0.085 * Math.pow(velocity, 1.2) * 0.35, when + 3.2, 2.2);
+      v.gain.gain.setTargetAtTime(0, when + HOLD, 2.5);
       this.held.push(v);
     });
   }
@@ -426,7 +434,7 @@ class Players {
     tone.type = 'lowpass';
     tone.frequency.setValueAtTime(1500, t);
     tone.frequency.setTargetAtTime(420, t, 0.12);
-    const gain = ctx.createGain();
+    const gain = quiet(ctx);
     const peak = 0.3 * clamp(velocity, 0.05, 1);
     const ring = clamp(seconds, 0.25, 3.5);
     gain.gain.setValueAtTime(0.0001, t);
@@ -450,7 +458,7 @@ class Players {
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.value = f;
-      const gain = ctx.createGain();
+      const gain = quiet(ctx);
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(0.16 * clamp(velocity, 0.05, 1), t + 0.004);
       gain.gain.setTargetAtTime(0, t + 0.006, 0.16);
@@ -497,6 +505,17 @@ class Players {
       v.until = t;
     });
   }
+}
+
+/**
+ * A level that is silent until it is told otherwise. One made in the ordinary
+ * way stands fully open, and a note called off just before it began would be
+ * heard at that level for an instant.
+ */
+function quiet(ctx: AudioContext): GainNode {
+  const gain = ctx.createGain();
+  gain.gain.value = 0.0001;
+  return gain;
 }
 
 /** A wave from the strength of each of its overtones. */

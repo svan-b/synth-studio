@@ -8,7 +8,7 @@
 
 import type { Hand, TimeSig } from '../music/theory';
 import { measureBeats, pulseBeats } from '../music/theory';
-import type { Score } from '../music/score';
+import type { NoteEvent, Score } from '../music/score';
 import { piano } from './engine';
 import { instrument } from './instrument';
 
@@ -156,6 +156,8 @@ export interface PlaybackOptions {
   onNote?: (noteId: string, when: number, midi: number, seconds: number) => void;
   /** Make the melody hand slightly louder than the accompaniment. */
   voicing?: boolean;
+  /** A strength of its own for each note, 0 to 1, in place of the two above. */
+  strength?: (note: NoteEvent) => number;
 }
 
 /** Note events for a score, to be given to a Transport. */
@@ -170,7 +172,7 @@ export function scoreEvents(score: Score, secondsPerBeat: number, opts: Playback
       run: (when: number) => {
         // Hold notes for almost their full length, like a legato touch.
         const seconds = Math.max(0.08, n.dur * secondsPerBeat * 0.96);
-        const v = both ? (n.hand === 'R' ? base + 0.06 : base - 0.12) : base;
+        const v = opts.strength ? opts.strength(n) : both ? (n.hand === 'R' ? base + 0.06 : base - 0.12) : base;
         instrument.play(n.midi, seconds, v, when);
         opts.onNote?.(n.id, when, n.midi, seconds);
       },

@@ -142,6 +142,22 @@ export const PRINCIPLES: Principle[] = [
     sources: ['Duke, Cash and Allen, 2011, Journal of Research in Music Education', 'McKay and colleagues, 2024, Psychological Bulletin'],
   },
   {
+    title: 'Play with others from the first day',
+    what: 'A few strings and a bass play along with the pieces that have a part for them, starting with your first tune. With a beat they keep it. Without one they follow you, so there is no falling behind. You can turn them off at any time.',
+    evidence:
+      'Whether playing along helps people improve is not settled. In one study of college players, those who practised with an accompaniment were rated lower at their second performance than at their first, and those who practised without one were rated higher. So the strings are here to make five notes feel like music, not to teach the notes. They sit out when you first play a piece through and when a hard spot is being mended.',
+    strength: 'limited',
+    sources: ['Sheldon, Reese and Grashel, 1999, Journal of Research in Music Education'],
+  },
+  {
+    title: 'Then make it music',
+    what: 'A learned piece has more to give. Bring its tune out over the other hand, shape its phrases so that they grow and settle, then play it by heart. A piano on a cable or Bluetooth reports how hard you strike each key, so the app can show you how it sounded.',
+    evidence:
+      'In an experiment with 36 guitar players, those given feedback by a computer on how expressively they played improved more than those taught by teachers and those who only repeated. That was another instrument and a program that listened for emotion, so this is a reasoned step from it. Playing by heart is here for its own sake. The study that tested recall as a way to memorise piano melodies did not find the benefit it looked for.',
+    strength: 'limited',
+    sources: ['Juslin and colleagues, 2006, Journal of Experimental Psychology: Applied', 'Telesco and colleagues, 2021, College Music Symposium'],
+  },
+  {
     title: 'Your choices and your progress',
     what: 'You can open any piece at any time, practise your own way, take a lesson early, see the plan the coach is following, and look back over the path you have travelled.',
     evidence:

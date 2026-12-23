@@ -9,6 +9,8 @@ A piano teacher that runs on an iPad on the music stand. It lives at `/piano` in
 - **A songbook to choose from.** Sixteen pieces on shelves beside the course. Famous moments short enough to learn in one sitting, such as the openings of Beethoven's Fifth and the Toccata in D minor. The famous ones, among them Moonlight Sonata, Für Elise complete, Clair de lune, The Entertainer and Rondo alla Turca, the longest in parts learned one at a time. Two pieces written for the app in the styles of today, and songs for the winter. Each piece says which lessons it leans on, and none is locked. Today offers three, the nearest to what you can play, and the one you choose keeps a few minutes of every session until it is learned. The classical pieces were checked note by note against published editions.
 - **Nothing is locked.** Any lesson opens, and any step of a lesson can be reached from the row of marks at its top. Someone who already plays picks a starting stage in setup. What comes before it is marked as known, shown as such on the Learn page, and can be unmarked there.
 - **A practice coach for pieces.** The first time you open a piece you play it through, and whatever you already know is skipped, even if your hand started on the wrong C. For the rest it works the way studies of effective practice describe: hear the phrase, learn the notes with no time pressure, put the hands together early, add a slow beat, speed up after two good passes or one clean one, and take a trouble spot out to fix it. Where the music waits, a pause to think is not counted as a mistake. The plan it is following can be seen at any time.
+- **Players who follow you.** A small string section, a plucked bass and a harp play with the learner in the pieces that have a part for them, from the first tune of the first lesson. With a beat they keep it. Without one they follow, so each chord sounds when the learner reaches it and is held for as long as they need. They play under demonstrations and under Hear yours as well. They sit out in a first play through, in a trouble spot, in pieces meant for piano alone, and whenever the app listens by microphone, which would take them for the learner. Over a Bluetooth speaker the delay is too long to follow anyone, so there they only play with a beat. The practice room and Settings can turn them off.
+- **A learned piece becomes music.** After its play through, a learned piece asks for one more thing at a time, with no click and three tries at most in a visit. Bring the tune out over the other hand. Shape the phrases, so that each grows and settles. Play it by heart, with the page put away. The first two need a connected piano, which reports how hard each key was struck, and wait for the lesson on touch. The reply says which hand, which measure or which phrase, and draws how strongly each hand was played. What counts is the difference the learner makes on purpose, never a set loudness, and tests hold the bar above what uneven fingers reach by chance. The day each was first done is kept.
 - **Feedback that says what went wrong.** Over MIDI the app knows how far each note fell from the beat and how long each key was held. So it can say that the slips were in measure 3, that the quick notes ran ahead, that you came in early after the long notes, or that long notes were let go early. It says so after a run that passed as well, tells a right note in the wrong octave from a wrong note, and sends you back to the count if you start before it is over.
 - **Hear yourself.** After a run, Hear yours plays your own take back, key for key, with the cursor following. The play through that finishes a piece is kept, with the latest one since, on the Progress page.
 - **Exercises** for note reading (spaced review), rhythm, playing by ear, sight reading, scales and arpeggios (judged for evenness), and chords from symbols in any position, with fresh material every time. Each opens once the lesson that prepares it is done, and climbs only as far as the lessons have gone.
@@ -55,11 +57,11 @@ Open `/piano` in Safari, tap Share, then **Add to Home Screen**. It then opens f
 app/piano/                 route, theme, page shell
 components/piano/          screens and the playing surface
 lib/piano/music/           pitches, scales, chords, the score model and text notation
-lib/piano/audio/           sampled piano, metronome, scheduling, playing back a take
+lib/piano/audio/           sampled piano, metronome, scheduling, playing back a take, the strings and bass that accompany
 lib/piano/input/           MIDI, Bluetooth MIDI, listening, the note bus, hands free control
 lib/piano/dsp/             note detection from audio
 lib/piano/engine/          the score follower (wait and tempo modes), which also records each run
-lib/piano/learn/           progress store, spaced review, coach, planner, generators, milestones
+lib/piano/learn/           progress store, spaced review, coach, what a learned piece asks for next, planner, generators, milestones
 lib/piano/content/         lessons, pieces, the songbook, the method
 lib/piano/native/          the few calls into the iPad app
 ios/                       the iPad app: web view shell, MIDI, progress file
@@ -67,7 +69,7 @@ public/piano/              piano samples, icons, manifest, audio worklet
 public/piano-sw.js         offline cache
 ```
 
-Music is authored in a compact text notation, for example `E4q:3 D4q C4h | C4+E4+G4w:135`, described at the top of `lib/piano/music/score.ts`. Every piece and lesson is checked by tests: measures must add up, hands must not cross, and every reference must resolve.
+Music is authored in a compact text notation, for example `E4q:3 D4q C4h | C4+E4+G4w:135`, described at the top of `lib/piano/music/score.ts`. Every piece and lesson is checked by tests: measures must add up, hands must not cross, and every reference must resolve. A piece can carry harmony for the players in `players`, which is heard and never shown, and tests check it against the tune.
 
 ## Tests
 
@@ -81,7 +83,7 @@ Adding `?mcdebug=1` to the address loads development tools, including a robot pi
 
 ## Credits
 
-The piano sound is Salamander Grand Piano V3 by Alexander Holm, under Creative Commons Attribution 3.0, with one loudness layer used and each recording shortened, faded and encoded again as MP3. The music symbols come from Bravura by Steinberg, as converted for VexFlow, under the SIL Open Font License 1.1. Notation is drawn with VexFlow, and reviews are scheduled with ts-fsrs. Every piece is traditional, in the public domain, or written for the course.
+The piano sound is Salamander Grand Piano V3 by Alexander Holm, under Creative Commons Attribution 3.0, with one loudness layer used and each recording shortened, faded and encoded again as MP3. The music symbols come from Bravura by Steinberg, as converted for VexFlow, under the SIL Open Font License 1.1. Notation is drawn with VexFlow, and reviews are scheduled with ts-fsrs. The strings, bass and harp are made in the app from plain waves, with no recordings. Every piece is traditional, in the public domain, or written for the course.
 
 The app shows these credits under Settings, About, Acknowledgements, with the full licence texts of every open source package its code includes. Those texts are in `public/piano/licences.txt`, written by `node scripts/piano-notices.mjs` from what the bundler actually pulls in. A test fails if the file falls behind the code.
 

@@ -105,8 +105,11 @@ export type Step =
       names?: boolean;
       /** Accept any key, for rhythm work. */
       anyKey?: boolean;
-      /** Ask for a soft or a loud touch, checked when the piano reports how hard keys are struck. */
-      touch?: 'soft' | 'loud';
+      /**
+       * Ask for a touch, checked when the piano reports how hard keys are struck: soft, loud, a phrase
+       * that grows and settles, or a right hand tune that stands out from the left hand.
+       */
+      touch?: 'soft' | 'loud' | 'shape' | 'balance';
       /** Ask for long notes to be held for their length, checked when the input reports keys coming up. */
       hold?: boolean;
       /** Ask for the right pedal to be used and changed, checked when the piano reports its pedal. */

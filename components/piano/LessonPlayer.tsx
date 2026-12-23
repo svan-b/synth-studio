@@ -8,6 +8,7 @@ import { notAttempted, type FlowResult } from '@/lib/piano/engine/flow';
 import { noteBus } from '@/lib/piano/input/bus';
 import { ANSWER_KEYS, answerKeys } from '@/lib/piano/learn/answers';
 import { diagnose, waitSummary } from '@/lib/piano/learn/coach';
+import { judgeShape, judgeVoice, modelStrength, type Picture } from '@/lib/piano/learn/music';
 import { REMOTE_PRIMARY, REMOTE_SECONDARY, isRemoteKey } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
 import { usePiano } from '@/lib/piano/learn/store';
@@ -16,6 +17,7 @@ import FigureView from './Figures';
 import { playersCan, QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import { Keyboard, flashKey } from './Keyboard';
 import PlaySurface from './PlaySurface';
+import TouchPicture from './TouchPicture';
 import type { Activity } from './Screens';
 import { useOnward } from './session';
 import { Button, Icon, IconButton, Pill, Prose } from './ui';
@@ -202,9 +204,16 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
   const score = useMemo(() => resolveMusic(step.music), [step.music]);
   const mode = step.mode ?? 'wait';
   const need = step.passes ?? 1;
+  // For the steps about shaping and balance: the hand with the tune, and the music on the stand as one phrase.
+  const tune = step.hands?.length === 1 ? step.hands[0] : 'R';
+  const phrases = useMemo<Array<[number, number]>>(() => [[score.measureOffset, score.measureOffset + score.measureCount - 1]], [score]);
+  const strength = useMemo(() => {
+    if (step.touch !== 'shape' && step.touch !== 'balance') return undefined;
+    return modelStrength(step.touch === 'shape' ? 'shape' : 'voice', tune, [[0, score.measureCount - 1]], score.measureStarts, score.totalBeats);
+  }, [score, step.touch, tune]);
   const [run, setRun] = useState(0);
   const [have, setHave] = useState(0);
-  const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
+  const [verdict, setVerdict] = useState<{ ok: boolean; text: string; picture?: Picture } | null>(null);
   // Hearing the music played first, between attempts. Not where it is to be played from memory or only tapped.
   const [hearing, setHearing] = useState(false);
   const canHear = step.display !== 'hidden' && !step.anyKey;
@@ -266,6 +275,20 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
       // Without a beat, most of it has to come with no wrong key, and no more than half with the key shown.
       let ok = mode === 'wait' ? result.accuracy >= 0.6 && result.hintedSteps <= Math.max(1, result.totalSteps * 0.5) : result.accuracy >= 0.7;
       let text = describe(result);
+      if (ok && (step.touch === 'shape' || step.touch === 'balance') && inputMode === 'midi') {
+        const out = step.touch === 'shape' ? judgeShape(result, tune, phrases) : judgeVoice(result, tune);
+        text = out.message;
+        if (!out.passed) {
+          setHave(0);
+          setVerdict({ ok: false, text, picture: out.picture });
+          return;
+        }
+        // There is something to look at, so it stays until the learner goes on.
+        setHave(need);
+        setVerdict({ ok: true, text, picture: out.picture });
+        instrument.chime();
+        return;
+      }
       if (ok && step.touch && result.velocity !== null) {
         if (step.touch === 'soft' && result.velocity > 0.45) {
           ok = false;
@@ -334,7 +357,7 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
         });
       }
     },
-    [again, have, hearing, inputMode, mode, need, onAuto, step.hold, step.pedal, step.touch],
+    [again, have, hearing, inputMode, mode, need, onAuto, phrases, step.hold, step.pedal, step.touch, tune],
   );
 
   // The same two keys mean the same two things all the way through: the top key goes on, the bottom key plays it again.
@@ -398,6 +421,8 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
           sustain={step.hold}
           contourLabel={step.anyKey ? 'none' : 'finger'}
           players={step.players !== undefined}
+          strength={strength}
+          cover={verdict?.picture ? <TouchPicture picture={verdict.picture} score={score} /> : null}
           runId={run}
           onDone={onDone}
         />

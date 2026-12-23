@@ -6,6 +6,7 @@ import { allPieces, allStages, coursePieces, getLesson, getPiece, lessonOrder, p
 import { NOT_USED, PRINCIPLES, TIPS, type Strength } from '@/lib/piano/content/method';
 import type { FlowResult } from '@/lib/piano/engine/flow';
 import { pieceProgress } from '@/lib/piano/learn/coach';
+import { musicDone } from '@/lib/piano/learn/music';
 import { CHORD_LEVELS, EAR_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS, TECH_LEVELS } from '@/lib/piano/learn/generators';
 import { milestones } from '@/lib/piano/learn/milestones';
 import { markKnownThrough, undoKnown } from '@/lib/piano/learn/placement';
@@ -472,7 +473,7 @@ export function PiecesScreen({ onStart }: { onStart: (a: Activity) => void }) {
   type Group = { title: string; note: string; ids: string[] };
   const practice: Group = { title: 'In practice', note: 'Pieces from your lessons that you are still learning.', ids: introduced.filter((id) => !states[id]?.learned) };
   const rest: Group[] = [
-    { title: 'Learned', note: 'These come back for a play through now and then, so they stay with you.', ids: all.filter((p) => states[p.id]?.learned).map((p) => p.id) },
+    { title: 'Learned', note: 'These come back now and then, so they stay with you. Open one to bring out its tune, shape its phrases or play it by heart.', ids: all.filter((p) => states[p.id]?.learned).map((p) => p.id) },
     { title: 'From lessons you skipped', note: 'Easier pieces from the part of the course you marked as known. Open any you would like to play.', ids: passed.filter((id) => !states[id]?.learned) },
     {
       title: 'Ahead of you',
@@ -507,7 +508,9 @@ export function PiecesScreen({ onStart }: { onStart: (a: Activity) => void }) {
                 <span className="w-10 shrink-0 text-right text-[0.85rem] tabular-nums text-mc-muted">{Math.round(progress * 100)}%</span>
               </div>
               <div className="mt-2 text-[1rem] text-mc-muted">
-                {info.hands.length === 2 ? 'Both hands' : info.hands[0] === 'R' ? 'Right hand' : 'Left hand'}, {info.measures} measures
+                {musicDone(info, states[id]).length > 0
+                  ? musicDone(info, states[id]).join('. ')
+                  : `${info.hands.length === 2 ? 'Both hands' : info.hands[0] === 'R' ? 'Right hand' : 'Left hand'}, ${info.measures} measures`}
               </div>
             </button>
           );

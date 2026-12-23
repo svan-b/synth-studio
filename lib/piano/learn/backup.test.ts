@@ -79,4 +79,13 @@ describe('reading a backup', () => {
     const now = { ...state, lessons: { accidentals: { done: true, step: 0 }, arpeggios: { done: true, step: 0 } } };
     expect(readBackup(JSON.stringify(now), 2)?.course).toBe(2);
   });
+
+  it('carries what was done with a learned piece, and nothing that is not a day', () => {
+    const data = good() as Record<string, unknown>;
+    data.pieces = { [piece]: { ...newPieceState(pieceInfo(piece), '2026-03-01'), learned: true, wholeRung: 3, music: { heart: '2026-03-09', shape: 'yes', volume: '2026-03-09' } } };
+    expect(readBackup(JSON.stringify(data), 2)!.pieces[piece].music).toEqual({ heart: '2026-03-09' });
+    // Nothing of the kind is kept for a piece that is not learned.
+    data.pieces = { [piece]: { ...newPieceState(pieceInfo(piece), '2026-03-01'), music: { heart: '2026-03-09' } } };
+    expect(readBackup(JSON.stringify(data), 2)!.pieces[piece].music).toBeUndefined();
+  });
 });

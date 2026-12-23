@@ -51,6 +51,8 @@ export interface PieceState {
    * Missing on pieces begun before it existed: those count as done once any progress has been made.
    */
   trial?: 'pending' | 'done';
+  /** What has been done with the piece since it was learned, and the day each was first done. See music.ts. */
+  music?: Partial<Record<'voice' | 'shape' | 'heart', string>>;
 }
 
 export interface PieceInfo {

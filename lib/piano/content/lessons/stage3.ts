@@ -156,8 +156,8 @@ export const STAGE3: Lesson[] = [
     id: 'touch',
     stage: 3,
     title: 'Touch',
-    summary: 'Smooth and detached, soft and loud.',
-    minutes: 9,
+    summary: 'Smooth and detached, soft and loud, and a tune that sings.',
+    minutes: 11,
     steps: [
       {
         kind: 'say',
@@ -196,7 +196,26 @@ export const STAGE3: Lesson[] = [
         title: 'Shape a phrase',
         text: 'Real music is rarely one loudness. A phrase usually grows a little toward its middle and relaxes at its end, the way a spoken sentence does.\n\nTry it on the melody by Dvořák.',
       },
-      { kind: 'play', text: 'Make it sing. Grow into the long notes and let the end of the phrase settle.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], hints: 'never' },
+      {
+        kind: 'play',
+        text: 'Make it sing. Begin softly, grow toward the middle, and let the end of the phrase settle.',
+        music: { piece: 'largo', from: 1, to: 4 },
+        hands: ['R'],
+        hints: 'never',
+        touch: 'shape',
+      },
+      {
+        kind: 'say',
+        title: 'Let the tune sit on top',
+        text: 'When both hands play, one of them usually has the tune. A listener should hear that hand first.\n\nLean the weight of your arm into the **right hand** and let the **left hand** barely press its keys, as if it were playing in the next room. It feels odd at first, so overdo it.',
+      },
+      {
+        kind: 'play',
+        text: 'You know these notes. Now make the right hand sing and keep the left hand light.',
+        music: { piece: 'ode-to-joy', from: 1, to: 4 },
+        hints: 'delay',
+        touch: 'balance',
+      },
     ],
   },
   {

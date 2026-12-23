@@ -758,6 +758,8 @@ describe('the path so far', () => {
       '2026-03-02 Played a first tune',
       '2026-03-01 Started with Keyward',
     ]);
+    const known = { 'hot-cross-buns': { ...pieces['hot-cross-buns'], music: { heart: '2026-03-04' } } };
+    expect(milestones('2026-03-01', {}, known).map((m) => m.title)).toEqual(['Played Hot Cross Buns by heart', 'Learned Hot Cross Buns', 'Started with Keyward']);
   });
 
   it('does not count lessons that were marked as known', () => {
@@ -1408,6 +1410,18 @@ describe('sweep: what the logic review found', () => {
     const task = nextTask(info, { ...begun(), sections: [{ rung: 4, streak: 0, fails: 0 }, { rung: 0, streak: 0, fails: 0 }] })!;
     expect(cleanPass(task, result({ mode: 'tempo', accuracy: 0.96, clean: true, wrongNotes: 1, onTime: 0.9 }))).toBe(false);
     expect(cleanPass(task, result({ mode: 'tempo', accuracy: 1, clean: true, wrongNotes: 0, onTime: 0.9 }))).toBe(true);
+  });
+
+  it('gives a learned piece longer while there is still something to do with it', () => {
+    const lessons = Object.fromEntries(lessonOrder().map((id) => [id, { done: true, doneOn: '2026-02-01', step: 0 }]));
+    const learned = { ...newPieceState(pieceInfo('largo'), '2026-02-01'), learned: true, wholeRung: 3, trial: 'done' as const };
+    const cards = { 'piece:largo': { ...newCard(), due: '2026-03-02T08:00:00' } as StoredCard };
+    const block = (piece: typeof learned & { music?: Record<string, string> }) =>
+      planSession({ minutes: 30, lessons, pieces: { largo: piece }, cards, now: new Date('2026-03-02T09:00:00') }).find((b) => b.id === 'largo');
+    expect(block(learned)).toMatchObject({ minutes: 4, detail: 'Play it through, then make more music of it' });
+    expect(block({ ...learned, music: { heart: '2026-02-20' } })).toMatchObject({ minutes: 2, detail: 'Play it through to keep it in your fingers' });
+    // One that slipped is won back first.
+    expect(block({ ...learned, wholeRung: 2 })).toMatchObject({ minutes: 4, detail: 'It slipped last time. A little work brings it back' });
   });
 
   it('counts a review due later today as due this morning', () => {

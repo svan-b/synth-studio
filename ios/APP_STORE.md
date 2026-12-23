@@ -63,6 +63,12 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > PRACTISE THE WAY THAT WORKS
 > Each piece is learned with a coach built on research into how people learn to play. It finds the parts you already know and skips them, breaks the rest into phrases, brings the hands together early, and speeds up only once a passage holds. When something goes wrong it says where and what, such as slips in measure 3, quick notes running ahead, or long notes let go too early.
 >
+> STRINGS THAT FOLLOW YOU
+> From your first tune, a few strings and a bass play with you. With a beat they keep it. Without one they wait for you and change chord when you get there.
+>
+> THEN MAKE IT MUSIC
+> Once a piece is learned, bring its tune out over the other hand, shape its phrases and play it by heart. The app shows how strongly you played each hand and says where to change it.
+>
 > YOUR HANDS STAY ON THE KEYS
 > The top key of the piano means go on and the bottom key means again. The pedals and Bluetooth page turners work too. A question about a note is answered by playing it.
 >
@@ -89,9 +95,17 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 >
 > Bluetooth is used only to connect to a piano's Bluetooth MIDI.
 
-## What's new in 1.1
+## What's new in 1.2
 
 For the update's "What's New in This Version" field.
+
+> You no longer play alone. A few strings and a bass now play with you, from your first tune on. When there is a beat they keep it, and when there is none they follow you, however long you take.
+>
+> A learned piece now has more to give. Bring its tune out over the other hand, shape its phrases, then play it by heart. The app draws how strongly you played each hand and tells you where to change it. The lesson on touch teaches both. Shaping and balance need a piano connected by cable or Bluetooth.
+
+## What's new in 1.1
+
+If 1.1 was never released, put this under the text for 1.2.
 
 > A songbook of famous music. Moonlight Sonata, Für Elise, Clair de lune, The Entertainer, Rondo alla Turca, the Toccata in D minor and more, with longer works in short parts you can finish. Choose a piece and it gets time in every session. Progress now counts the days you played this week instead of days in a row. Some scores are drawn more cleanly.
 

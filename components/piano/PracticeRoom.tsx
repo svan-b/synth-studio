@@ -18,6 +18,7 @@ import {
   type Task,
   type Verdict,
 } from '@/lib/piano/learn/coach';
+import { aimCopy, aimsOf, applyAim, judgeAim, modelStrength, openAims, type Aim, type Picture } from '@/lib/piano/learn/music';
 import { readsStaff } from '@/lib/piano/learn/planner';
 import { outcomeFromAccuracy } from '@/lib/piano/learn/srs';
 import { usePiano } from '@/lib/piano/learn/store';
@@ -26,7 +27,20 @@ import type { Hand } from '@/lib/piano/music/theory';
 import { playersCan, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import PlaySurface from './PlaySurface';
 import { useOnward } from './session';
+import TouchPicture from './TouchPicture';
 import { Button, Icon, IconButton, Pill, ProgressBar, Segmented, Sheet } from './ui';
+
+/** What it means to have done it, for the screen that says so. */
+const AFTER: Record<Aim, string> = {
+  voice: 'Two hands at two strengths, on purpose. Now a listener hears the tune first.',
+  shape: 'The phrases went somewhere and came home again, as a sentence does when someone means it.',
+  heart: 'You carry this one with you now, to any piano.',
+};
+
+/** An aim in the middle of a sentence about next time. */
+function later(aim: Aim): string {
+  return aim === 'voice' ? 'you can bring its tune out over the other hand' : aim === 'shape' ? 'you can shape its phrases' : 'you can try it by heart';
+}
 
 interface Free {
   section: number;
@@ -36,6 +50,9 @@ interface Free {
 }
 
 type Stage = 'play' | 'reflect' | 'verdict' | 'learned' | 'timeup';
+
+/** How often an aim is tried in one visit. After that it is left to settle until the piece comes round again. */
+const AIM_TRIES = 3;
 
 function statsLine(result: FlowResult): string {
   if (result.mode === 'wait') return waitSummary(result);
@@ -70,7 +87,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const [stage, setStage] = useState<Stage>('play');
   const stageRef = useRef<Stage>('play');
   stageRef.current = stage;
-  const [verdict, setVerdict] = useState<{ v: Verdict; stats: string } | null>(null);
+  const [verdict, setVerdict] = useState<{ v: Verdict; stats: string; picture?: Picture } | null>(null);
   const [free, setFree] = useState<Free | null>(null);
   const [options, setOptions] = useState(false);
   const [modelOnce, setModelOnce] = useState(false);
@@ -86,7 +103,11 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const kept1 = useRef(false);
   /** Whether this visit has graded the review of a learned piece yet. */
   const graded = useRef(false);
-  const [ending, setEnding] = useState<'time' | 'kept'>('time');
+  const [ending, setEnding] = useState<'time' | 'kept' | 'aim'>('time');
+  // Once a piece is learned there is more to do with it than play it through: what is being worked on now, and how often it was tried.
+  const [aim, setAim] = useState<Aim | null>(null);
+  const [aimDone, setAimDone] = useState<Aim | null>(null);
+  const aimTries = useRef(0);
   // A timed run that has ended and is waiting out the pause before its reply.
   const pending = useRef<FlowResult | null>(null);
   const judgeNow = useRef<(result: FlowResult) => boolean>(() => false);
@@ -107,6 +128,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
 
   const task: Task | null = useMemo(() => nextTask(info, state), [info, state]);
   const trial = !free && task?.scope.type === 'trial';
+  const aims = useMemo(() => openAims(info, state, { lessons, midi: inputMode === 'midi' }), [info, inputMode, lessons, state]);
+  const words = aim ? aimCopy(aim, info) : null;
 
   // What is on the stand right now: the coach's task, or the learner's own choice.
   const view = useMemo(() => {
@@ -114,6 +137,19 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
       const [from, to] = free.section < 0 ? [0, info.measures - 1] : info.sections[free.section];
       const hands: Hand[] = free.hands === 'both' ? info.hands : [free.hands];
       return { from, to, hands, mode: free.mode, tempoPct: free.tempoPct, stopAfter: null, followOctave: false, accompanied: true };
+    }
+    if (aim) {
+      return {
+        from: 0,
+        to: info.measures - 1,
+        hands: info.hands,
+        mode: modelOnce ? ('listen' as const) : ('wait' as const),
+        tempoPct: 90,
+        // Someone who has lost their way without the page is shown it again before long.
+        stopAfter: aim === 'heart' && !modelOnce ? { hints: 3, wrong: 6 } : null,
+        followOctave: false,
+        accompanied: true,
+      };
     }
     if (!task) return null;
     return {
@@ -127,7 +163,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
       followOctave: !modelOnce && task.scope.type === 'trial',
       accompanied: task.scope.type !== 'trial' && task.scope.type !== 'focus',
     };
-  }, [free, info, modelOnce, task]);
+  }, [aim, free, info, modelOnce, task]);
 
   // The stand changes only when a run begins. While a verdict is on screen it
   // still shows the music that was just played, marks and all, and the next
@@ -147,7 +183,13 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   // the treble staff for the right hand alone, the bass clef for the left, both staves for both hands.
   const reads =
     info.hands.length === 2 ? lessons['grand-staff']?.done === true : info.hands[0] === 'L' ? lessons['bass-clef']?.done === true : readsStaff(lessons);
-  const display = piece.stage === 1 && !reads ? 'contour' : 'staff';
+  const page = piece.stage === 1 && !reads ? ('contour' as const) : ('staff' as const);
+  // By heart means without the page. It comes back with the reply, to see what slipped away.
+  const display = !free && aim === 'heart' && stage === 'play' && !modelOnce ? ('hidden' as const) : page;
+  const strength = useMemo(
+    () => (aim && !free && info.tune ? modelStrength(aim, info.tune, info.sections, full.measureStarts, full.totalBeats) : undefined),
+    [aim, free, full, info],
+  );
 
   const proceed = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -157,7 +199,22 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setReplay(null);
     if (kept1.current) {
       kept1.current = false;
+      // Played through and still there. Now there is something to do with it. A piece the day closes on is
+      // there to end on something that goes well, so for that one it is only offered.
+      const closing = minutes !== undefined && minutes < 3;
+      if (aims.length > 0 && !aimDone && aimTries.current === 0 && !closing) {
+        setAim(aims[0]);
+        setStage('play');
+        setRun((r) => r + 1);
+        return;
+      }
       setEnding('kept');
+      setStage('timeup');
+      return;
+    }
+    if (aim && (aimDone || aimTries.current >= AIM_TRIES)) {
+      setAim(null);
+      setEnding('aim');
       setStage('timeup');
       return;
     }
@@ -170,7 +227,39 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     }
     setStage('play');
     setRun((r) => r + 1);
-  }, [minutes]);
+  }, [aim, aimDone, aims, minutes]);
+
+  /** Work on one of the things there are to do with a learned piece. */
+  const begin = useCallback((next: Aim) => {
+    if (timer.current) clearTimeout(timer.current);
+    kept1.current = false;
+    aimTries.current = 0;
+    encorePlayer.current?.stop();
+    setEncore(false);
+    setAimDone(null);
+    setAim(next);
+    setFree(null);
+    setModelOnce(false);
+    setOptions(false);
+    setVerdict(null);
+    setAside(null);
+    setTake(null);
+    setReplay(null);
+    setStage('play');
+    setRun((r) => r + 1);
+  }, []);
+
+  /** Leave it for today, before or after a try. */
+  const leaveAim = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    setAim(null);
+    setVerdict(null);
+    setAside(null);
+    setTake(null);
+    setReplay(null);
+    setEnding('aim');
+    setStage('timeup');
+  }, []);
 
   const hearModel = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -189,6 +278,16 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setStage('play');
     setRun((r) => r + 1);
   }, []);
+
+  /** On from a closing screen, for one who is not done yet. What was worked on is behind them, so the piece is played as it is. */
+  const goOn = useCallback(() => {
+    // Out of time is not out of tries, so what was being worked on goes on.
+    if (ending !== 'time') {
+      setAimDone(null);
+      aimTries.current = AIM_TRIES;
+    }
+    proceed();
+  }, [ending, proceed]);
 
   /** Hear what was just played, or stop hearing it. The reply stays up until the learner moves on. */
   const hearMine = useCallback(() => {
@@ -286,6 +385,31 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         setStage('verdict');
         return;
       }
+      if (aim) {
+        if (!result) return;
+        notesPlayed.current += result.totalNotes;
+        setAside(null);
+        const out = judgeAim(aim, info, result);
+        // Where nothing could be judged it was no try, but it does not go round for ever either.
+        aimTries.current += out.void ? AIM_TRIES : 1;
+        const next = applyAim(state, aim, out.passed);
+        setState(next);
+        setPiece(pieceId, next);
+        if (out.passed) {
+          setAimDone(aim);
+          instrument.chime();
+          if (result.take) keepRecording(pieceId, result.take);
+        }
+        const last = !out.passed && !out.void && aimTries.current >= AIM_TRIES;
+        setVerdict({
+          v: { passed: out.passed, message: out.message, learned: false, aside: last ? 'That is enough of it for today. It will be there when the piece comes back.' : undefined },
+          stats: aim === 'heart' && !result.cutShort ? waitSummary(result) : '',
+          picture: out.picture,
+        });
+        // There is something to look at, so nothing moves on until the learner does.
+        setStage('verdict');
+        return;
+      }
       if (!task) return;
       if (!result) {
         const out = applyResult(info, state, task, null);
@@ -308,7 +432,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         judge(result);
       }
     },
-    [free, info, judge, modelOnce, pieceId, setPiece, state, task],
+    [aim, free, info, judge, keepRecording, modelOnce, pieceId, setPiece, state, task],
   );
 
   /** The learner says the piece is new, so it is taught from its beginning. */
@@ -340,17 +464,19 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const hints = useHints();
   // The first play through of a piece can be declined from the piano: the top key says it is new.
   const declines = trial && stage === 'play' && !modelOnce;
+  const leaves = aim !== null && !free && stage === 'play' && !modelOnce;
   // While the plan is open in front, the piano's keys do nothing to what is behind it.
   useRemote(
     {
       // At time up the main choice is to stop, so the top key does that.
-      primary: stage === 'verdict' ? proceed : stage === 'timeup' || stage === 'learned' ? finish : declines ? teachFromStart : undefined,
-      secondary: stage === 'timeup' ? proceed : stage === 'learned' ? undefined : hearModel,
+      primary: stage === 'verdict' ? proceed : stage === 'timeup' || stage === 'learned' ? finish : declines ? teachFromStart : leaves ? leaveAim : undefined,
+      secondary: stage === 'timeup' ? goOn : stage === 'learned' ? undefined : hearModel,
     },
     !options,
   );
   // The screens that close a piece are there to be seen before a press takes them away.
-  useQuietRemote(stage, undefined, stage === 'learned' || stage === 'timeup');
+  // So is what a learned piece asks for next, since the key that led there is the one that leaves it.
+  useQuietRemote(`${stage} ${aim ?? ''}`, undefined, stage === 'learned' || stage === 'timeup' || leaves);
 
   /** The close button. What it does depends on where things stand, and nothing played is ever thrown away by it. */
   const close = useCallback(() => {
@@ -372,29 +498,34 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     // Closing leads to the screen that says so, with the way on, and not to a part marked as left part way.
     const elapsed = (performance.now() - startedAt.current) / 60000;
     const timeIsUp = minutes !== undefined && (warned.current || elapsed >= minutes);
-    if (kept1.current || timeIsUp) {
+    if (kept1.current || aim !== null || timeIsUp) {
       if (timer.current) clearTimeout(timer.current);
       setVerdict(null);
       setAside(null);
       setTake(null);
       setReplay(null);
-      setEnding(kept1.current ? 'kept' : 'time');
+      setEnding(kept1.current ? 'kept' : aim ? 'aim' : 'time');
+      setAim(null);
       kept1.current = false;
       warned.current = true;
       setStage('timeup');
       return;
     }
     onClose(false);
-  }, [minutes, onClose, session]);
+  }, [aim, minutes, onClose, session]);
 
   const progress = pieceProgress(info, state);
   const plan = useMemo(() => planOutline(info, state), [info, state]);
-  const title = free ? 'Your own practice' : modelOnce ? 'Listen' : (task?.title ?? '');
+  const title = free ? 'Your own practice' : modelOnce ? 'Listen' : (words?.title ?? task?.title ?? '');
   const prompt = free
     ? 'You choose what to play. The coach waits until you switch back.'
     : modelOnce
-      ? 'Hear how it goes, then it is your turn again.'
-      : (task?.prompt ?? '');
+      ? aim === 'voice'
+        ? 'Hear how the tune stands out from the other hand. Then it is your turn again.'
+        : aim === 'shape'
+          ? 'Hear each phrase grow and settle. Then it is your turn again.'
+          : 'Hear how it goes, then it is your turn again.'
+      : (words?.prompt ?? task?.prompt ?? '');
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-mc-bg mc-safe-top mc-safe-bottom">
@@ -450,6 +581,11 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 Stop for today
               </Button>
             )}
+            {aims.length > 0 && (
+              <Button variant="soft" size="lg" onClick={() => begin(aims[0])}>
+                {aimCopy(aims[0], info).name}
+              </Button>
+            )}
             {kept && (
               <Button variant="soft" size="lg" onClick={hearEncore} icon={<Icon.Ear size={20} />}>
                 {encore ? 'Stop' : 'Hear how you played it'}
@@ -463,10 +599,12 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         </div>
       ) : stage === 'timeup' ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
-          <h2 className="mc-fade-up font-mc-serif text-5xl">{ending === 'kept' ? 'Still yours' : 'A good place to stop'}</h2>
+          <h2 className="mc-fade-up font-mc-serif text-5xl">{ending === 'time' ? 'A good place to stop' : aimDone ? aimCopy(aimDone, info).done : 'Still yours'}</h2>
           <p className="mc-fade-up max-w-2xl text-[1.3rem] leading-relaxed text-mc-muted">
-            {ending === 'kept'
-              ? 'This piece is safe in your fingers. It will come back now and then, so that it stays there.'
+            {ending !== 'time'
+              ? aimDone
+                ? `${AFTER[aimDone]} ${aims.length > 0 ? `Next time ${later(aims[0])}.` : 'There is nothing left to add but the pleasure of playing it.'}`
+                : 'This piece is safe in your fingers. It will come back now and then, so that it stays there.'
               : 'That is the time set aside for this piece today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -475,8 +613,13 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 Stop for today
               </Button>
             )}
-            <Button variant="soft" size="lg" onClick={proceed} hint={hints.bottom}>
-              {ending === 'kept' ? 'Play it again' : 'Keep going'}
+            {ending === 'kept' && aims.length > 0 && (
+              <Button variant="soft" size="lg" onClick={() => begin(aims[0])}>
+                {aimCopy(aims[0], info).name}
+              </Button>
+            )}
+            <Button variant="soft" size="lg" onClick={goOn} hint={hints.bottom}>
+              {ending === 'time' ? 'Keep going' : 'Play it again'}
             </Button>
             <Button size="lg" onClick={finish} className="min-w-[240px]" hint={hints.top}>
               {session ? onward : 'Finish'}
@@ -504,7 +647,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 </>
               )}
             </div>
-            {!free && task && task.need > 1 && stage === 'play' && !modelOnce && (
+            {!free && !aim && task && task.need > 1 && stage === 'play' && !modelOnce && (
               <div className="flex items-center gap-1.5" aria-label={`${task.have} of ${task.need} good passes`}>
                 {Array.from({ length: task.need }, (_, i) => (
                   <span key={i} className={`h-3 w-3 rounded-full ${i < task.have ? 'bg-mc-ok' : 'bg-mc-line'}`} />
@@ -516,6 +659,11 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 It is new to me
               </Button>
             )}
+            {leaves && (
+              <Button variant="ghost" onClick={leaveAim} hint={hints.top}>
+                Leave it for today
+              </Button>
+            )}
             {stage === 'verdict' && take && (
               <Button variant="soft" onClick={hearMine} icon={<Icon.Ear size={18} />}>
                 {replay ? 'Stop' : 'Hear yours'}
@@ -523,7 +671,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
             )}
             {stage === 'verdict' && (
               <Button onClick={proceed} hint={hints.top}>
-                Continue
+                {aim && !aimDone && aimTries.current < AIM_TRIES ? 'Try again' : 'Continue'}
               </Button>
             )}
             {shown && shown.to - shown.from + 1 < info.measures && stage === 'play' && (
@@ -546,6 +694,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 held={options}
                 veil={stage === 'reflect'}
                 players={joined}
+                strength={strength}
+                cover={stage === 'verdict' && verdict?.picture ? <TouchPicture picture={verdict.picture} score={full} /> : null}
+                hiddenPrompt="By heart"
                 stopAfter={shown.stopAfter}
                 followOctave={shown.followOctave}
                 // The coach's own demonstration leaves time to read what to listen for.
@@ -586,7 +737,39 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 </div>
               ))}
             </div>
+            <div className="mt-2.5 flex items-center gap-4">
+              <div className="w-44 shrink-0 font-medium leading-tight">Make it music</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {aimsOf(info).map((a) => {
+                  const done = Boolean(state.music?.[a]);
+                  const { name } = aimCopy(a, info);
+                  const label = (
+                    <>
+                      {done && <Icon.Check size={13} />}
+                      {name}
+                    </>
+                  );
+                  const look = `inline-flex items-center gap-1 rounded-full font-semibold ${
+                    done ? 'bg-mc-ok/15 text-mc-ok-ink' : aim === a ? 'bg-mc-ink text-mc-bg' : 'bg-mc-raised text-mc-muted'
+                  }`;
+                  // Once the piece is learned these are the learner's to choose from, so they are buttons and as large as one.
+                  const can = isKept(state) && (a === 'heart' || (inputMode === 'midi' && lessons['touch']?.done === true));
+                  return can ? (
+                    <button key={a} onClick={() => begin(a)} className={`${look} min-h-[2.75rem] px-4 text-[1.05rem] active:scale-[0.97] ${done || aim === a ? '' : '!text-mc-ink'}`}>
+                      {label}
+                    </button>
+                  ) : (
+                    <span key={a} className={`${look} h-7 px-3 text-[0.95rem]`}>
+                      {label}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
             <p className="mt-4 text-[1.1rem] leading-relaxed text-mc-muted">
+              {isKept(state) && inputMode !== 'midi' && aimsOf(info).length > 1
+                ? 'Bringing out a tune and shaping a phrase need a piano on a cable or Bluetooth, which tells the app how hard you play each key. '
+                : ''}
               The coach moves you along this as each step holds. A clean pass moves on at once, and anything you already know is skipped.
             </p>
           </>

@@ -11,7 +11,7 @@ import { FlowSession, waitingGate, type FlowResult, type Take } from '@/lib/pian
 import { emitNoteOff, emitNoteOn, noteBus } from '@/lib/piano/input/bus';
 import { REMOTE_SECONDARY, input, isRemoteKey } from '@/lib/piano/input/hub';
 import { usePiano } from '@/lib/piano/learn/store';
-import { scoreRange, stepsFor, type Score } from '@/lib/piano/music/score';
+import { type NoteEvent, scoreRange, stepsFor, type Score } from '@/lib/piano/music/score';
 import { pulseBeats, pulsesPerMeasure, type Hand } from '@/lib/piano/music/theory';
 import ChordChart from './ChordChart';
 import ContourView from './ContourView';
@@ -70,6 +70,8 @@ export interface PlaySurfaceProps {
   sustain?: boolean;
   /** The strings and bass play with the learner, where the music has a part for them and they can be heard in time. */
   players?: boolean;
+  /** In a demonstration, how strongly to play each note, 0 to 1, where that is what is to be heard. */
+  strength?: (note: NoteEvent) => number;
   /** Shown over the music in its place, as a picture of how the run sounded. */
   cover?: ReactNode;
   /** Milliseconds before a demonstration begins, to leave time to read what to listen for. */
@@ -111,6 +113,7 @@ export default function PlaySurface({
   countFirstHint = false,
   sustain = false,
   players = false,
+  strength,
   cover = null,
   leadIn = 350,
   replay = null,
@@ -209,6 +212,7 @@ export default function PlaySurface({
       const secondsPerBeat = 60 / bpm;
       const events: TimedEvent[] = scoreEvents(score, secondsPerBeat, {
         hands: active,
+        strength,
         onNote: (_id, when, midiNote, seconds) => {
           // When the point is to listen, the keys must not give the answer away.
           if (display === 'hidden') return;

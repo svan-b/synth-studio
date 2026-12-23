@@ -9,6 +9,7 @@ import { input } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
 import { getLesson, pieceInfo } from '@/lib/piano/content/catalog';
 import { pieceProgress } from '@/lib/piano/learn/coach';
+import { AIMS, aimCopy } from '@/lib/piano/learn/music';
 import { currentPiece, planDay, planSession, type Block } from '@/lib/piano/learn/planner';
 import { daysThisWeek, saveTrouble, usePiano, type SessionBase } from '@/lib/piano/learn/store';
 import { addDays, dayKey, noonOf } from '@/lib/piano/util/emitter';
@@ -36,6 +37,8 @@ function BlockActivity({ block, onClose }: { block: Block; onClose: (finished: b
   return <Drill kind={block.id} onClose={(finished) => onClose(finished === true)} />;
 }
 
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
 /** What a session changed, as a short list for the screen that closes it. */
 function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
   const now = usePiano.getState();
@@ -57,7 +60,10 @@ function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
     const today = dayKey();
     const played = is.lastOn === today && (was?.lastOn !== today || is.tasksToday > (was?.tasksToday ?? 0));
     if (!played) continue;
-    if (is.learned && !was?.learned) rows.push([info.title, 'Learned']);
+    // What was done with a learned piece today says more than that it is still there.
+    const fresh = AIMS.filter((aim) => is.music?.[aim] && !was?.music?.[aim]);
+    if (is.learned && !was?.learned) rows.push([info.title, fresh.length > 0 ? `Learned, and ${lower(aimCopy(fresh[0], info).done)}` : 'Learned']);
+    else if (fresh.length > 0) rows.push([info.title, aimCopy(fresh[fresh.length - 1], info).done]);
     else if (is.learned) rows.push([info.title, is.wholeRung >= 3 ? 'Still in your fingers' : 'A little rusty, and coming back']);
     else {
       const from = Math.round(pieceProgress(info, was) * 100);

@@ -144,7 +144,7 @@ describe('following the learner', () => {
     press(64);
     expect(hold).toHaveBeenCalledTimes(1);
     press(62);
-    vi.advanceTimersByTime(20000);
+    vi.advanceTimersByTime(8000);
     press(60);
     expect(hold).toHaveBeenCalledTimes(1);
     // A wrong key moves nobody on.
@@ -158,6 +158,23 @@ describe('following the learner', () => {
     expect(release).not.toHaveBeenCalled();
     press(62);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('comes back in under one who stopped for so long that the strings fell silent', () => {
+    let now = 100;
+    vi.spyOn(piano, 'now').mockImplementation(() => now);
+    const hold = vi.spyOn(players, 'hold').mockImplementation(() => {});
+    vi.spyOn(players, 'bass').mockImplementation(() => {});
+    const f = new Follower(score);
+    f.reach(0);
+    now += 3;
+    f.reach(1);
+    expect(hold).toHaveBeenCalledTimes(1);
+    now += 30;
+    f.reach(2);
+    // The same chord again, not the next one.
+    expect(hold).toHaveBeenCalledTimes(2);
+    expect(hold.mock.calls[1][0]).toEqual(hold.mock.calls[0][0]);
   });
 
   it('stays out of it unless asked', () => {
