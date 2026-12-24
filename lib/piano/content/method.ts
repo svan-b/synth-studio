@@ -32,7 +32,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'Practise what you cannot yet play',
-    what: 'The first time you open a piece you play it through once. Phrases you already have are not drilled again, and a clean pass moves you on without a repeat. Only the last tempo always asks for two good passes, so that the piece is known to be stable.',
+    what: 'The first time you open a piece you play it through once, all of it or a part that suits you. Phrases you already have are not drilled again, and a clean pass moves you on without a repeat. Only the last tempo always asks for two good passes, so that the piece is known to be stable.',
     evidence:
       'Accounts of how experts practise put the work on what cannot yet be done, not on what is already comfortable, and in the pianist study above neither time nor repetitions predicted the result. Across many studies, hours of this kind of practice explain about a fifth of the differences between musicians, so it matters a great deal without being everything. No trial has tested skipping ahead like this with beginners, which is why the final tempo is kept strict.',
     strength: 'limited',
@@ -73,7 +73,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'One new thing at a time',
-    what: 'A session brings one new lesson at most, and then goes back to pieces you are already learning. The next lesson waits while two pieces are still being learned, so that what a lesson teaches is played before more is added, and with little time lessons and pieces take the days in turn. The first day is the one exception, because the first lesson has no music in it. You can take the next lesson early if you want to, and the app says plainly that it is your call.',
+    what: 'A session brings one new lesson at most, and then goes back to pieces you are already learning. The next lesson waits while two pieces are still being learned, so that what a lesson teaches is played before more is added, and with little time lessons and pieces take the days in turn. The first day is the one exception, because its first lesson is only six minutes long. You can take the next lesson early if you want to, and the app says plainly that it is your call.',
     evidence:
       'In one study, learning a second melody straight after the first wiped out the overnight gain on the first, unless the first was played again before stopping. Moving on only once the last thing is secure raised results in a review of 108 controlled studies, though those were school and college courses, not music.',
     strength: 'limited',
@@ -81,7 +81,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'Help that fades',
-    what: 'The key to press lights up only after a long pause or two wrong tries, and a pause to think is not counted as a mistake. Fingering and note names appear early and are withdrawn later.',
+    what: 'While something is quite new the key to press lights up. After that it does so only when you have paused for long or tried twice, and a pause to think is not counted as a mistake. Fingering and note names appear early and are withdrawn later.',
     evidence:
       'The old claim that constant guidance harms learning is weaker than textbooks say, and guidance helps beginners with complex tasks. What does look useful is guidance that fades as skill grows. A recent piano study found it beat fixed guidance when the help was taken away.',
     strength: 'limited',
@@ -119,7 +119,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'Hear yourself from the outside',
-    what: 'After a run you can hear your own playing back, key for key, next to the model. The play through that finishes a piece is kept, and so is the latest one since, so you can hear how far you have come.',
+    what: 'After a run you can hear your own playing back, key for key, next to the model. The first time you play a piece from beginning to end is kept, whatever it was like, and so is the latest one since, so you can hear how far you have come.',
     evidence:
       'Players judge their own playing differently once they hear a recording of it. In a study of 112 school musicians, ratings of their own pitch and rhythm changed after listening back, mostly toward the more critical. Whether listening back makes anyone improve faster is less clear. In a trial with young band players, judging their own playing helped when they also had a model to compare with. So the two buttons sit side by side.',
     strength: 'limited',
@@ -145,9 +145,17 @@ export const PRINCIPLES: Principle[] = [
     title: 'Play with others from the first day',
     what: 'A few strings and a bass play along with the pieces that have a part for them, starting with your first tune. With a beat they keep it. Without one they follow you, so there is no falling behind. You can turn them off at any time.',
     evidence:
-      'Whether playing along helps people improve is not settled. In one study of college players, those who practised with an accompaniment were rated lower at their second performance than at their first, and those who practised without one were rated higher. So the strings are here to make five notes feel like music, not to teach the notes. They sit out when you first play a piece through and when a hard spot is being mended.',
+      'Whether playing along helps people improve is not settled. In one study of college players, those who practised with an accompaniment were rated lower at their second performance than at their first, and those who practised without one were rated higher. So the strings are here to make five notes feel like music, not to teach the notes. They sit out when you first play a piece through, when a hard spot is being mended, and when the app is playing the rest of the piano part.',
     strength: 'limited',
     sources: ['Sheldon, Reese and Grashel, 1999, Journal of Research in Music Education'],
+  },
+  {
+    title: 'The whole piece from the first day',
+    what: 'In a piece that is still beyond you, you play a part you can, such as one low note in each measure, and the app plays all the rest on the piano. At first it waits wherever you wait. Then there is a slow beat. Each phrase you learn is played by you alone, until the app has nothing left to do.',
+    evidence:
+      'Whether a skill is better practised whole or in parts is not settled. A review of that research found just 20 studies it could measure, too few for several of its questions, and none of this has been tested on beginners at the piano. So it is not here because it teaches faster. It is here so that your first evening with a piece sounds like the piece. The notes themselves are still learned a phrase at a time, with the app silent.',
+    strength: 'limited',
+    sources: ['Fontana, Furtado, Mazzardo and Gallagher, 2009, Perceptual and Motor Skills'],
   },
   {
     title: 'Then make it music',
@@ -159,7 +167,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'Your choices and your progress',
-    what: 'You can open any piece at any time, practise your own way, take a lesson early, see the plan the coach is following, and look back over the path you have travelled.',
+    what: 'You can open any piece at any time, practise your own way, take a lesson early, see which phrases are yours already, and look back over the path you have travelled.',
     evidence:
       'Belief in your own ability is the strongest predictor of how music students perform, and people tend to give up an instrument when they feel neither capable nor in control of what they play.',
     strength: 'moderate',
@@ -167,9 +175,9 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'A song of your own',
-    what: 'The songbook holds famous pieces, the longest in parts you learn one at a time, and pieces written for this course in the styles of today. Choose one and it gets a few minutes of every session beside the course until it is yours. Nothing in the book is locked. Each piece says which lessons it leans on, and the choice is yours.',
+    what: 'The songbook holds famous pieces, the longest in parts you learn one at a time, and pieces written for this course in the styles of today. You can also open sheet music of your own. Choose one and every session opens with it until it is yours. Nothing is locked, and each piece says which part of it you could play today.',
     evidence:
-      'In a close study of one young clarinettist, practice on a piece she chose for herself was longer and more thoughtful than on pieces set for her. A review of experiments on choice found that being given one raised people\'s interest in a task by a modest amount. Neither looked at a learning app, so this is a reasoned step from them. Today offers just three, so that choosing stays quick.',
+      'In a close study of one young clarinettist, practice on a piece she chose for herself was longer and more thoughtful than on pieces set for her. A review of experiments on choice found that being given one raised people\'s interest in a task by a modest amount. Neither looked at a learning app, so this is a reasoned step from them.',
     strength: 'moderate',
     sources: ['Renwick and McPherson, 2002, British Journal of Music Education', 'Patall, Cooper and Robinson, 2008, Psychological Bulletin'],
   },

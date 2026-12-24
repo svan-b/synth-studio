@@ -132,6 +132,21 @@ describe('a backup with music of the learner in it', () => {
     expect(usePiano.getState().own).toEqual([]);
   });
 
+  it('leaves the end keys of the piano it is brought to as they were found', () => {
+    const { setSettings, importData } = usePiano.getState();
+    const ends = () => [usePiano.getState().settings.highKey, usePiano.getState().settings.lowKey];
+    setSettings({ highKey: 108, lowKey: 21 });
+    const big = exportData();
+    setSettings({ highKey: 96, lowKey: 36 });
+    expect(importData(big)).toBe(true);
+    expect(ends()).toEqual([96, 36]);
+    // An iPad that has not been shown its piano yet takes them from the backup.
+    setSettings({ highKey: undefined, lowKey: undefined });
+    expect(importData(big)).toBe(true);
+    expect(ends()).toEqual([108, 21]);
+    setSettings({ highKey: undefined, lowKey: undefined });
+  });
+
   it('is not trusted', async () => {
     const piece = await opened();
     const wrap = (own: unknown) => JSON.stringify({ app: 'middle-c', course: COURSE, profile: { onboarded: true, minutes: 20 }, own, lessons: {}, pieces: {} });

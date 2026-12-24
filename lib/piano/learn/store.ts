@@ -402,8 +402,15 @@ export const usePiano = create<State>()(
         const lessons = backup.course < COURSE ? carryOver(backup.lessons) : backup.lessons;
         set({
           profile: { ...defaultProfile, ...backup.profile },
-          // Settings that belong to this iPad and this piano stay as they are: the timing check, and how firmly the learner plays here.
-          settings: { ...defaultSettings, ...backup.settings, latencyMs: s.settings.latencyMs, touchLevel: s.settings.touchLevel, autoMidi: s.settings.autoMidi },
+          // Settings that belong to this iPad and this piano stay as they are: the timing check, how firmly the learner plays here, and its two end keys once they were found.
+          settings: {
+            ...defaultSettings,
+            ...backup.settings,
+            latencyMs: s.settings.latencyMs,
+            touchLevel: s.settings.touchLevel,
+            autoMidi: s.settings.autoMidi,
+            ...(s.settings.highKey || s.settings.lowKey ? { highKey: s.settings.highKey, lowKey: s.settings.lowKey } : {}),
+          },
           lessons,
           pieces: backup.pieces,
           cards: backup.cards,

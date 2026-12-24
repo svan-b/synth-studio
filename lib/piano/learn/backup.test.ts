@@ -70,6 +70,16 @@ describe('reading a backup', () => {
     expect(b.drills).toEqual({ rhythm: { level: 3, recent: [1, 0] } });
   });
 
+  it('takes the two end keys of a piano only where a piano could have them', () => {
+    const ends = (highKey: unknown, lowKey: unknown) => {
+      const { settings } = readBackup(JSON.stringify({ ...good(), settings: { theme: 'dark', highKey, lowKey } }), 2)!;
+      expect(settings.theme).toBe('dark');
+      return [settings.highKey, settings.lowKey];
+    };
+    expect(ends(96, 36)).toEqual([96, 36]);
+    for (const [high, low] of [['96', '36'], [36, 96], [140, 36], [96, undefined]] as const) expect(ends(high, low)).toEqual([undefined, undefined]);
+  });
+
   it('knows which course a dated iPad copy without one was made under', () => {
     const { app: _app, course: _course, ...state } = good();
     // Reached arpeggios with no lesson on sharps and flats: the first course.

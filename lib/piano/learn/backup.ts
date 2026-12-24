@@ -88,7 +88,7 @@ export function readBackup(text: string, current: number): Backup | null {
   return {
     course,
     profile: cleanProfile(profile, infos),
-    settings: isObj(data.settings) ? (data.settings as Partial<Settings>) : {},
+    settings: cleanSettings(data.settings),
     lessons: cleanLessons(data.lessons),
     pieces: cleanPieces(data.pieces, infoFor),
     cards: cleanCards(data.cards),
@@ -113,6 +113,14 @@ export function describeBackup(b: Backup): string {
   const practised = days.length === 0 ? 'no days of practice' : days.length === 1 ? 'one day of practice' : `${days.length} days of practice`;
   const own = b.own.length === 0 ? '' : b.own.length === 1 ? ', one piece of your own music' : `, ${b.own.length} pieces of your own music`;
   return `${lessons} taken, ${pieces}${own}, ${practised}${last ? `, the last on ${last}` : ''}`;
+}
+
+/** The settings, without end keys that no piano could have: they would leave the two buttons out of reach. */
+function cleanSettings(x: unknown): Partial<Settings> {
+  if (!isObj(x)) return {};
+  const { highKey, lowKey, ...rest } = x;
+  const ends = isNum(highKey) && isNum(lowKey) && lowKey >= 21 && highKey <= 108 && highKey - lowKey >= 12;
+  return { ...(rest as Partial<Settings>), ...(ends ? { highKey, lowKey } : {}) };
 }
 
 const isText = (x: unknown, most: number): x is string => typeof x === 'string' && x.length <= most;

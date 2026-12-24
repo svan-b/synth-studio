@@ -6,7 +6,20 @@ import { pieceFrom } from '@/lib/piano/import/keep';
 import { defaultChoice, type Choice, type Sheet as Music, type SheetStaff } from '@/lib/piano/import/sheet';
 import { MOST_OWN } from '@/lib/piano/content/own';
 import { usePiano } from '@/lib/piano/learn/store';
+import { isNative } from '@/lib/piano/native/bridge';
 import { Button, Sheet } from './ui';
+
+/**
+ * The kinds of file to offer inside the iPad app. Given no list, an iPad also offers to take a photo, which this app has not
+ * asked leave to do, and iPadOS closes an app that tries. The two MusicXML kinds are named in ios/MiddleC/Info.plist, so that
+ * the iPad knows them. A PDF or a text file can be picked as well, to be told what to do instead. In a browser there is no
+ * such list, because an iPad without the app greys out the kinds it has no name for.
+ */
+const KINDS = [
+  '.musicxml,.mxl,.xml,.mid,.midi',
+  'application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml,application/xml,text/xml,application/zip,audio/midi',
+  'application/pdf,text/plain,application/octet-stream',
+].join(',');
 
 /** What to call each staff. The staves of one instrument share its name, so they are told apart by where they lie. */
 function namesOf(staves: SheetStaff[]): string[] {
@@ -96,10 +109,10 @@ export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => voi
       <Button variant="soft" onClick={() => (first ? setTelling(true) : choose())} disabled={busy}>
         {busy ? 'Opening it' : 'Open your own music'}
       </Button>
-      {/* Every kind of file can be picked: the iPad greys out kinds it has no name for, and these are among them. What cannot be opened is answered in words. */}
       <input
         ref={input}
         type="file"
+        accept={isNative() ? KINDS : undefined}
         className="hidden"
         aria-label="A file of sheet music"
         onChange={(e) => {
