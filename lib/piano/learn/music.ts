@@ -76,7 +76,9 @@ export function aimCopy(aim: Aim, info: PieceInfo): AimCopy {
     return {
       name: 'Bring out the tune',
       title: 'Now bring out the tune',
-      prompt: `Lean into the ${tune} hand and keep the ${other} hand light, so the tune sings over it. In your own time.`,
+      prompt: info.topLine
+        ? `The tune is the top line of the ${tune} hand. Lean into it and keep everything under it light, so that it sings. In your own time.`
+        : `Lean into the ${tune} hand and keep the ${other} hand light, so the tune sings over it. In your own time.`,
       done: 'The tune brought out',
     };
   }
@@ -105,11 +107,14 @@ interface Strike {
   v: number;
 }
 
-/** What each hand did at every beat it plays on. Of a chord in the tune the top note is what the ear follows. */
-function strikes(detail: NoteOutcome[], hand: Hand, top: boolean): Strike[] {
+/** Whether a note is in the tune: in the hand that has it, and there in the upper line where the hand has two. */
+const inTune = (d: { hand: Hand; voice?: 1 | 2 }, tune: Hand) => d.hand === tune && d.voice !== 2;
+
+/** What was done at every beat, in the tune or in everything else. Of a chord in the tune the top note is what the ear follows. */
+function strikes(detail: NoteOutcome[], tune: Hand, top: boolean): Strike[] {
   const at = new Map<number, NoteOutcome[]>();
   for (const d of detail) {
-    if (d.hand !== hand || d.vel === undefined) continue;
+    if (inTune(d, tune) !== top || d.vel === undefined) continue;
     at.set(d.start, [...(at.get(d.start) ?? []), d]);
   }
   return Array.from(at.entries())
@@ -125,18 +130,18 @@ function mean(xs: number[]): number {
 }
 
 export interface Balance {
-  /** How much stronger the tune was than the other hand. Below 0 where it was the weaker. */
+  /** How much stronger the tune was than the rest. Below 0 where it was the weaker. */
   gap: number;
-  /** Measures, 0 based, in which the other hand was as strong as the tune or stronger. */
+  /** Measures, 0 based, in which the rest was as strong as the tune or stronger. */
   covered: number[];
   tune: Strike[];
   under: Strike[];
 }
 
-/** How the two hands stood against each other. Null where too little was heard to say. */
+/** How the tune stood against the rest. Null where too little was heard to say. */
 export function balanceOf(detail: NoteOutcome[], tune: Hand): Balance | null {
   const t = strikes(detail, tune, true);
-  const u = strikes(detail, tune === 'R' ? 'L' : 'R', false);
+  const u = strikes(detail, tune, false);
   if (t.length < 4 || u.length < 3) return null;
   const measures = Array.from(new Set(u.map((s) => s.measure))).sort((a, b) => a - b);
   const covered = measures.filter((m) => {
@@ -215,9 +220,9 @@ export function oneStrength(detail: NoteOutcome[]): boolean {
 
 // ----------------------------------------------------------------- the verdict
 
-/** What the learner is shown: how strongly each hand was played, all the way through. */
+/** What the learner is shown: how strongly the tune and the rest were played, all the way through. */
 export type Picture =
-  | { kind: 'balance'; tune: Strike[]; under: Strike[]; covered: number[]; hand: Hand }
+  | { kind: 'balance'; tune: Strike[]; under: Strike[]; covered: number[]; hand: Hand; topLine: boolean }
   | { kind: 'phrases'; phrases: PhraseShape[] };
 
 export interface AimVerdict {
@@ -242,23 +247,28 @@ function steady(result: FlowResult): boolean {
 const SLIPPED = 'The notes are not quite safe yet, so the sound of it can wait. Play it once more for the notes alone.';
 const SAME_STRENGTH = 'Your piano reported every key at the same strength, so there was nothing to go by. See whether touch response is switched on at the piano.';
 
-export function judgeVoice(result: FlowResult, tune: Hand): AimVerdict {
+/** `topLine` where the tune is the upper of two lines in its hand, so that what may cover it is in both hands. */
+export function judgeVoice(result: FlowResult, tune: Hand, topLine = false): AimVerdict {
   if (oneStrength(result.detail)) return { passed: false, void: true, message: SAME_STRENGTH };
   if (!steady(result)) return { passed: false, message: SLIPPED };
   const b = balanceOf(result.detail, tune);
-  if (!b) return { passed: false, void: true, message: 'Too little was heard of both hands to compare them.' };
+  if (!b) return { passed: false, void: true, message: topLine ? 'Too little was heard of the tune to compare it with the rest.' : 'Too little was heard of both hands to compare them.' };
   const other = tune === 'R' ? 'left' : 'right';
   const own = tune === 'R' ? 'right' : 'left';
-  const picture: Picture = { kind: 'balance', tune: b.tune, under: b.under, covered: b.covered, hand: tune };
+  const rest = topLine ? 'the notes under it' : `the ${other} hand`;
+  const picture: Picture = { kind: 'balance', tune: b.tune, under: b.under, covered: b.covered, hand: tune, topLine };
   const played = new Set(b.under.map((s) => s.measure)).size;
   const few = b.covered.length > 0 && b.covered.length <= 3;
   if (b.gap >= GAP && b.covered.length <= Math.floor(played * 0.25)) {
-    const where = b.covered.length === 0 ? 'The tune sat on top all the way through.' : `The tune came out. The ${other} hand caught up with it in ${listOf(b.covered)}.`;
-    return { passed: true, message: few || b.covered.length === 0 ? where : 'The tune came out over the other hand.', picture };
+    const caught = topLine ? 'The notes under it' : `The ${other} hand`;
+    const where = b.covered.length === 0 ? 'The tune sat on top all the way through.' : `The tune came out. ${caught} caught up with it in ${listOf(b.covered)}.`;
+    return { passed: true, message: few || b.covered.length === 0 ? where : `The tune came out over ${topLine ? 'the rest' : 'the other hand'}.`, picture };
   }
   let message: string;
-  if (b.gap < 0) message = `The ${other} hand was the stronger one. Rest its fingers on the keys and let them down slowly, and give the weight of your arm to the ${own}.`;
-  else if (b.gap >= GAP && few) message = `The tune came out, and then the ${other} hand covered it in ${listOf(b.covered)}. Keep it light there.`;
+  if (b.gap < 0 && topLine) message = 'What lies under the tune was the stronger. Let those keys down slowly, and lean the weight of your hand toward its outer fingers, where the tune is.';
+  else if (b.gap < 0) message = `The ${other} hand was the stronger one. Rest its fingers on the keys and let them down slowly, and give the weight of your arm to the ${own}.`;
+  else if (b.gap >= GAP && few) message = `The tune came out, and then ${rest} covered it in ${listOf(b.covered)}. Keep ${topLine ? 'them' : 'it'} light there.`;
+  else if (topLine) message = 'The tune and the rest were close to the same strength. Overdo it, with the tune full and everything under it barely there.';
   else message = `The two hands were close to the same strength. Overdo it, with the ${own} hand full and the ${other} hand barely there.`;
   return { passed: false, message, picture };
 }
@@ -315,7 +325,7 @@ export function judgeHeart(result: FlowResult): AimVerdict {
 export function judgeAim(aim: Aim, info: PieceInfo, result: FlowResult): AimVerdict {
   if (aim === 'heart') return judgeHeart(result);
   const tune = info.tune ?? 'R';
-  return aim === 'voice' ? judgeVoice(result, tune) : judgeShape(result, tune, info.sections);
+  return aim === 'voice' ? judgeVoice(result, tune, info.topLine) : judgeShape(result, tune, info.sections);
 }
 
 /** The progress of a piece after a run at an aim. */
@@ -337,7 +347,7 @@ export function musicDone(info: PieceInfo, state: PieceState | undefined): strin
 /** How strongly to play each note of a demonstration of an aim, so that what is asked for can be heard first. */
 export function modelStrength(aim: Aim, tune: Hand, phrases: Array<[number, number]>, measureStarts: number[], totalBeats: number): ((n: NoteEvent) => number) | undefined {
   if (aim === 'heart') return undefined;
-  if (aim === 'voice') return (n) => (n.hand === tune ? 0.76 : 0.4);
+  if (aim === 'voice') return (n) => (inTune(n, tune) ? 0.76 : 0.4);
   return (n) => {
     const phrase = phrases.find(([from, to]) => n.measure >= from && n.measure <= to);
     if (!phrase) return 0.6;
@@ -345,6 +355,6 @@ export function modelStrength(aim: Aim, tune: Hand, phrases: Array<[number, numb
     const end = measureStarts[phrase[1] + 1] ?? totalBeats;
     const t = clamp((n.start - start) / Math.max(1, end - start), 0, 1);
     const height = t < 0.6 ? t / 0.6 : (1 - t) / 0.4;
-    return n.hand === tune ? 0.46 + 0.34 * height : 0.36 + 0.12 * height;
+    return inTune(n, tune) ? 0.46 + 0.34 * height : 0.36 + 0.12 * height;
   };
 }

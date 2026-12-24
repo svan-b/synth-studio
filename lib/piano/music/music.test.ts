@@ -162,6 +162,31 @@ describe('score parser', () => {
     expect(g.key).toBe('G');
   });
 
+  it('reads where the pedal is down, and keeps it with the measures it belongs to', () => {
+    const music = parseScore({ rh: 'C4h D4h | E4w | F4q G4q A4h', pedal: 'h h | w | q rq h' });
+    expect(music.pedal).toEqual([
+      { measure: 0, start: 0, end: 2 },
+      { measure: 0, start: 2, end: 4 },
+      { measure: 1, start: 4, end: 8 },
+      { measure: 2, start: 8, end: 9 },
+      { measure: 2, start: 10, end: 12 },
+    ]);
+    expect(sliceScore(music, 1, 2).pedal).toEqual([
+      { measure: 0, start: 0, end: 4 },
+      { measure: 1, start: 4, end: 5 },
+      { measure: 1, start: 6, end: 8 },
+    ]);
+    // One measure stands for all, and a whole note fills a measure of any length.
+    const waltz = parseScore({ time: [9, 8], rh: 'C4h. D4q. | E4h. F4q.', pedal: 'w' });
+    expect(waltz.pedal).toEqual([
+      { measure: 0, start: 0, end: 4.5 },
+      { measure: 1, start: 4.5, end: 9 },
+    ]);
+    expect(() => parseScore({ rh: 'C4w | C4w', pedal: 'h | w' })).toThrow(/fills 2 beats of measure 1/);
+    expect(() => parseScore({ rh: 'C4w | C4w', pedal: 'w | w | w' })).toThrow(/3 measures/);
+    expect(() => parseScore({ rh: 'C4w', pedal: 'down' })).toThrow(/Cannot read/);
+  });
+
   it('reads chord symbols per measure', () => {
     const s = parseScore({ rh: 'C4w | F4w', chords: 'C G | F' });
     expect(s.chords.map((c) => [c.symbol, c.start])).toEqual([

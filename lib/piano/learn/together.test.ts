@@ -62,16 +62,35 @@ describe('the parts of a piece', () => {
   });
 
   it('chooses the most that a learner can take in their stride', () => {
+    const one = { span: 0, rests: 0 };
     const parts = [
-      { id: 'bass' as const, hands: ['L' as const], notes: new Set(['a']), level: 1.4 },
-      { id: 'R' as const, hands: ['R' as const], notes: new Set(['b']), level: 3.2 },
-      { id: 'L' as const, hands: ['L' as const], notes: new Set(['c']), level: 4.4 },
+      { id: 'bass' as const, hands: ['L' as const], notes: new Set(['a']), level: 1.4, ...one },
+      { id: 'R' as const, hands: ['R' as const], notes: new Set(['b']), level: 3.2, ...one },
+      { id: 'L' as const, hands: ['L' as const], notes: new Set(['c']), level: 4.4, ...one },
     ];
     expect(partFor(parts, 1).id).toBe('bass');
     expect(partFor(parts, 3).id).toBe('R');
     expect(partFor(parts, 5).id).toBe('L');
     // Where nothing is within reach, the least there is.
     expect(partFor(parts.slice(1), 1).id).toBe('R');
+  });
+
+  it('gives nobody octaves before a hand has been opened that far, nor a tune that comes in late', () => {
+    const given = (id: string) => [1, 2, 3, 4, 5, 6].map((stage) => partFor(partsOf(pieceScore(id), pieceInfo(id).tune ?? null), stage).id);
+    // The left hand of the Moonlight is octaves, and its tune is silent for four measures.
+    expect(given('moonlight-1')).toEqual(['bass', 'bass', 'bass', 'bass', 'R', 'all']);
+    expect(given('moonlight')).toEqual(['bass', 'bass', 'bass', 'bass', 'L', 'R']);
+    // Thirds in the right hand wait for the end of stage three.
+    expect(given('clair-de-lune').slice(0, 4)).toEqual(['bass', 'bass', 'tune', 'R']);
+    for (const p of allPieces()) {
+      const parts = partsOf(pieceScore(p.id), pieceInfo(p.id).tune ?? null);
+      if (parts.length < 2) continue;
+      for (const stage of [1, 2, 3]) {
+        const part = partFor(parts, stage);
+        const least = parts.reduce((a, x) => (x.level < a.level ? x : a), parts[0]);
+        expect(part === least || part.span === 0, `${p.id} in stage ${stage}`).toBe(true);
+      }
+    }
   });
 });
 

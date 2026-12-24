@@ -230,21 +230,26 @@ function measureFacts(score: Score): MeasureFacts[] {
 
 const sameTime = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
 
-/** Whether these events of one measure make two lines. A second line of nothing but unseen space does not count. */
-function hasTwoLines(events: StaffEvent[]): boolean {
-  return events.some((ev) => ev.voice === 2 && ev.kind !== 'space');
+/** The lines that are seen in these events of one measure. A line of nothing but unseen space is not, and the other is then drawn as if it were alone. */
+function linesOf(events: StaffEvent[]): Array<1 | 2> {
+  return ([1, 2] as const).filter((line) => events.some((ev) => ev.voice === line && ev.kind !== 'space'));
 }
+
+const hasTwoLines = (events: StaffEvent[]) => linesOf(events).length === 2;
 
 /** How the finger numbers stack in each measure, given which of them are shown. */
 function stacksOf(score: Score, fingersOf: (ev: StaffEvent) => number[]): Stacks {
-  const two: Array<Record<Hand, boolean>> = Array.from({ length: score.measureCount }, () => ({ R: false, L: false }));
-  const out: Stacks = two.map(() => ({ R: { above: 0, below: 0 }, L: { above: 0, below: 0 } }));
-  const events = score.hands.flatMap((h) => score.staff[h]);
-  for (const ev of events) if (ev.voice === 2 && ev.kind !== 'space') two[ev.measure][ev.hand] = true;
-  for (const ev of events) {
-    const room = out[ev.measure][ev.hand];
-    const side = (two[ev.measure][ev.hand] ? ev.voice === 1 : ev.hand === 'R') ? 'above' : 'below';
-    room[side] = Math.max(room[side], fingersOf(ev).length);
+  const out: Stacks = Array.from({ length: score.measureCount }, () => ({ R: { above: 0, below: 0 }, L: { above: 0, below: 0 } }));
+  for (const hand of score.hands) {
+    const measures: StaffEvent[][] = out.map(() => []);
+    for (const ev of score.staff[hand]) measures[ev.measure].push(ev);
+    measures.forEach((events, m) => {
+      const two = hasTwoLines(events);
+      for (const ev of events) {
+        const side = (two ? ev.voice === 1 : hand === 'R') ? 'above' : 'below';
+        out[m][hand][side] = Math.max(out[m][hand][side], fingersOf(ev).length);
+      }
+    });
   }
   return out;
 }
@@ -642,10 +647,10 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
         for (const hand of score.hands) {
           const clef = sign.clefs[hand];
           const here = byMeasure[hand][m];
-          const twoLines = hasTwoLines(here);
+          const seen = linesOf(here);
           const voices: Voice[] = [];
-          for (const line of twoLines ? ([1, 2] as const) : ([0] as const)) {
-            const events = line === 0 ? here.filter((ev) => ev.voice === 1) : here.filter((ev) => ev.voice === line);
+          for (const line of seen.length === 2 ? ([1, 2] as const) : ([0] as const)) {
+            const events = here.filter((ev) => ev.voice === (line === 0 ? (seen[0] ?? 1) : line));
             // Finger numbers go outside the notes: over the right hand and under the left, and each side of a hand with two lines.
             const above = line === 0 ? hand === 'R' : line === 1;
             const stems = line === 0 ? {} : { stem_direction: line === 1 ? 1 : -1 };

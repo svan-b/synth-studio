@@ -303,6 +303,7 @@ export default function PlaySurface({
         only,
         tune,
         pedal,
+        strength,
         // With a beat the other hand is filled in, when the app can play without being overheard. Without one the
         // learner hears their own hand alone, unless the app was asked to play the rest.
         accompany: joined || (mode === 'tempo' && active.length < score.hands.length && inputMode !== 'listen'),

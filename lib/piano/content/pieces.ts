@@ -14,9 +14,11 @@ export const PIECES: Piece[] = [
     stage: 1,
     key: 'C',
     time: [4, 4],
-    tempo: 92,
-    rh: 'E4q:3 D4q:2 C4h:1 | E4q D4q C4h | C4q C4q D4q D4q | E4q D4q C4h',
-    players: 'C | Am | F G | C',
+    // Twice as long as it is usually written, so that "one a penny" has its eight notes and none is shorter than a beat.
+    tempo: 120,
+    rh: 'E4h:3 D4h:2 | C4w:1 | E4h D4h | C4w | C4q C4q C4q C4q | D4q D4q D4q D4q | E4h D4h | C4w',
+    players: 'C G | C | Am G | F | F | G | C G | C',
+    sections: [[1, 8]],
     sound: 'Smooth and sung, each note lasting until the next one begins.',
     note: 'Three notes, three fingers. Let each note last until the next one begins.',
   },
@@ -145,7 +147,7 @@ export const PIECES: Piece[] = [
     rh: 'C4q:1 D4q E4q F4q | G4h:5 F4h | E4q D4q E4q D4q | C4w',
     lh: 'C4q:1 B3q A3q G3q | F3h:5 G3h | A3q B3q A3q B3q | C4w',
     tune: null,
-    sound: 'Two hands and one voice, moving apart and together.',
+    sound: 'Two voices that begin on one key, move apart and meet again.',
     note: 'Both thumbs share middle C and the hands move apart like a mirror. The same fingers play at the same time.',
   },
 
@@ -189,8 +191,8 @@ export const PIECES: Piece[] = [
     rh: 'E4q:3 E4q E4h | E4q E4q E4h | E4q G4q:5 C4q.:1 D4e | E4w | F4q:4 F4q F4q. F4e | F4q E4q E4q E4e E4e | E4q D4q D4q E4q | D4h G4h:5 | E4q:3 E4q E4h | E4q E4q E4h | E4q G4q C4q. D4e | E4w | F4q F4q F4q. F4e | F4q E4q E4q E4e E4e | G4q:5 G4q F4q D4q | C4w',
     lh: 'C3w:5 | C3w | C3w | C3w | F3w:2 | C3w:5 | G3w:1 | G3w | C3w:5 | C3w | C3w | C3w | F3w:2 | C3w:5 | G3w:1 | C3w:5',
     chords: 'C | C | C | C | F | C | G | G | C | C | C | C | F | C | G | C',
-    sound: 'Light and bright, with the repeated notes all alike.',
-    note: 'Keep the repeated notes light and even.',
+    sound: 'Light and bright, the short notes leaning into the long ones.',
+    note: 'Say the words as you play. The first two notes of "jingle bells" are light, and they lead into the third.',
   },
   {
     id: 'open-road',
@@ -343,6 +345,7 @@ export const PIECES: Piece[] = [
     tempo: 80,
     rh: 'C4e:1 E4e:3 G4e:5 E4e:3 C4e E4e G4e E4e | B3e:1 D4e:2 G4e:5 D4e:2 B3e D4e G4e D4e | C4e:1 E4e:2 A4e:5 E4e:2 C4e E4e A4e E4e | C4e:1 F4e:3 A4e:5 F4e:3 C4e F4e A4e F4e | C4e:1 E4e:3 G4e:5 E4e:3 C4e E4e G4e E4e | B3e:1 D4e:2 G4e:5 D4e:2 B3e D4e G4e D4e | C4e:1 E4e:2 A4e:5 E4e:2 C4e:1 F4e:3 A4e:5 F4e:3 | C4+E4+G4w:135',
     lh: 'C3w:1 | G2w:4 | A2w:3 | F2w:5 | C3w:1 | G2w:4 | A2h:3 F2h:5 | C3w:1',
+    pedal: 'w | w | w | w | w | w | h h | w',
     chords: 'C | G | Am | F | C | G | Am F | C',
     sections: [
       [1, 4],
@@ -364,6 +367,7 @@ export const PIECES: Piece[] = [
     tempo: 60,
     rh: 're G4s:1 C5s:2 E5s:4 G4s C5s E5s re G4s C5s E5s G4s C5s E5s | re A4s:1 D5s:2 F5s:4 A4s D5s F5s re A4s D5s F5s A4s D5s F5s | re G4s:1 D5s:3 F5s:5 G4s D5s F5s re G4s D5s F5s G4s D5s F5s | re G4s:1 C5s:2 E5s:4 G4s C5s E5s re G4s C5s E5s G4s C5s E5s | G4+C5+E5w:135',
     lh: 'C4s:3 E4s:1 rq. C4s E4s rq. | C4s:3 D4s:2 rq. C4s D4s rq. | B3s:4 D4s:2 rq. B3s D4s rq. | C4s:3 E4s:1 rq. C4s E4s rq. | C3+C4w:51',
+    pedal: 'w',
     chords: 'C | Dm7 | G7 | C | C',
     sections: [
       [1, 2],
@@ -384,6 +388,8 @@ export const PIECES: Piece[] = [
     pickup: 0.5,
     rh: 'E5s:5 D#5s:4 | E5s:5 D#5s:4 E5s:5 B4s:2 D5s:4 C5s:3 | A4e:1 rs C4s:1 E4s:2 A4s:4 | B4e:5 rs E4s:1 G#4s:3 B4s:4 | C5e:5 rs E4s:1 E5s:5 D#5s:4 | E5s:5 D#5s:4 E5s:5 B4s:2 D5s:4 C5s:3 | A4e:1 rs C4s:1 E4s:2 A4s:4 | B4e:5 rs E4s:1 C5s:4 B4s:3 | A4q:2',
     lh: 're | rq. | A2s:5 E3s:2 A3s:1 rs re | E2s:5 E3s:1 G#3s:2 rs re | A2s:5 E3s:2 A3s:1 rs re | rq. | A2s:5 E3s:2 A3s:1 rs re | E2s:5 E3s:1 G#3s:2 rs re | A2s:5 E3s:2 A3e:1',
+    // Down where the hands spread a chord, and up where the tune turns on two neighbouring keys.
+    pedal: 're | rq. | q. | q. | q re | rq. | q. | q re | q',
     sections: [
       [1, 5],
       [6, 9],
@@ -403,6 +409,7 @@ export const PIECES: Piece[] = [
     rh: 'rh. | rh. | rh. | rh. | rq F#5q:3 A5q:5 | G5q:4 F#5q:3 C#5q:2 | B4q:1 C#5q:2 D5q:3 | A4h.:1 | F#4h.:1~ | F#4h.~ | F#4h.~ | F#4h.',
     lh: 'G2q:5 B3+D4+F#4h:421 | D2q:5 A3+C#4+F#4h:421 | G2q B3+D4+F#4h | D2q A3+C#4+F#4h | G2q B3+D4+F#4h | D2q A3+C#4+F#4h | G2q B3+D4+F#4h | D2q A3+C#4+F#4h | G2q:5 B3+D4h:42 | D2q:5 A3+C#4h:42 | G2q B3+D4h | D2q A3+C#4h',
     chords: 'Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7',
+    pedal: 'w',
     sections: [
       [1, 4],
       [5, 8],

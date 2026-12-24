@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { allLessons, allPieces, allStages, bookEntries, bookPieces, getLesson, lessonOrder, lessonUnlocked, nextLesson, pieceInfo, pieceScore, resolveMusic } from './catalog';
+import { ringing } from '../audio/partner';
+import { strikes } from '../audio/transport';
 import type { Music, Step } from './types';
 
 function musicOf(step: Step): Music[] {
@@ -66,6 +68,35 @@ describe('pieces', () => {
         expect(first?.finger, `${p.id} ${hand} first note has no finger`).toBeDefined();
       }
     }
+  });
+});
+
+describe('the pedal in the app\'s own playing', () => {
+  it('lets no two neighbouring keys ring together, except where a tune moves over them', () => {
+    const pedalled = allPieces().filter((p) => pieceInfo(p.id).pedal);
+    expect(pedalled.map((p) => p.id)).toEqual(expect.arrayContaining(['moonlight', 'clair-de-lune', 'chopin-prelude', 'gymnopedie', 'first-light', 'fur-elise-all', 'prelude-c']));
+    for (const p of pedalled) {
+      const score = pieceScore(p.id);
+      const tune = pieceInfo(p.id).tune ?? null;
+      const until = ringing(score, tune);
+      const under = strikes(score.notes).filter((n) => !(n.hand === tune && n.voice === 1));
+      for (const a of under) {
+        const with_ = under.filter((b) => b !== a && b.start >= a.start - 1e-6 && b.start < until(a) - 1e-6);
+        for (const b of with_) expect(Math.abs(a.midi - b.midi), `${p.id}, measure ${b.measure + 1}: ${a.midi} rings into ${b.midi}`).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('holds the low notes that the hand has to leave', () => {
+    const ring = (id: string, measure: number) => {
+      const score = pieceScore(id);
+      const lowest = score.notes.filter((n) => n.measure === measure - 1 && !n.tied).reduce((a, n) => (n.midi < a.midi ? n : a));
+      return ringing(score, pieceInfo(id).tune ?? null)(lowest) - lowest.start;
+    };
+    expect(ring('clair-de-lune', 9)).toBeCloseTo(4.5);
+    expect(ring('gymnopedie', 1)).toBeCloseTo(3);
+    // An eighth note in the bass of the Prelude, under the storm.
+    expect(ring('chopin-prelude-2', 6)).toBeCloseTo(2);
   });
 });
 

@@ -21,14 +21,18 @@ export interface Part {
   notes: Set<string>;
   /** How hard it is, on the scale of the course's stages. */
   level: number;
+  /** The widest that one hand has to open to strike keys together, in half steps. 0 where it is one key at a time. */
+  span: number;
+  /** How many whole measures go by before its first note. */
+  rests: number;
 }
 
 const EPS = 1e-3;
 
 /** The keys struck at one moment by one hand, moment by moment. */
-function moments(score: Score, hand: Hand): NoteEvent[][] {
+function moments(notes: NoteEvent[], hand: Hand): NoteEvent[][] {
   const out: NoteEvent[][] = [];
-  for (const n of strikes(score.notes.filter((x) => x.hand === hand))) {
+  for (const n of strikes(notes.filter((x) => x.hand === hand))) {
     const last = out[out.length - 1];
     if (last && Math.abs(last[0].start - n.start) < EPS) last.push(n);
     else out.push([n]);
@@ -42,17 +46,20 @@ const lowest = (notes: NoteEvent[]) => notes.reduce((a, n) => (n.midi < a.midi ?
 /**
  * The tune by itself: the top line of the hand that has it, every note in its
  * own time and with its own finger, so that nothing has to be learned again
- * once the rest of the hand is added under it.
+ * once the rest of the hand is added under it. Where the hand is written in
+ * two lines, the tune is the upper one.
  */
 export function tuneLine(score: Score, hand: Hand): NoteEvent[] {
-  const top = moments(score, hand).map(highest);
+  const own = score.notes.filter((n) => n.hand === hand);
+  const notes = own.some((n) => n.voice === 2) ? own.filter((n) => n.voice === 1) : own;
+  const top = moments(notes, hand).map(highest);
   // Under a longer note that is still sounding above it, a note is accompaniment.
   return top.filter((n, i) => !top.slice(Math.max(0, i - 24), i).some((x) => x.midi > n.midi && x.start + x.dur > n.start + EPS));
 }
 
 /** One low key for each measure, or for each half of a long one. */
 function bassOf(score: Score): NoteEvent[] {
-  const all = moments(score, 'L');
+  const all = moments(score.notes, 'L');
   const out: NoteEvent[] = [];
   score.measureStarts.forEach((from, m) => {
     const length = (score.measureStarts[m + 1] ?? score.totalBeats) - from;
@@ -81,6 +88,8 @@ export function partsOf(score: Score, tune: Hand | null): Part[] {
     hands: (['R', 'L'] as Hand[]).filter((h) => notes.some((n) => n.hand === h)),
     notes: new Set(notes.map((n) => n.id)),
     level: levelOf(score, notes),
+    span: Math.max(0, ...(['R', 'L'] as Hand[]).flatMap((h) => moments(notes, h).map((at) => highest(at).midi - lowest(at).midi))),
+    rests: notes.length === 0 ? 0 : Math.min(...notes.map((n) => n.measure)),
   });
   const out: Part[] = [];
   const two = score.hands.length === 2;
@@ -99,9 +108,16 @@ export function partsOf(score: Score, tune: Hand | null): Part[] {
   return parts;
 }
 
-/** The most of the piece that a learner in this stage can take in their stride, or the least there is. */
+/** How far the course has opened one hand by then, in half steps: to two keys at the end of stage three, to chords in stage four, and after that to the octave. */
+const opened = (stage: number) => (stage >= 5 ? Infinity : stage >= 4 ? 9 : 0);
+
+/**
+ * The most of the piece that a learner in this stage can take in their stride,
+ * or the least there is. One that would leave them sitting through the opening
+ * is theirs to choose, and is not given to them.
+ */
 export function partFor(parts: Part[], stage: number): Part {
-  const fits = parts.filter((p) => p.level <= stage + 0.6);
+  const fits = parts.filter((p) => p.level <= stage + 0.6 && p.span <= opened(stage) && p.rests < 2);
   const from = fits.length > 0 ? fits : [parts.reduce((a, p) => (p.level < a.level ? p : a), parts[0])];
   return from.reduce((a, p) => (p.level > a.level ? p : a), from[0]);
 }

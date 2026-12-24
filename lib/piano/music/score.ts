@@ -122,6 +122,20 @@ export interface ScoreSource {
   chords?: string;
   /** The harmony the players take, written the same way. It is heard and never shown. */
   players?: string;
+  /**
+   * What the right foot does, for the app's own playing. It is heard and never shown.
+   * Each measure is a rhythm in the letters of the notes, and the pedal is changed as each value begins:
+   * "h h" changes it twice in a measure, "q re" holds it for a quarter and has it up for an eighth.
+   * `w` is a whole measure, however long. One measure alone stands for all of them.
+   */
+  pedal?: string;
+}
+
+/** The pedal goes down at one beat and is let up at another. */
+export interface PedalMark {
+  measure: number;
+  start: number;
+  end: number;
 }
 
 export interface ChordMark {
@@ -152,6 +166,8 @@ export interface Score {
   chords: ChordMark[];
   /** The harmony for the players who accompany the learner. Empty where the music is played alone. */
   players: ChordMark[];
+  /** Where the right pedal is down in the app's own playing. Empty where the piece does not say. */
+  pedal: PedalMark[];
   /** Offset of this score's first measure in the score it was sliced from. */
   measureOffset: number;
 }
@@ -336,6 +352,26 @@ function parseChords(src: string | undefined, measureStarts: number[], measureLe
   return out;
 }
 
+function parsePedal(src: string | undefined, measureStarts: number[], measureLengths: number[]): PedalMark[] {
+  if (!src) return [];
+  const written = src.split('|').map((s) => s.trim());
+  if (written.length > 1 && written.length !== measureStarts.length) throw new Error(`The pedal has ${written.length} measures and the music ${measureStarts.length}`);
+  const out: PedalMark[] = [];
+  measureStarts.forEach((start, m) => {
+    const text = written.length === 1 ? written[0] : written[m];
+    let at = start;
+    for (const tok of text.split(/\s+/)) {
+      const found = /^(r?)([whqes])(\.?)$/.exec(tok);
+      if (!found) throw new Error(`Cannot read the pedal "${tok}" in measure ${m + 1}`);
+      const beats = tok === 'w' || tok === 'rw' ? measureLengths[m] : writtenBeats(found[2] as DurSym, found[3] ? 1 : 0);
+      if (!found[1]) out.push({ measure: m, start: at, end: at + beats });
+      at += beats;
+    }
+    if (Math.abs(at - start - measureLengths[m]) > EPS) throw new Error(`The pedal fills ${at - start} beats of measure ${m + 1}, which has ${measureLengths[m]}`);
+  });
+  return out;
+}
+
 function buildSteps(notes: NoteEvent[]): Step[] {
   const struck = notes.filter((n) => !n.tied);
   const byStart = new Map<number, NoteEvent[]>();
@@ -444,6 +480,7 @@ export function parseScore(src: ScoreSource): Score {
     steps: buildSteps(notes),
     chords: parseChords(src.chords, measureStarts, measureLengths),
     players: parseChords(src.players, measureStarts, measureLengths),
+    pedal: parsePedal(src.pedal, measureStarts, measureLengths),
     measureOffset: 0,
   };
 }
@@ -494,6 +531,7 @@ export function sliceScore(score: Score, from: number, to: number): Score {
     steps: buildSteps(notes),
     chords: score.chords.filter((c) => inRange(c.measure)).map((c) => ({ ...c, measure: c.measure - a, start: c.start - t0 })),
     players: score.players.filter((c) => inRange(c.measure)).map((c) => ({ ...c, measure: c.measure - a, start: c.start - t0 })),
+    pedal: score.pedal.filter((p) => inRange(p.measure)).map((p) => ({ measure: p.measure - a, start: p.start - t0, end: p.end - t0 })),
     measureOffset: score.measureOffset + a,
   };
 }

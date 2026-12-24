@@ -11,7 +11,7 @@
  */
 
 import { piano } from '../audio/engine';
-import { Partner, easyBeat, partnersNotes, partnersStrength, ringing } from '../audio/partner';
+import { Partner, Touch, easyBeat, partnersNotes, partnersStrength, ringing } from '../audio/partner';
 import { Follower, playersEvents } from '../audio/players';
 import { Transport, clickEvents, scoreEvents, type TimedEvent } from '../audio/transport';
 import { noteBus, recentNotes, type NoteInput, type NoteSource } from '../input/bus';
@@ -44,6 +44,8 @@ export interface FlowOptions {
   tune?: Hand | null;
   /** The piece is played with the right pedal, and so the app lets its harmonies ring. */
   pedal?: boolean;
+  /** How firmly each note goes in this piece, 0 to 1. The app plays its part by it, softer and louder with the learner. */
+  strength?: ((note: NoteEvent) => number) | null;
   /**
    * The strings and bass play with the learner, where the music has a part for
    * them. With a beat they keep it. Without one they follow, and change chord
@@ -114,6 +116,8 @@ export interface MeasureStat {
 export interface NoteOutcome {
   id: string;
   hand: Hand;
+  /** 2 for the lower line of a hand that has two. */
+  voice?: 2;
   /** Measure index in the full piece. */
   measure: number;
   /** Beats from the start of the passage. */
@@ -291,6 +295,8 @@ export class FlowSession {
   private follower: Follower | null = null;
   /** The app at the piano, playing what the learner does not. Null when it is not playing along. */
   private partner: Partner | null = null;
+  /** How firmly the learner is playing, for the app to play as they do. */
+  private readonly touch = new Touch();
   /** The learner has played their last note, and the music plays out. */
   private ending = false;
 
@@ -324,6 +330,7 @@ export class FlowSession {
       accompany: opts.accompany ?? false,
       tune: opts.tune ?? null,
       pedal: opts.pedal ?? false,
+      strength: opts.strength ?? null,
       players: opts.players ?? false,
       metronome: opts.metronome ?? true,
       anyPitch: opts.anyPitch ?? false,
@@ -517,6 +524,8 @@ export class FlowSession {
         tune: this.options.tune,
         pedal: this.options.pedal,
         beatSeconds: easyBeat(this.score, mine),
+        strength: this.options.strength ?? undefined,
+        touch: this.touch,
         onNote: (note, on, when, velocity) => {
           if (on) this.keepWith(note.id, note.midi, when, 0, velocity);
           else {
@@ -734,7 +743,8 @@ export class FlowSession {
     if (this.options.accompany) {
       const mine = new Set(this.notes.map((n) => n.id));
       const others = new Set(partnersNotes(score, mine).map((n) => n.id));
-      const strength: (n: NoteEvent) => number = this.options.tune ? partnersStrength(score, mine, this.options.tune) : () => 0.55;
+      const written = this.options.strength ?? (this.options.tune ? partnersStrength(score, mine, this.options.tune) : () => 0.55);
+      const strength = (n: NoteEvent) => Math.min(0.95, written(n) * this.touch.swell);
       const byId = new Map(score.notes.map((n) => [n.id, n]));
       const onNote = (id: string, when: number, midiNote: number, seconds: number) => {
         this.keepWith(id, midiNote, when, seconds, strength(byId.get(id)!));
@@ -821,6 +831,7 @@ export class FlowSession {
     this.keyDown(ev, best ? best.id : null);
     if (best) {
       this.noteVelocity(ev);
+      if (ev.source === 'midi') this.touch.heard(ev.velocity);
       const onTime = Math.abs(bestErr) <= this.onTimeWindow;
       // Both hands written on one key at one moment are one key press, and it plays them both.
       const twin = best;
@@ -941,7 +952,16 @@ export class FlowSession {
     // What became of each note.
     const detail: NoteOutcome[] = this.notes.map((n) => {
       const vel = this.struck.get(n.id);
-      const base = { id: n.id, hand: n.hand, measure: n.measure + this.score.measureOffset, start: n.start, dur: n.dur, midi: n.midi, ...(vel === undefined ? {} : { vel }) };
+      const base = {
+        id: n.id,
+        hand: n.hand,
+        ...(n.voice === 2 ? { voice: 2 as const } : {}),
+        measure: n.measure + this.score.measureOffset,
+        start: n.start,
+        dur: n.dur,
+        midi: n.midi,
+        ...(vel === undefined ? {} : { vel }),
+      };
       if (wait) return { ...base, state: this.outcome.get(n.id) ?? ('missed' as const) };
       const err = this.matched.get(n.id);
       if (err === undefined) return { ...base, state: 'missed' as const };

@@ -21,7 +21,7 @@ function played(id: string, strength: (n: NoteEvent) => number | undefined): Not
     .notes.filter((n) => !n.tied)
     .map((n) => {
       const v = strength(n);
-      return { id: n.id, hand: n.hand, measure: n.measure, start: n.start, dur: n.dur, midi: n.midi, state: 'ok', ...(v === undefined ? {} : { vel: Math.max(0.02, Math.min(1, v)) }) } as NoteOutcome;
+      return { id: n.id, hand: n.hand, ...(n.voice === 2 ? { voice: 2 } : {}), measure: n.measure, start: n.start, dur: n.dur, midi: n.midi, state: 'ok', ...(v === undefined ? {} : { vel: Math.max(0.02, Math.min(1, v)) }) } as NoteOutcome;
     });
 }
 
@@ -42,7 +42,7 @@ describe('bringing out the tune', () => {
     for (const id of two) {
       const roll = dice(7);
       for (const level of [0.3, 0.5, 0.7]) {
-        const out = judgeAim('voice', pieceInfo(id), run(played(id, (n) => level + (n.hand === 'R' ? 0.16 : 0) + spread(roll, 0.04))));
+        const out = judgeAim('voice', pieceInfo(id), run(played(id, (n) => level + (n.hand === 'R' && n.voice === 1 ? 0.16 : 0) + spread(roll, 0.04))));
         expect(out.passed, `${id} at ${level}: ${out.message}`).toBe(true);
         expect(out.picture?.kind).toBe('balance');
       }
@@ -73,6 +73,20 @@ describe('bringing out the tune', () => {
     const once = judgeAim('voice', info, run(played(id, (n) => (n.hand === 'R' ? 0.7 : n.measure === 2 ? 0.8 : 0.45))));
     expect(once.passed).toBe(true);
     expect(once.message).toContain('measure 3');
+  });
+
+  it('hears a tune over the other notes of its own hand', () => {
+    const info = pieceInfo('moonlight');
+    expect(info).toMatchObject({ tune: 'R', topLine: true });
+    expect(aimCopy('voice', info).prompt).toContain('top line of the right hand');
+    // The whole right hand full and the left hand light is not enough: the triplets cover the tune.
+    const hands = judgeAim('voice', info, run(played('moonlight', (n) => (n.hand === 'R' ? 0.7 : 0.4))));
+    expect(hands.passed).toBe(false);
+    const wrongWay = judgeAim('voice', info, run(played('moonlight', (n) => (n.hand === 'R' && n.voice === 1 ? 0.4 : 0.6))));
+    expect(wrongWay.message).toContain('under the tune was the stronger');
+    const out = judgeAim('voice', info, run(played('moonlight', (n) => (n.hand === 'R' && n.voice === 1 ? 0.65 : 0.4))));
+    expect(out).toMatchObject({ passed: true, message: 'The tune sat on top all the way through.' });
+    expect(out.picture?.kind === 'balance' && out.picture.tune.length).toBe(24);
   });
 
   it('follows the top note of a chord in the tune', () => {
@@ -189,7 +203,7 @@ describe('what is offered', () => {
   it('asks nothing of a piece that it does not have', () => {
     expect(aimsOf(pieceInfo('hot-cross-buns'))).toEqual(['shape', 'heart']);
     expect(aimsOf(pieceInfo('minuet'))).toEqual(['heart']);
-    expect(aimsOf(pieceInfo('moonlight'))).toEqual(['heart']);
+    expect(aimsOf(pieceInfo('fur-elise-all'))).toEqual(['heart']);
   });
 
   it('keeps the first day each was done, and lists them', () => {

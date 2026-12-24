@@ -46,7 +46,7 @@ const PIECE: Chord[] = [
 
   { notes: 'F2 C3 A3 E4', strength: 0.45, strings: 0.46 },
   { notes: 'F2 C3 Ab3 Eb4', strength: 0.4, strings: 0.38 },
-  { notes: 'G2 E3 C4', strength: 0.36, strings: 0.3 },
+  { notes: 'G2 F3 B3 D4', strength: 0.36, strings: 0.3 },
   { notes: 'C2 G2 E3 C4 E4 C5 E5 C6', strength: 0.34, strings: 0.26 },
 ];
 

@@ -37,7 +37,7 @@ export default function TouchPicture({ picture, score }: { picture: Picture; sco
 
   const label =
     picture.kind === 'balance'
-      ? `How strongly each hand was played. ${picture.covered.length === 0 ? 'The tune was the stronger in every measure.' : `The other hand was as strong as the tune in ${picture.covered.length} measures.`}`
+      ? `How strongly the tune and the rest were played. ${picture.covered.length === 0 ? 'The tune was the stronger in every measure.' : `The rest was as strong as the tune in ${picture.covered.length} measures.`}`
       : `How strongly the tune was played. ${picture.phrases.filter((p) => p.shaped).length} of ${picture.phrases.length} phrases grew and settled.`;
 
   return (
@@ -49,11 +49,11 @@ export default function TouchPicture({ picture, score }: { picture: Picture; sco
           <>
             <span className="flex items-center gap-2">
               <span className="h-1 w-7 rounded-full bg-mc-accent" />
-              {picture.hand === 'R' ? 'Right hand, the tune' : 'Left hand, the tune'}
+              {picture.topLine ? 'The tune' : picture.hand === 'R' ? 'Right hand, the tune' : 'Left hand, the tune'}
             </span>
             <span className="flex items-center gap-2">
               <span className="h-1 w-7 rounded-full bg-mc-faint" />
-              {picture.hand === 'R' ? 'Left hand' : 'Right hand'}
+              {picture.topLine ? 'Everything under it' : picture.hand === 'R' ? 'Left hand' : 'Right hand'}
             </span>
             {picture.covered.length > 0 && (
               <span className="flex items-center gap-2">

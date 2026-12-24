@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseScore, type Score } from '../music/score';
 import type { Hand } from '../music/theory';
-import { Partner, easyBeat, partnersNotes, type PartnerOptions } from './partner';
+import { Partner, Touch, easyBeat, partnersNotes, type PartnerOptions } from './partner';
 
 /** Everything the partner did, on a clock that the test moves. */
 function sit(score: Score, mine: Set<string>, more: Partial<PartnerOptions> = {}) {
@@ -11,6 +11,7 @@ function sit(score: Score, mine: Set<string>, more: Partial<PartnerOptions> = {}
     mine,
     tune: 'R',
     beatSeconds: 1,
+    touch: new Touch(() => null),
     now: () => at,
     sound: {
       press(midi, velocity, when) {
@@ -175,12 +176,33 @@ describe('a partner at the piano', () => {
       s.wait(1);
       s.play(beat, 0.5);
     }
+    // One key struck hard hardly moves it. When the learner means it, the music grows with them.
     s.wait(1);
     s.play(4, 0.8);
-    expect(s.log[1].velocity).toBeGreaterThan(before * 1.1);
+    expect(s.log[1].velocity).toBeGreaterThan(before);
+    expect(s.log[1].velocity).toBeLessThan(before * 1.15);
+    for (const beat of [5, 6, 7]) {
+      s.wait(1);
+      s.play(beat, 0.8);
+    }
+    s.wait(1);
+    s.play(8, 0.8);
+    expect(s.log[2].velocity).toBeGreaterThan(before * 1.15);
     const tune = sit(SONG, byHand(SONG, 'L'));
     tune.play(0);
     expect(tune.log[0].velocity).toBeGreaterThan(before);
+  });
+
+  it('plays as firmly as the piece asks, against how the learner usually plays', () => {
+    const strength = (n: { start: number }) => (n.start < 4 ? 0.4 : 0.6);
+    const s = sit(SONG, byHand(SONG, 'R'), { strength, touch: new Touch(() => 0.5) });
+    s.play(0, 0.4);
+    expect(s.log[0].velocity).toBeCloseTo(0.4 * 0.8);
+    for (let beat = 1; beat <= 4; beat++) {
+      s.wait(1);
+      s.play(beat, 0.5);
+    }
+    expect(s.log[1].velocity).toBeCloseTo(0.6);
   });
 
   it('leaves alone a key the learner is about to strike themselves', () => {

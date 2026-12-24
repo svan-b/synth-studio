@@ -69,6 +69,8 @@ export interface PieceInfo {
   measures: number;
   /** The hand with the tune, or null where neither hand gives way to the other. See Piece.tune. */
   tune?: Hand | null;
+  /** That hand has two lines, and the tune is the upper one. */
+  topLine?: boolean;
   /** The hands that have notes in each section. Given where some section has a hand that only rests. */
   sectionHands?: Hand[][];
   /** How it should sound, in one line. */

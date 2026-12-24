@@ -28,6 +28,12 @@ export interface Piece {
    */
   players?: string | false;
   /**
+   * How the right pedal is changed when the app plays the piece, one entry per measure as in the notes:
+   * "h h" changes it twice, `w` holds it for the whole measure. It is heard and never shown. A piece that
+   * has none and leans on the pedal lesson is pedalled by its chords.
+   */
+  pedal?: string;
+  /**
    * The hand that has the tune, for a piece where the other hand accompanies it. Left out, that is the
    * right hand of a piece for two hands. Null where neither hand gives way: two lines that talk to each
    * other, both hands on the same notes, or a pattern with no tune in it.

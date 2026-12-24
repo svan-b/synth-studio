@@ -174,6 +174,7 @@ export function readPiece(p: Piece): Score {
     changes: p.changes,
     chords: p.chords,
     players: p.players === false ? undefined : (p.players ?? p.chords),
+    pedal: p.pedal,
   });
 }
 
@@ -206,10 +207,11 @@ export function infoOf(p: Piece, score: Score): PieceInfo {
     sections,
     measures: score.measureCount,
     tune,
+    ...(score.notes.some((n) => n.hand === tune && n.voice === 2) ? { topLine: true } : {}),
     ...(uneven ? { sectionHands } : {}),
     ...(p.sound ? { sound: p.sound } : {}),
     // Opened music with chord symbols is a song with an accompaniment, and those are pedalled.
-    ...(p.own || p.needs?.includes('pedal') ? { pedal: true } : {}),
+    ...(p.own || p.pedal || p.needs?.includes('pedal') ? { pedal: true } : {}),
   };
 }
 
