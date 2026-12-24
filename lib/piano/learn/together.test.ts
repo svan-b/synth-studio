@@ -150,11 +150,28 @@ describe('the whole piece with the app', () => {
     expect(play('bass', 70).sections.some((s) => s.knows)).toBe(false);
   });
 
+  it('is gentle on the first day back: keys lit for the first run, and no beat all day', () => {
+    const state = at(info, [0], { part: { id: 'bass', pct: 75 }, lastOn: DAY });
+    expect(togetherOf(info, state, score, 1, DAY)).toMatchObject({ tempoPct: 75 });
+    // The phrase that is theirs is lit too, since a week has gone by.
+    expect(togetherOf(info, state, score, 1, DAY, 'first')).toMatchObject({ tempoPct: 0, keys: true, theirs: [0] });
+    const first = togetherOf(info, state, score, 1, DAY, 'first')!;
+    const out = applyTogether(state, first, result({ pace: 0.8 }), { closing: false, more: true, beat: false }, DAY);
+    expect(togetherOf(info, out.state, score, 1, DAY, 'later')).toMatchObject({ tempoPct: 0, keys: false });
+    expect(out.message).not.toMatch(/beat/);
+    // The pace they kept is the beat for the day after.
+    expect(togetherOf(info, out.state, score, 1, '2026-11-02')).toMatchObject({ tempoPct: 80 });
+    expect(togetherCopy(first, 'back')).toEqual({ title: 'First, the whole piece with the app', prompt: 'You play what is yours, and the bass in the rest. The app waits where you wait, and nothing is counted.' });
+  });
+
   it('never plays it quicker than the last steps, which are made alone, nor slower than a tune can bear', () => {
     const state = at(info, []);
     const t = togetherOf(info, state, score, 1, DAY)!;
     const pct = (pace: number | null) => applyTogether(state, t, result({ pace }), { closing: false, more: true }).state.part!.pct;
-    expect([pct(0.2), pct(null), pct(0.68), pct(1.4)]).toEqual([60, 60, 70, 85]);
+    expect([pct(null), pct(0.52), pct(0.68), pct(1.4)]).toEqual([60, 60, 70, 85]);
+    // Under half the tempo they are still finding the keys, and a beat would only run ahead of them.
+    expect(pct(0.3)).toBe(0);
+    expect(applyTogether(state, t, result({ pace: 0.3 }), { closing: false, more: true }).message).not.toMatch(/beat/);
   });
 
   it('keeps the part the learner chose, and begins a new one without a beat', () => {
@@ -194,9 +211,9 @@ describe('the whole piece with the app', () => {
     expect(phrasesAre([0])).toBe('Phrase 1 is');
     expect(phrasesAre([0, 1])).toBe('Phrases 1 and 2 are');
     expect(phrasesAre([0, 1, 2])).toBe('Phrases 1, 2 and 3 are');
-    const first = togetherCopy(togetherOf(info, at(info, []), score, 1, DAY)!, false);
-    expect(first).toEqual({ title: 'You play the bass', prompt: 'The app plays the rest, and waits where you wait.' });
-    const closing = togetherCopy(togetherOf(info, at(info, [0]), score, 1, DAY)!, true);
+    const first = togetherCopy(togetherOf(info, at(info, []), score, 1, DAY)!, 'open');
+    expect(first).toEqual({ title: 'You play the bass', prompt: 'The app plays the rest, and waits where you wait. Let each low note ring until the next.' });
+    const closing = togetherCopy(togetherOf(info, at(info, [0]), score, 1, DAY)!, 'close');
     expect(closing.prompt).toContain('Phrase 1 is all yours. In the rest you play the bass.');
     const said = applyTogether(at(info, [0]), togetherOf(info, at(info, [0]), score, 1, DAY)!, result(), { closing: true, more: false }).message;
     expect(said).toBe('From the first note to the last. Phrase 1 is all yours now.');

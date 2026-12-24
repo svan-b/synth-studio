@@ -16,7 +16,7 @@
 import type { FlowResult, NoteOutcome } from '../engine/flow';
 import { troubleSpots } from '../engine/flow';
 import type { Hand } from '../music/theory';
-import { dayKey } from '../util/emitter';
+import { dayKey, dayNumber } from '../util/emitter';
 import type { PartId } from './parts';
 
 export interface SectionState {
@@ -44,8 +44,8 @@ export interface PieceState {
   wholeFails: number;
   learned: boolean;
   learnedOn?: string;
-  /** A trouble spot being worked on, as measures, with good passes still needed. */
-  focus: { from: number; to: number; left: number; hands: Hand[] } | null;
+  /** A trouble spot being worked on, as measures, with good passes still needed and the misses in a row. `smaller` once it is down to one hand of two. */
+  focus: { from: number; to: number; left: number; hands: Hand[]; misses?: number; smaller?: true } | null;
   /** Tasks finished today, to pace the session. */
   tasksToday: number;
   bestAccuracy: number;
@@ -79,6 +79,7 @@ export interface PieceInfo {
 
 export type TaskScope =
   | { type: 'trial' }
+  | { type: 'back' }
   | { type: 'section'; index: number }
   | { type: 'join'; upTo: number }
   | { type: 'whole' }
@@ -99,6 +100,8 @@ export interface Task {
   have: number;
   /** End the run early once the learner is plainly stuck, see FlowOptions. */
   stopAfter?: { hints: number; wrong: number };
+  /** Played on a first day back, where a miss says nothing about what is still there. */
+  gentle?: true;
 }
 
 interface Rung {
@@ -153,6 +156,74 @@ export function trialPending(state: PieceState): boolean {
   if (state.learned) return false;
   if (state.trial !== undefined) return state.trial === 'pending';
   return state.joined === 0 && state.wholeRung === 0 && !state.focus && state.sections.every((s) => s.rung === 0);
+}
+
+/** So many days without playing, and the next time is a first day back. */
+export const LONG_AWAY = 7;
+
+/** Is today the first day back at the piano after a week or more? `days` are the days with practice in them. */
+export function firstDayBack(days: Record<string, unknown>, today: string = dayKey()): boolean {
+  const last = Object.keys(days)
+    .filter((d) => d < today)
+    .sort()
+    .pop();
+  return last !== undefined && dayNumber(today) - dayNumber(last) >= LONG_AWAY;
+}
+
+/** Is it the first time today that a piece they know something of comes up? Then a first day back opens with it as a whole. */
+export function isAwaited(state: PieceState | undefined, today: string = dayKey()): boolean {
+  return state !== undefined && !trialPending(state) && state.lastOn < today;
+}
+
+/**
+ * The first thing to play on the first day back: the music as far as they had
+ * come with it, in their own time, with the keys lit and nothing judged. A
+ * test is no welcome, and a week without playing undoes less than it seems to.
+ */
+export function backTask(info: PieceInfo, state: PieceState): Task {
+  const at = state.learned ? -1 : state.sections.findIndex((s) => !secure(info, s));
+  const to = at < 0 ? info.measures - 1 : info.sections[at][1];
+  return {
+    mode: 'wait',
+    from: 0,
+    to,
+    hands: info.hands,
+    tempoPct: 0,
+    scope: { type: 'back' },
+    title: to === info.measures - 1 ? 'First, all of it in your own time' : 'First, as far as you had come',
+    prompt: 'The keys light up as you go, and nothing is counted. Just enjoy hearing it again.',
+    need: 1,
+    have: 0,
+  };
+}
+
+/** The piece a step easier than it was left, for the rest of the first day back. What is theirs stays theirs. */
+export function eased(info: PieceInfo, state: PieceState): PieceState {
+  if (isKept(state)) return state;
+  const at = state.learned ? -1 : state.sections.findIndex((s) => !secure(info, s));
+  if (at < 0) return { ...state, focus: null, wholeRung: Math.max(0, state.wholeRung - 1), wholeStreak: 0, wholeFails: 0 };
+  const now = settle(info, at, state.sections[at]);
+  let rung = now - 1;
+  // Back past the steps that have no place in this phrase, or are known already.
+  while (rung > 0 && settle(info, at, state.sections[at], rung) !== rung) rung -= 1;
+  const sections = state.sections.map((s, i) => (i === at ? { ...s, rung: Math.max(0, rung), streak: 0, fails: 0, tries: 0 } : s));
+  return { ...state, focus: null, sections };
+}
+
+/** The rest of a first day back. What they have learned is played a little slower than they left it, and no miss counts against it. */
+export function gentleTask(state: PieceState, task: Task): Task {
+  if (!isKept(state) || task.scope.type !== 'whole') return task;
+  return { ...task, tempoPct: 85, gentle: true, prompt: 'With the beat, a little slower than you left it. Keep going through any slip.' };
+}
+
+/** What to say after the first run of a first day back, and where it goes from there. */
+export function backMessage(info: PieceInfo, before: PieceState, after: PieceState): string {
+  const hello = 'Good to hear it again.';
+  if (isKept(after)) return `${hello} Now once with the beat, a little slower than you left it.`;
+  const easier = after.wholeRung < before.wholeRung || after.sections.some((s, i) => s.rung < before.sections[i].rung);
+  const part = nextTask(info, after)?.scope.type === 'section' && info.sections.length > 1;
+  if (!easier) return `${hello} Now on from where you were.`;
+  return part ? `${hello} Now a little of it, a step easier than you left it.` : `${hello} Now a step easier than you left it.`;
 }
 
 /** Go without the first play through, and learn the piece from its beginning. */
@@ -247,7 +318,7 @@ export function nextTask(info: PieceInfo, state: PieceState): Task | null {
       hands: f.hands,
       tempoPct: 0,
       scope: { type: 'focus' },
-      title: f.from === f.to ? `Measure ${f.from + 1} on its own` : `Measures ${f.from + 1} to ${f.to + 1} on their own`,
+      title: `${f.from === f.to ? `Measure ${f.from + 1} on its own` : `Measures ${f.from + 1} to ${f.to + 1} on their own`}${f.hands.length < info.hands.length ? `, ${handsLabel(f.hands)}` : ''}`,
       prompt: 'This is the spot that tripped you. Play just this, slowly, until it comes out right twice.',
       need: 2,
       have: 2 - f.left,
@@ -335,6 +406,8 @@ export interface Verdict {
   plain?: boolean;
   /** One more thing worth a word after an attempt that counted, such as long notes let go early. */
   aside?: string;
+  /** Nothing more is to be had from it today, however often it is tried. */
+  enough?: true;
 }
 
 /**
@@ -581,6 +654,17 @@ function oneHandPlayed(info: PieceInfo, result: FlowResult): Hand | null {
   return null;
 }
 
+/** The hand to take alone where both together keep slipping: the one with more slips, or else the one with more to play. */
+function harderHand(result: FlowResult): Hand {
+  const wrong = (h: Hand) => result.wrong.filter((w) => w.hand === h).length;
+  const notes = (h: Hand) => result.detail.filter((d) => d.hand === h).length;
+  if (wrong('L') !== wrong('R')) return wrong('L') > wrong('R') ? 'L' : 'R';
+  return notes('L') > notes('R') ? 'L' : 'R';
+}
+
+/** How often a trouble spot is tried in one way before it is tried in another. */
+const SPOT_TRIES = 3;
+
 /** Which phrase a measure belongs to. */
 function phraseOf(info: PieceInfo, measure: number): number {
   const i = info.sections.findIndex(([from, to]) => measure >= from && measure <= to);
@@ -691,6 +775,12 @@ export function applyResult(
 
   if (task.scope.type === 'trial') return placeFromTrial(info, next, result);
 
+  if (task.scope.type === 'back') {
+    // Nothing is judged. What comes after it starts a step easier than it was left.
+    const after = eased(info, next);
+    return { state: after, verdict: { passed: true, plain: true, message: backMessage(info, next, after), learned: false } };
+  }
+
   const ok = passes(task, result);
   // Something worth a word even when the attempt counted: long notes let go, a
   // plain pattern in the timing, or the one place the misses were.
@@ -719,21 +809,37 @@ export function applyResult(
   }
 
   if (task.scope.type === 'focus' && next.focus) {
+    let enough = false;
     if (ok) {
       next.focus.left -= 1;
+      next.focus.misses = 0;
       if (next.focus.left <= 0) {
+        // Where it was one hand of two, that hand has it, and the two are put together where it came from.
+        const got = next.focus.smaller ? `The ${next.focus.hands[0] === 'L' ? 'left' : 'right'} hand has it now.` : 'That spot is fixed.';
         next.focus = null;
         // The spot was taken out of a phrase, or out of the whole piece. Say which it goes back into.
         const back = nextTask(info, next)?.scope.type;
-        message = back === 'whole' ? 'That spot is fixed. Back to the whole piece.' : back === 'join' ? 'That spot is fixed. Back to joining the phrases.' : 'That spot is fixed. Back to the phrase.';
+        message = `${got} ${back === 'whole' ? 'Back to the whole piece.' : back === 'join' ? 'Back to joining the phrases.' : 'Back to the phrase.'}`;
       } else {
         message = 'Good. Once more the same way, to make it stick.';
       }
     } else {
-      next.focus.left = 2;
-      message = 'Slower still. Look at the next note before you play it.';
+      const misses = (next.focus.misses ?? 0) + 1;
+      next.focus = { ...next.focus, left: 2, misses };
+      if (misses < SPOT_TRIES) {
+        message = misses === 1 ? 'Slower still. Look at the next note before you play it.' : 'Once more, and press nothing until you know which key comes next.';
+      } else if (next.focus.hands.length === 2 && new Set(result.detail.map((d) => d.hand)).size === 2) {
+        // The same thing a fourth time would only practise the slip. One hand of it is smaller.
+        const hand = harderHand(result);
+        next.focus = { ...next.focus, hands: [hand], misses: 0, smaller: true };
+        message = `Let us make it smaller. The ${hand === 'L' ? 'left' : 'right'} hand alone.`;
+      } else {
+        next.focus = null;
+        enough = true;
+        message = 'Leave it there for today. It often comes easier after a night of sleep.';
+      }
     }
-    return { state: next, verdict: { passed: ok, message, learned } };
+    return { state: next, verdict: { passed: ok, message, learned, ...(enough ? { enough } : {}) } };
   }
 
   if (task.scope.type === 'section') {
@@ -859,8 +965,8 @@ export function applyResult(
 
   // Whole piece.
   if (isKept(state)) {
-    message = ok ? 'Still in your fingers.' : 'A little rusty. It will come back quickly.';
-    if (!ok) {
+    message = ok ? 'Still in your fingers.' : task.gentle ? 'Most of it is still there. The rest comes back quickly.' : 'A little rusty. It will come back quickly.';
+    if (!ok && !task.gentle) {
       next.wholeRung = WHOLE_TEMPI.length - 1;
       next.wholeStreak = 0;
     }
@@ -890,7 +996,7 @@ export function applyResult(
         message = once ? 'Clean, so once is enough. A little faster next.' : 'That holds together. A little faster next.';
       }
     } else {
-      message = last ? 'Good. Once more at full tempo, to show it was no accident.' : 'Good. Once more at this tempo.';
+      message = last ? 'Good. Once more at full tempo, and it is yours.' : 'Good. Once more at this tempo.';
     }
   } else {
     next.wholeStreak = 0;

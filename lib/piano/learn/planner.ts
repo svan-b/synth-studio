@@ -7,10 +7,9 @@
 
 import { allPieces, bookEntries, currentStage, entryOf, getLesson, isFirstTune, lessonOrder, lessonUnlocked, ownEntries, pieceInfo, type BookEntry } from '../content/catalog';
 import { dayKey, dayNumber, endOfDay } from '../util/emitter';
-import { isKept, pieceProgress, standing, type PieceState } from './coach';
+import { firstDayBack, isKept, pieceProgress, standing, type PieceState } from './coach';
 import { isDue, type StoredCard } from './srs';
 import type { LessonProgress } from './store';
-import { LONG_AWAY } from './together';
 
 export type DrillKind = 'reading' | 'rhythm' | 'ear' | 'sight' | 'chords' | 'technique';
 
@@ -297,7 +296,7 @@ export function planDay(input: PlanInput): {
     .sort((a, b) => state(b).lastOn.localeCompare(state(a).lastOn) || Number(state(a).learned) - Number(state(b).learned));
   const home: string | undefined = currentSong(input.song, input.pieces) ?? played[0] ?? waiting[0];
   if (input.again || (lessonToday && !onlyTheFirst)) held = 'taken';
-  else if (home && !onlyTheFirst && practised.length > 0 && dayNumber(today) - dayNumber(practised[practised.length - 1]) >= LONG_AWAY) held = 'away';
+  else if (home && !onlyTheFirst && firstDayBack(input.days ?? {}, today)) held = 'away';
   else if (waiting.length >= PIECES_IN_HAND && (daysSince < LONGEST_WAIT || waiting.length >= MOST_WAITING)) held = 'pieces';
 
   // The first day back is that one piece and nothing else. A list of everything that waits is a poor welcome.

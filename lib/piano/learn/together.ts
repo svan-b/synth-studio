@@ -19,7 +19,7 @@ import type { FlowResult } from '../engine/flow';
 import type { NoteEvent, Score } from '../music/score';
 import type { Hand } from '../music/theory';
 import { dayKey, dayNumber } from '../util/emitter';
-import { isSecure, type PieceInfo, type PieceState } from './coach';
+import { isSecure, LONG_AWAY, type PieceInfo, type PieceState } from './coach';
 import { partFor, partsOf, type Part, type PartId } from './parts';
 
 export interface Together {
@@ -51,9 +51,6 @@ const OWN_PACE = 0.7;
 const SLOWEST = 60;
 const QUICKEST = 85;
 
-/** So many days without playing, and the piece opens without a beat again. */
-export const LONG_AWAY = 7;
-
 /** What each part is called in the middle of a sentence. */
 export const PART_NAME: Record<PartId, string> = { bass: 'the bass', tune: 'the tune', R: 'the right hand', L: 'the left hand', all: 'all of it' };
 
@@ -82,14 +79,16 @@ function stretchOf(info: PieceInfo, state: PieceState, lasts: (from: number, to:
  * The piece as this learner would play it with the app now, or null where
  * there is nothing for the app to do: the music is for one hand, or every
  * phrase of it is the learner's already. `stage` is where they are in the
- * course, which decides the part until they choose one.
+ * course, which decides the part until they choose one. `back` is set on the
+ * first day back at the piano after a week or more: `first` for the run that
+ * opens it, and `later` for the rest of that visit.
  */
-export function togetherOf(info: PieceInfo, state: PieceState, score: Score, stage: number, today: string = dayKey()): Together | null {
+export function togetherOf(info: PieceInfo, state: PieceState, score: Score, stage: number, today: string = dayKey(), back: 'first' | 'later' | null = null): Together | null {
   const parts = sharedParts(info, score);
   if (parts.length === 0 || state.learned) return null;
   const part = parts.find((p) => p.id === state.part?.id) ?? partFor(parts, stage);
-  // A part they have not played yet begins without a beat, whatever came before it. So does the first day back after a week away.
-  const away = dayNumber(today) - dayNumber(state.lastOn) >= LONG_AWAY;
+  // A part they have not played yet begins without a beat, whatever came before it. So does a piece left alone for a week or more.
+  const away = back !== null || dayNumber(today) - dayNumber(state.lastOn) >= LONG_AWAY;
   const tempoPct = state.part?.id === part.id && !away ? state.part.pct : 0;
   const pace = tempoPct > 0 ? tempoPct / 100 : OWN_PACE;
   const beats = (from: number, to: number) => (score.measureStarts[to + 1] ?? score.totalBeats) - score.measureStarts[from];
@@ -115,7 +114,7 @@ export function togetherOf(info: PieceInfo, state: PieceState, score: Score, sta
     inside,
     theirs,
     tempoPct,
-    keys: tempoPct === 0 && theirs.length === 0,
+    keys: tempoPct === 0 && (back === 'first' || theirs.length === 0),
     seconds: lasts(from, to),
   };
 }
@@ -125,20 +124,31 @@ export function takePart(state: PieceState, id: PartId): PieceState {
   return state.part?.id === id ? state : { ...state, part: { id, pct: 0 } };
 }
 
+/** What a player of the bass listens for. */
+const RING = 'Let each low note ring until the next.';
+
 /** "Phrase 1 is", "Phrases 1 and 2 are", "Phrases 1, 2 and 3 are". */
 export function phrasesAre(indexes: number[]): string {
   const n = indexes.map((i) => i + 1);
   return n.length === 1 ? `Phrase ${n[0]} is` : `Phrases ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]} are`;
 }
 
-/** What to say before it is played. `closing` is the end of a visit, when it is the piece as it stands today. */
-export function togetherCopy(t: Together, closing: boolean, sound?: string): { title: string; prompt: string } {
+/**
+ * What to say before it is played. `at` is where in the visit it comes: it
+ * opens a piece, it opens a first day back, or it closes the visit, when it is
+ * the piece as it stands today.
+ */
+export function togetherCopy(t: Together, at: 'open' | 'back' | 'close', how: { sound?: string; byEar?: boolean } = {}): { title: string; prompt: string } {
   const name = PART_NAME[t.part];
   const stretch = t.whole ? 'The whole piece' : `Measures ${t.from + 1} to ${t.to + 1}`;
-  const manner = t.tempoPct > 0 ? 'There is a beat now, and the music does not wait. Keep going through any slip.' : 'The app plays the rest, and waits where you wait.';
+  if (how.byEar) return { title: `You play ${name}`, prompt: `Take your time, and hear the rest in your head.${t.part === 'bass' ? ` ${RING}` : ''}` };
+  if (at === 'back') return { title: `First, ${t.whole ? 'the whole piece' : `measures ${t.from + 1} to ${t.to + 1}`} with the app`, prompt: `You play ${t.theirs.length > 0 ? `what is yours, and ${name} in the rest` : name}. The app waits where you wait, and nothing is counted.` };
+  const manner = t.tempoPct > 0 ? 'It counts you in, and then the music does not wait. Keep going through any slip.' : 'The app plays the rest, and waits where you wait.';
   if (t.theirs.length > 0) return { title: `${stretch}, with the app`, prompt: `${phrasesAre(t.theirs)} all yours. In the rest you play ${name}. ${t.tempoPct > 0 ? 'There is a beat, so keep going.' : 'The app waits where you wait.'}` };
-  if (closing) return { title: `${stretch}, to end on`, prompt: `You play ${name}. ${manner}` };
-  return { title: `You play ${name}`, prompt: sound && t.tempoPct === 0 ? `${manner} ${sound}` : manner };
+  if (at === 'close') return { title: `${stretch}, to end on`, prompt: `You play ${name}. ${manner}` };
+  // What the whole of it should sound like is mostly the app's to do. A bass has one thing to do, and that is to last.
+  const listen = t.part === 'bass' ? RING : how.sound;
+  return { title: `You play ${name}`, prompt: listen && t.tempoPct === 0 ? `${manner} ${listen}` : manner };
 }
 
 /** Did it go well enough for the next step? A beat that does not wait is judged gently: getting to the end is what counts. */
@@ -148,18 +158,26 @@ function wentWell(t: Together, result: FlowResult): boolean {
   return t.tempoPct === 0 ? result.accuracy >= 0.88 - room : result.accuracy >= 0.8 - room && result.onTime >= 0.5;
 }
 
-/** The beat to play it to, from the pace the learner kept without one. */
+/** Under this share of the written tempo the keys are still being found, and a beat would only run ahead of them. */
+const READY_FOR_A_BEAT = 0.5;
+
+/** The beat to play it to, from the pace the learner kept without one. 0 where it is too early for one. */
 function beatFrom(result: FlowResult): number {
+  if (result.pace !== null && result.pace < READY_FOR_A_BEAT) return 0;
   const kept = Math.round((result.pace ?? 0) * 20) * 5;
   return Math.max(SLOWEST, Math.min(QUICKEST, kept));
 }
 
-/** Take in how it went: what to play next time, and what to say. `more` is whether the same is played again now. */
+/**
+ * Take in how it went: what to play next time, and what to say. `more` is
+ * whether the same is played again now, and `beat` whether a beat may come
+ * with it today.
+ */
 export function applyTogether(
   state: PieceState,
   t: Together,
   result: FlowResult,
-  how: { closing: boolean; more: boolean },
+  how: { closing: boolean; more: boolean; beat?: boolean },
   today: string = dayKey(),
 ): { state: PieceState; went: boolean; message: string } {
   const went = wentWell(t, result);
@@ -186,7 +204,7 @@ export function applyTogether(
     message =
       t.tempoPct > 0
         ? `Steady, and ${name} held. ${how.more ? 'Once more, a little quicker.' : 'Now the rest of it, a phrase at a time.'}`
-        : `${reach}, and ${name} was you. ${how.more ? 'Now the same with a slow beat.' : 'Now the rest of it, a phrase at a time.'}`;
+        : `${reach}, and ${name} was you. ${!how.more ? 'Now the rest of it, a phrase at a time.' : pct > 0 && how.beat !== false ? 'Now the same with a slow beat.' : 'Once more the same way, and let it flow a little more.'}`;
   } else {
     message =
       t.tempoPct > 0

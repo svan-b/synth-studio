@@ -7,6 +7,12 @@ import { currentStage, getPiece, isBookPiece, leansOn, pieceInfo, pieceScore } f
 import { notAttempted, type FlowResult, type Take } from '@/lib/piano/engine/flow';
 import {
   applyResult,
+  backMessage,
+  backTask,
+  eased,
+  firstDayBack,
+  gentleTask,
+  isAwaited,
   isKept,
   isSecure,
   newPieceState,
@@ -48,9 +54,10 @@ function later(aim: Aim): string {
 
 /**
  * Why the whole piece is on the stand with the app playing the rest: it opens
- * a piece that is ahead of the learner, it closes a visit, or they asked for it.
+ * a piece that is ahead of the learner, it opens a first day back, it closes a
+ * visit, or they asked for it.
  */
-type Joint = 'open' | 'close' | 'asked';
+type Joint = 'open' | 'back' | 'close' | 'asked';
 
 /** The most times it is played before the first phrase is taken up, and how long it may last for a second time. */
 const OPENINGS = 2;
@@ -104,10 +111,14 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   // A piece that leans on lessons still ahead is not opened with a play through that could only show what is missing.
   // They play a part of it and the app the rest, or by microphone, where the app cannot, it starts at its first phrase.
   const beyond = leansOn(pieceId).some((id) => !lessons[id]?.done);
+  const byEar = inputMode === 'listen';
+  const parts = useMemo(() => sharedParts(info, full), [full, info]);
   const [state, setState] = useState<PieceState>(() => {
     const now = stored ?? newPieceState(info);
-    return beyond && inputMode === 'listen' && trialPending(now) ? skipTrial(now) : now;
+    return beyond && byEar && parts.length === 0 && trialPending(now) ? skipTrial(now) : now;
   });
+  // The first day at the piano after a week or more. A piece they know something of opens with all of it, and the rest of that day is gentle.
+  const [back, setBack] = useState<'first' | 'later' | null>(() => (firstDayBack(usePiano.getState().days) ? (isAwaited(stored) ? 'first' : 'later') : null));
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState<Stage>('play');
   const stageRef = useRef<Stage>('play');
@@ -128,7 +139,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const kept1 = useRef(false);
   /** Whether this visit has graded the review of a learned piece yet. */
   const graded = useRef(false);
-  const [ending, setEnding] = useState<'time' | 'kept' | 'aim'>('time');
+  const [ending, setEnding] = useState<'time' | 'enough' | 'kept' | 'aim'>('time');
   // Once a piece is learned there is more to do with it than play it through: what is being worked on now, and how often it was tried.
   const [aim, setAim] = useState<Aim | null>(null);
   const [aimDone, setAimDone] = useState<Aim | null>(null);
@@ -153,13 +164,17 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     [],
   );
 
-  const task: Task | null = useMemo(() => nextTask(info, state), [info, state]);
+  const task: Task | null = useMemo(() => {
+    if (back === 'first') return backTask(info, state);
+    const next = nextTask(info, state);
+    return back && next ? gentleTask(state, next) : next;
+  }, [back, info, state]);
 
-  // The whole piece as they would play it now, with the app taking the rest. Not through a microphone, which would hear the app.
-  const level = currentStage((id) => lessons[id]?.done === true);
-  const parts = useMemo(() => sharedParts(info, full), [full, info]);
-  const share = useMemo(() => (inputMode === 'listen' ? null : togetherOf(info, state, full, level)), [full, info, inputMode, level, state]);
-  const [joint, setJoint] = useState<Joint | null>(() => (share && trialPending(state) && beyond ? 'open' : null));
+  // The whole piece as they would play it now, with the app taking the rest. Through a microphone the app would hear itself,
+  // so there it is only how a piece ahead of them begins: its lowest line by itself, with the rest in their head.
+  const level = byEar ? 1 : currentStage((id) => lessons[id]?.done === true);
+  const share = useMemo(() => togetherOf(info, state, full, level, undefined, back), [back, full, info, level, state]);
+  const [joint, setJoint] = useState<Joint | null>(() => (!share ? null : back === 'first' && !byEar ? 'back' : trialPending(state) && beyond ? 'open' : null));
   const together = joint && !free && !aim ? share : null;
   /** How often it has been played to open the piece, and whether it is played again before the phrases begin. */
   const openings = useRef(0);
@@ -168,10 +183,12 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const worked = useRef(false);
   const due = useRef(false);
   const closed = useRef(false);
+  /** One spot would not come today, however it was tried. The visit is brought to its close, and it waits for tomorrow. */
+  const enough = useRef(false);
 
   const trial = !free && !together && task?.scope.type === 'trial';
   const aims = useMemo(() => openAims(info, state, { lessons, midi: inputMode === 'midi' }), [info, inputMode, lessons, state]);
-  const words = aim ? aimCopy(aim, info) : together ? togetherCopy(together, joint === 'close', info.sound) : null;
+  const words = aim ? aimCopy(aim, info) : together ? togetherCopy(together, joint === 'close' ? 'close' : joint === 'back' ? 'back' : 'open', { sound: info.sound, byEar }) : null;
   // Someone who cannot read the page yet is shown the keys the first time through each step, and finds them alone after that.
   const readsPage = readsStaff(lessons);
 
@@ -285,20 +302,26 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
       return;
     }
     const elapsed = (performance.now() - startedAt.current) / 60000;
-    const stop = () => {
+    const stop = (why: 'time' | 'enough' = 'time') => {
+      enough.current = false;
       warned.current = true;
       setJoint(null);
-      setEnding('time');
+      setEnding(why);
       setStage('timeup');
     };
     let next = joint;
-    if (joint === 'open' && !again.current) next = null;
+    if (joint === 'back' || (joint === 'open' && !again.current)) next = null;
     if (joint === 'close') {
       closed.current = true;
       next = null;
+      if (enough.current) return stop('enough');
       if (minutes !== undefined && !warned.current) return stop();
     }
-    if (next === null && !aim && !free && share && worked.current) {
+    if (enough.current && next === null && !aim && !free) {
+      if (!share || byEar || closed.current) return stop('enough');
+      next = 'close';
+    }
+    if (next === null && !aim && !free && share && !byEar && worked.current) {
       // The visit ends on the whole piece, while there is still time for it. With no time set, it comes as each phrase is made secure.
       const time = minutes !== undefined ? !closed.current && !warned.current && elapsed >= minutes - closingMinutes(share) && elapsed < minutes + 1 : due.current;
       if (time) next = 'close';
@@ -308,7 +331,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setJoint(next);
     setStage('play');
     setRun((r) => r + 1);
-  }, [aim, aimDone, aims, free, joint, minutes, share]);
+  }, [aim, aimDone, aims, byEar, free, joint, minutes, share]);
   // A reply moves on by itself after a while, and by then more may be known than when it went up.
   const onward1 = useRef(proceed);
   onward1.current = proceed;
@@ -395,7 +418,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   /** On from a closing screen, for one who is not done yet. What was worked on is behind them, so the piece is played as it is. */
   const goOn = useCallback(() => {
     // Out of time is not out of tries, so what was being worked on goes on.
-    if (ending !== 'time') {
+    if (ending === 'kept' || ending === 'aim') {
       setAimDone(null);
       aimTries.current = AIM_TRIES;
     }
@@ -422,7 +445,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
       const out = applyResult(info, state, task, result);
       setState(out.state);
       setPiece(pieceId, out.state);
-      if (task.scope.type !== 'trial') worked.current = true;
+      setBack((b) => b && 'later');
+      if (out.verdict.enough) enough.current = true;
+      if (task.scope.type !== 'trial' && task.scope.type !== 'back') worked.current = true;
       if (task.scope.type === 'section' && isSecure(info, out.state, task.scope.index)) due.current = true;
       if (!out.verdict.learned && !state.learned && (task.scope.type === 'trial' || task.scope.type === 'whole')) keep(result, out.verdict.passed);
       // A learned piece's review is graded once a visit, on its first whole play through: that is the honest
@@ -432,7 +457,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         reviewCard(`piece:${pieceId}`, out.verdict.passed ? outcomeFromAccuracy(result.accuracy, result.clean) : 'again');
       }
       // A first play through that was stopped early is not a score to be shown.
-      const stats = task.scope.type === 'trial' && result.cutShort ? '' : statsLine(result);
+      const stats = task.scope.type === 'back' || (task.scope.type === 'trial' && result.cutShort) ? '' : statsLine(result);
       setVerdict({ v: out.verdict, stats });
       if (out.verdict.learned) {
         addCards([`piece:${pieceId}`]);
@@ -518,14 +543,17 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         const closing = joint === 'close';
         if (joint === 'open') openings.current += 1;
         const time = minutes === undefined || (performance.now() - startedAt.current) / 60000 < minutes;
-        const more = joint === 'asked' || (joint === 'open' && time && openings.current < OPENINGS && together.seconds <= OPEN_TWICE);
+        const more = joint === 'asked' || (joint === 'open' && !byEar && time && openings.current < OPENINGS && together.seconds <= OPEN_TWICE);
         again.current = more;
-        const out = applyTogether(state, together, result, { closing, more });
-        setState(out.state);
-        setPiece(pieceId, out.state);
+        const out = applyTogether(state, together, result, { closing, more, beat: back === null });
+        // On a first day back the piece goes on a step easier than it was left.
+        const after = back === 'first' ? eased(info, out.state) : out.state;
+        setState(after);
+        setPiece(pieceId, after);
+        setBack((b) => b && 'later');
         if (together.whole) keep(result, out.went);
         if (out.went) instrument.chime();
-        setVerdict({ v: { passed: out.went, plain: !out.went, message: out.message, learned: false }, stats: closing ? '' : statsLine(result) });
+        setVerdict({ v: { passed: out.went, plain: !out.went || joint === 'back', message: joint === 'back' ? backMessage(info, out.state, after) : out.message, learned: false }, stats: '' });
         // There is something to hear back, so nothing moves on until the learner does.
         setStage('verdict');
         return;
@@ -577,7 +605,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         judge(result);
       }
     },
-    [aim, free, info, joint, judge, keep, keepRecording, minutes, modelOnce, pieceId, session, setPiece, setProfile, state, task, together],
+    [aim, back, byEar, free, info, joint, judge, keep, keepRecording, minutes, modelOnce, pieceId, session, setPiece, setProfile, state, task, together],
   );
 
   /** The learner says the piece is new. So they play a part of it that fits, with the app, and then it is taught from its beginning. */
@@ -661,6 +689,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   }, [aim, minutes, onClose, session]);
 
   const way: Way = free ? { kind: 'own' } : aim ? { kind: 'aim', id: aim } : together ? { kind: 'part', id: together.part } : { kind: 'coach' };
+  // Until the lesson that explains it, a beat comes with a word on what it does.
+  const asks = task && task.mode === 'tempo' && !lessons['steady-beat']?.done ? 'It counts you in, and you play along with the clicks. Keep going even if a note slips.' : task?.prompt;
   const title = free ? 'Your own practice' : modelOnce ? 'Listen' : (words?.title ?? task?.title ?? '');
   const prompt = free
     ? 'You choose what to play. The coach waits until you switch back.'
@@ -670,7 +700,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         : aim === 'shape'
           ? 'Hear each phrase grow and settle. Then it is your turn again.'
           : (info.sound ?? 'Hear how it goes, then it is your turn again.')
-      : (words?.prompt ?? task?.prompt ?? '');
+      : (words?.prompt ?? asks ?? '');
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-mc-bg mc-safe-top mc-safe-bottom">
@@ -727,9 +757,11 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         </div>
       ) : stage === 'timeup' ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
-          <h2 className="mc-fade-up font-mc-serif text-5xl">{ending === 'time' ? 'A good place to stop' : aimDone ? aimCopy(aimDone, info).done : 'Still yours'}</h2>
+          <h2 className="mc-fade-up font-mc-serif text-5xl">{ending === 'time' || ending === 'enough' ? 'A good place to stop' : aimDone ? aimCopy(aimDone, info).done : 'Still yours'}</h2>
           <p className="mc-fade-up max-w-2xl text-[1.3rem] leading-relaxed text-mc-muted">
-            {ending !== 'time'
+            {ending === 'enough'
+              ? 'That is enough of this one for today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'
+              : ending !== 'time'
               ? aimDone
                 ? `${AFTER[aimDone]} ${aims.length > 0 ? `Next time ${later(aims[0])}.` : 'There is nothing left to add but the pleasure of playing it.'}`
                 : 'This piece is safe in your fingers. It will come back now and then, so that it stays there.'
@@ -747,7 +779,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
               </Button>
             )}
             <Button variant="soft" size="lg" onClick={goOn} hint={hints.bottom}>
-              {ending === 'time' ? 'Keep going' : 'Play it again'}
+              {ending === 'time' || ending === 'enough' ? 'Keep going' : 'Play it again'}
             </Button>
             <Button size="lg" onClick={finish} className="min-w-[240px]" hint={hints.top}>
               {session ? onward : 'Finish'}

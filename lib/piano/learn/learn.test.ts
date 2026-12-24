@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyResult,
+  backTask,
   cleanPass,
   defaultSections,
   diagnose,
+  eased,
+  firstDayBack,
+  gentleTask,
+  isAwaited,
+  isKept,
   newPieceState,
   nextTask,
   passes,
@@ -171,6 +177,44 @@ describe('practice coach', () => {
     expect(nextTask(info, state)!.scope).toEqual({ type: 'section', index: 0 });
   });
 
+  it('does not ask for a trouble spot in the same way for ever', () => {
+    const hand = (h: 'R' | 'L', n: number) => timed(new Array(n).fill(0), { hand: h });
+    const miss = result({ accuracy: 0.5, wrongNotes: 3, clean: false, detail: [...hand('R', 2), ...hand('L', 4)], wrong: [] });
+    let state: PieceState = { ...begun(), focus: { from: 2, to: 2, left: 2, hands: ['R', 'L'] } };
+    const said: string[] = [];
+    const tryIt = (r: FlowResult) => {
+      const out = applyResult(info, state, nextTask(info, state)!, r);
+      state = out.state;
+      said.push(out.verdict.message);
+      return out.verdict;
+    };
+    tryIt(miss);
+    tryIt(miss);
+    tryIt(miss);
+    // No sentence twice, and the third miss makes it smaller: the hand with more to play, by itself.
+    expect(new Set(said).size).toBe(3);
+    expect(said[2]).toBe('Let us make it smaller. The left hand alone.');
+    expect(state.focus).toMatchObject({ hands: ['L'], left: 2, misses: 0 });
+    expect(nextTask(info, state)!.title).toBe('Measure 3 on its own, left hand');
+    // That hand comes right, and the two are put together again where the spot came from.
+    const half = { ...state };
+    tryIt(result());
+    tryIt(result());
+    expect(said[said.length - 1]).toBe('The left hand has it now. Back to the phrase.');
+    expect(state.focus).toBeNull();
+    // Or it does not, and then it is left for another day.
+    state = half;
+    const one = result({ accuracy: 0.5, wrongNotes: 3, clean: false, detail: hand('L', 4) });
+    tryIt(one);
+    tryIt(one);
+    expect(tryIt(one).enough).toBe(true);
+    expect(state.focus).toBeNull();
+    // Slips in one hand decide which hand it is.
+    state = { ...begun(), focus: { from: 2, to: 2, left: 2, hands: ['R', 'L'], misses: 2 } };
+    tryIt({ ...miss, wrong: [{ measure: 2, midi: 62, expected: [60], hand: 'R' }] });
+    expect(state.focus).toMatchObject({ hands: ['R'] });
+  });
+
   it('steps the tempo down after two poor tries with the beat', () => {
     let state = begun();
     state.sections[0].rung = 5;
@@ -278,6 +322,63 @@ describe('practice coach', () => {
     // The same 88 percent is a pass on the way up.
     const lower = { ...begun(), sections: [{ rung: 4, streak: 0, fails: 0 }, { rung: 0, streak: 0, fails: 0 }] };
     expect(applyResult(info, lower, nextTask(info, lower)!, nearly).verdict.passed).toBe(true);
+  });
+
+  it('knows a first day back, and which pieces are waiting to be heard again', () => {
+    expect(firstDayBack({ '2026-03-01': {}, '2026-03-02': {} }, '2026-03-08')).toBe(false);
+    expect(firstDayBack({ '2026-03-01': {}, '2026-03-02': {} }, '2026-03-09')).toBe(true);
+    // Still so later that day, with some practice done, and not on the day after.
+    expect(firstDayBack({ '2026-03-02': {}, '2026-03-09': {} }, '2026-03-09')).toBe(true);
+    expect(firstDayBack({ '2026-03-02': {}, '2026-03-09': {} }, '2026-03-10')).toBe(false);
+    expect(firstDayBack({}, '2026-03-09')).toBe(false);
+    const known = { ...begun(), lastOn: '2026-03-02' };
+    expect(isAwaited(known, '2026-03-09')).toBe(true);
+    expect(isAwaited({ ...known, lastOn: '2026-03-09' }, '2026-03-09')).toBe(false);
+    // One that was never played has a first play through coming, and nothing to be heard again.
+    expect(isAwaited(undefined, '2026-03-09')).toBe(false);
+    expect(isAwaited({ ...known, trial: 'pending' }, '2026-03-09')).toBe(false);
+  });
+
+  it('opens a first day back with the music as far as they had come, judges nothing, and goes on a step easier', () => {
+    const state: PieceState = { ...begun(), sections: [{ rung: 6, streak: 0, fails: 0 }, { rung: 4, streak: 1, fails: 1 }] };
+    const task = backTask(info, state);
+    expect(task).toMatchObject({ mode: 'wait', from: 0, to: 7, hands: ['R', 'L'], scope: { type: 'back' } });
+    // However it went.
+    const out = applyResult(info, state, task, result({ accuracy: 0.4, wrongNotes: 9, clean: false }), '2026-03-09');
+    expect(out.verdict).toMatchObject({ plain: true, learned: false });
+    expect(out.verdict.message).toBe('Good to hear it again. Now a little of it, a step easier than you left it.');
+    // The phrase they were at goes from a slow beat to no beat. The one that is theirs stays theirs.
+    expect(out.state.sections.map((s) => s.rung)).toEqual([6, 3]);
+    expect(nextTask(info, out.state)).toMatchObject({ mode: 'wait', scope: { type: 'section', index: 1 }, have: 0 });
+    // Before the second phrase was begun it is only the first that is played.
+    expect(backTask(info, { ...state, sections: [{ rung: 4, streak: 0, fails: 0 }, { rung: 0, streak: 0, fails: 0 }] })).toMatchObject({ from: 0, to: 3 });
+  });
+
+  it('eases the whole piece by one tempo, and never past its beginning', () => {
+    const secure = begun().sections.map((s) => ({ ...s, rung: 6 }));
+    const at = (wholeRung: number, more: Partial<PieceState> = {}): PieceState => ({ ...begun(), sections: secure, joined: 1, wholeRung, wholeStreak: 1, ...more });
+    expect(eased(info, at(2))).toMatchObject({ wholeRung: 1, wholeStreak: 0 });
+    expect(eased(info, at(0))).toMatchObject({ wholeRung: 0 });
+    // One that had slipped before they went away is won back from a tempo lower.
+    expect(nextTask(info, eased(info, at(2, { learned: true })))).toMatchObject({ tempoPct: 85 });
+    // A step for a hand they have already is not one to go back to.
+    const knows: PieceState = { ...begun(), sections: [{ rung: 3, streak: 0, fails: 0, knows: 'L' }, { rung: 0, streak: 0, fails: 0 }] };
+    expect(eased(info, knows).sections[0].rung).toBe(1);
+    expect(eased(info, begun()).sections[0].rung).toBe(0);
+  });
+
+  it('plays a learned piece a little slower on a first day back, and holds no slip against it', () => {
+    const state: PieceState = { ...begun(), learned: true, learnedOn: '2026-01-05', wholeRung: 3, joined: 1, lastOn: '2026-02-20' };
+    expect(backTask(info, state)).toMatchObject({ from: 0, to: 7, title: 'First, all of it in your own time' });
+    const heard = applyResult(info, state, backTask(info, state), result(), '2026-03-09');
+    expect(isKept(heard.state)).toBe(true);
+    const task = gentleTask(heard.state, nextTask(info, heard.state)!);
+    expect(task).toMatchObject({ mode: 'tempo', tempoPct: 85, scope: { type: 'whole' } });
+    const slip = applyResult(info, heard.state, task, result({ mode: 'tempo', accuracy: 0.6, clean: false }), '2026-03-09');
+    expect(isKept(slip.state)).toBe(true);
+    expect(slip.verdict.message).not.toMatch(/rusty/i);
+    // On any other day the same miss brings it back into practice.
+    expect(isKept(applyResult(info, heard.state, nextTask(info, heard.state)!, result({ mode: 'tempo', accuracy: 0.6, clean: false }), '2026-03-10').state)).toBe(false);
   });
 
   it('keeps the day a piece was first learned when it goes rusty and comes back', () => {
