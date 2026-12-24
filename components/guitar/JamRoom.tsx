@@ -31,7 +31,7 @@ import { useGuitar } from '@/lib/guitar/learn/store';
 import { hasShape, playedStrings, sayChord, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
 import { clamp } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
-import { useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
+import { micTrouble, useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
 import { Players, useStage } from './Players';
 import { dayInks, litInks } from './Sleeve';
 import { Cue, Strip, Turn, useBeat, useTrade, type Beat } from './Solo';
@@ -661,11 +661,11 @@ function Listen({
 
 function MicAsk({ status, openMic }: { status: ListenStatus; openMic: () => void }) {
   if (status.state === 'denied')
-    return <p className="os-say max-w-2xl">The microphone is switched off for this app, so they cannot hear you. Turn it on in the iPad&apos;s Settings, under Privacy and Security, Microphone. Or choose the chords yourself, below.</p>;
+    return <p className="os-say max-w-2xl">{micTrouble(status)} Or choose the chords yourself, below.</p>;
   return (
     <>
       <h1 className="os-poster max-w-[14ch] text-[5.6rem] portrait:text-[4.8rem]">Strum a few chords</h1>
-      <p className="os-say max-w-2xl">Any chords you like. Go round them twice, and the band joins in.</p>
+      <p className="os-say max-w-2xl">{micTrouble(status) ?? 'Any chords you like. Go round them twice, and the band joins in.'}</p>
       <button onClick={openMic} className="mt-3 flex h-[4.5rem] items-center gap-3 rounded-full bg-os-ink px-10 text-[1.45rem] font-semibold text-os-bg active:opacity-80">
         <Icon.Mic size={24} />
         {status.state === 'starting' ? 'Starting' : status.state === 'error' ? 'Try again' : 'Let them hear me'}

@@ -22,7 +22,7 @@ import { clearTakes, exportTake, loadTake, playTake } from '@/lib/guitar/learn/t
 import { isNative, onRemindersOff, setReminder, shareFile } from '@/lib/guitar/native/bridge';
 import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
-import { useDeviceVolume, useListening, useToday } from './hooks';
+import { micTrouble, useDeviceVolume, useListening, useToday } from './hooks';
 import { SongChoice } from './Songbook';
 import Tuner from './Tuner';
 import { Button, Card, Icon, Pill, ProgressBar, Ring, Segmented, Toggle } from './ui';
@@ -207,8 +207,7 @@ function TimingCheck({ onDone }: { onDone: (outcome: TimingOutcome) => void }) {
     setState('opening');
     start();
   };
-  if (state !== 'idle' && ask && status.state === 'denied')
-    return <span className="max-w-xs text-[1.05rem] text-os-muted">The microphone is switched off for this app. Turn it on in the iPad&apos;s Settings, under Privacy and Security, Microphone.</span>;
+  if (state !== 'idle' && ask && micTrouble(status)) return <span className="max-w-xs text-[1.05rem] text-os-muted">{micTrouble(status)}</span>;
   return (
     <Button size="sm" variant="soft" disabled={state !== 'idle'} onClick={go}>
       {state === 'running' ? 'Four clicks, then strum' : state === 'opening' ? 'Getting ready' : 'Run the timing check'}
@@ -503,7 +502,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
         {(
           [
             ['method', 'How the app teaches', 'Each choice, the studies behind it, and how strong the evidence is.'],
-            ['credits', 'Who to thank', 'The people whose drums, bass, type and open data are in the app.'],
+            ['credits', 'Who to thank', 'The people whose drums, bass, voice, type and open data are in the app.'],
           ] as Array<[View, string, string]>
         ).map(([to, title, text]) => (
           <button key={to} onClick={() => onGo(to)} className="flex w-full items-center gap-4 py-5 text-left active:opacity-70">

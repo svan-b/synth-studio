@@ -4,20 +4,29 @@ A guitar teacher for an acoustic guitar and an iPad on a stand. It lives at `/gu
 
 ## What it does
 
+- **Music in the first minute.** The app opens on a guitar drawn on the glass. Strum it with a finger, and after a few strums a band joins in. The first lesson then does the same with the real guitar: one finger, one chord, and a piece with a band.
 - **Listens through the microphone.** No cable, no pickup. It hears single notes, every strum, and the chord in a strum, and has a tuner that takes you string by string.
-- **A course in six stages**, 24 short lessons: holding and tuning the guitar, a first chord on day one and a first song in the first week, strumming patterns and waltz time, the campfire chords, tab and melodies, fingerpicking, and then the first barre chord, the blues, chords by ear and a song of your own.
-- **A songbook of 85 songs**: the 24 the course teaches with, and 61 more on shelves. Old songs that belong to everyone, with their tunes and words. New songs written for this app in the sound of the records of the learner's youth. Jams, the few rounds of chords that sit under hundreds of songs. Pieces and riffs, short things that sound like something, to play round and round. The songbook leads with a short list of songs ready tonight, names the one chord that would open each of the next ones, and puts the songs of the learner's own youth first. Any song whose chords you know is open to you. Today offers three songs ready to start, from different shelves, to a learner with no song of their own under way, and the one chosen comes up in every session until it is theirs.
-- **A band to play along with.** Bass and drums behind the learner, and the song's tune over their chords on a soft pipe, at a speed that suits their hands and with the microphone closed so the band can play at full strength. It is there from the first day: every lesson that brings a strummed song ends by playing it with the band. The band never stops, and a learner who loses their place joins in again at the next bar. Nothing is judged. How it went is the learner's own word at the end, and it sets what the band offers next time: more of the strum, or more speed, or a little less of either. Playing a song with a strum on every beat, at three quarters of its speed or more, puts it on their set list. The tune can be switched off for those who would rather sing it.
+- **Small chords first.** Every chord starts with a finger or two on the thin strings, so there are three chords on the first day and a shelf of songs by the third. The same fingers stay in place when the chord's own lesson brings the rest of it. Any chord can be held small or full, anywhere in the app, whenever the learner likes. See *Small chords* below.
+- **A course of 44 short lessons.** The core course has 27 in six stages: first sounds, strumming, the campfire chords, melodies and tab, fingerpicking, and going further, which ends with a concert of your own songs. After it come four roads to take in any order: the sound of the records, taking a solo, a guitar on its own, and up the neck.
+- **Any song you own.** Play a record in the room, or open a recording from Files, and the app writes out its chords, puts a capo where the learner's own chords will play it, and teaches it like any other song. The record itself plays along, slowed down with its pitch kept. Any bar can be put right with a touch. The recording never leaves the iPad. See *The ear for records* below.
+- **A songbook of 104 songs**: the 41 that belong to the course and its roads, and 63 more on shelves. Old songs that belong to everyone, with their tunes and words. New songs written for this app in the sound of the records of the learner's youth. Jams, the few rounds of chords that sit under hundreds of songs. Pieces and riffs, short things that sound like something, to play round and round. Each song has a sleeve of its own, drawn from its chords. The songbook leads with a short list of songs ready tonight, names the one chord that would open each of the next ones, and puts the songs of the learner's own youth first.
+- **A band to play along with.** A recorded drum kit and bass behind the learner, and the song's tune over their chords on a soft pipe, at a speed that suits their hands and with the microphone closed so the band can play at full strength. It is there from the first day: every lesson that brings a song ends by playing it with the band. The band never stops, and a learner who loses their place joins in again at the next bar. Nothing is judged. How it went is the learner's own word at the end, and it sets what the band offers next time. A voice can call out each chord just before it comes.
+- **The Jam.** Strum any chords you like, round and round. Once they have come round twice the band joins in, in your key and at your speed. Change the style, the speed or a chord, and it follows from the next bar. Then take a solo over it, on five notes that all sound right. A jam can be kept as a song.
+- **A teacher you can hear.** The app reads out what to do and how it went, in a natural voice that comes with it, so the learner's eyes can stay on their hands. It is quiet while they play. See *The voice* below.
+- **A hand on the neck.** A drawn hand holds any chord, goes along through any change, and says what a teacher would: which finger stays, which one slides, and when the whole shape moves over.
+- **Your key.** Sing one low note and one high one, and every song with a tune says which fret the capo goes on for your voice.
+- **A concert.** Choose three songs and an evening. There is a poster to send, the last week rehearses the bill, and the night itself has a door, applause and a bow.
 - **Speed loops.** A short piece played round and round, a few beats a minute faster after each clean time, with the best speed kept. The first time, the notes are learned with no click at all.
-- **Songs of your own.** The songbook cannot hold every song a person loves, and it must not copy songs that belong to someone else. So a learner can write in a song from music they own, its chords bar by bar with the words under them, or a tune as tab, or load a file of such songs. They are kept on the iPad only, and play like any other song.
-- **Chord changes practised as changes.** Most beginners can hold a chord. What stops a song is getting to the next one in time. So new chords come with back and forth changes, and an exercise counts clean changes in a minute and keeps your best for each pair.
+- **Songs written in by hand.** A learner can also write in a song from music they own, its chords bar by bar with the words under them, or a tune as tab, or load a file of such songs. Songs of the learner's own are kept on the iPad only. The songbook must not copy songs that belong to someone else.
+- **Chord changes practised as changes.** Most beginners can hold a chord. What stops a song is getting to the next one in time. So new chords come with back and forth changes, and an exercise counts clean changes in a minute and keeps your best for each pair. The You page shows each change getting quicker over the weeks.
 - **A practice coach for songs.** First the chord changes in your own time, since the music waits for you. Then the whole song with one strum a bar, then a strum on every beat, then the song's own strum, and speed last of all. The beat is set from how long the learner's own changes take. A change that keeps catching is taken out, practised on its own, and put back. See *How a song is learned* below.
 - **Feedback that says what to fix.** Which chord a strum sounded like when it was not the one asked for, which strings did not ring, changes that came late, and strums that rushed ahead of the click.
 - **Each new chord checked one string at a time**, so a muted string is told apart from a wrong note.
 - **Hear yourself.** The first time through each learned song is recorded and kept, with your latest, to play back or send to family.
 - **Exercises**: a chord check from names (spaced review), one minute changes, strumming with the click, and ear training.
-- **A daily session** sized to the time you have. It starts by tuning up, brings the new lesson early, gives most of the time to songs, and ends on a set: two to four songs the learner can already get through, one after another with the band, the ones left longest first. Once there is a song to end on, time for at least one is kept from the start of the day, so a full day has a shorter set and not none. Two songs are in hand at a time and take turns, the one nearest to being theirs and the newest. While songs pile up, lessons leave a day or two for them, and never more than three.
-- **Made to keep you playing.** The week shows the days you played, not a run of days that one missed day would wipe out. After a break the app says welcome back and picks up where you were. You choose a time to play, and inside the iPad app a reminder comes at that time on days you have not played yet. Each session ends with what changed, and what tomorrow holds.
+- **A daily session** sized to the time you have, or only five minutes on a full day. It starts by tuning up, brings the new lesson early, gives most of the time to songs, and ends on a set: two to four songs the learner can already get through, one after another with the band, the ones left longest first. Two songs are in hand at a time and take turns, the one nearest to being theirs and the newest. While songs pile up, lessons leave a day or two for them, and never more than three. Every third day a jam takes the place of the exercise.
+- **Made to keep you playing.** The week shows the days you played, not a run of days that one missed day would wipe out. After a break the app says welcome back and picks up where you were. After the first session you choose a time to play, and inside the iPad app a reminder comes at that time on days you have not played yet. Each session ends with what changed, and what tomorrow holds.
+- **For those who have played before.** They say which chords they can play, and the course begins with what is new to them.
 - **A sound check that needs no guitar.** The app plays its guitar, then its click, and you turn the iPad up until each is easy to hear from your chair, with the iPad's own volume shown.
 - **The method page** in the app sets out each teaching choice, the studies behind it, and how strong the evidence is.
 
@@ -41,6 +50,34 @@ The ladder is built around that (`lib/guitar/learn/coach.ts`):
 
 **A delay in the sound is not the learner's.** Through Bluetooth hearing aids or a Bluetooth speaker the click arrives late, and someone playing right with it is late by the same amount on every strum. Taken at its word, that would say their hands are slow and their timing poor. So a run that is right but off by the same amount from end to end counts for nothing the first time (`lib/guitar/learn/delay.ts`). When the next one is off in the same way, the app allows for that much from then on, and says so. It finds its way back by itself too, when the speaker is changed. The timing check in Settings does the same at once.
 
+## Small chords
+
+What stops most people in their first weeks is the hand: a full chord asks three fingers to land together on strings that hurt. So the first shape for G, C, D, E, Em, A, Am and the other common chords is one or two fingers on the three or four thinnest strings (`lib/guitar/music/chords.ts`, `lib/guitar/learn/shapes.ts`). It is the same chord with fewer notes, and it plays any song with the band.
+
+- **Nothing is unlearned.** The fingers of the small chord are ones the full chord keeps, on the same strings and frets. A test holds every small shape to that.
+- **A chord grows with its lesson.** Until then its small shape is shown everywhere, and afterwards the full one. The learner can hold any chord either way, for a song, or for good.
+- **The times are kept apart.** A small G and a full G are not the same change, so the beat is worked out from the shape in the hand. When a chord grows, the first time with the band goes easier on it.
+- **Heard for what it is.** A small chord is meant for the thin strings, but a beginner's strum often takes in all six, and open bass strings that do not belong to the chord then ring along. The check goes by the notes the fingers hold. In recordings pieced together from GuitarSet, 99 percent of small chords strummed as asked were taken as right, near and at arm's length. With one string more it was 93 to 100 percent, and with all six between 55 and 95, depending on the chord. A line at the end of a run says when the thick strings rang along.
+
+There is teaching advice behind this and no study that we know of, and the method page says so.
+
+## The voice
+
+The voice was made ahead of time with Kokoro 82M, an open speech model (Apache licence), and comes with the app as recordings (`public/guitar/voice/`), so it needs no connection and no model on the iPad. Each text of a lesson is one recording. What the coach says is put together from sentences and clauses (`lib/guitar/audio/words.ts`): "One change took longest," and then "G to D." So its lines are written with whatever varies in a clause of its own. A line that no recording says, such as one with the name of a song of the learner's own in it, is left to the voice built into the iPad.
+
+- An instruction is said once for each screen, and the word after a run each time. Nothing is said during a run.
+- A run, an example or the next step waits until the voice has finished. *I am ready* on the main button, or the pedal, cuts it short.
+- On an iPad the microphone steps aside while it speaks, for the reason given under *Sound on an iPad* below. Exercises that listen go on from where they were.
+- With the band, a voice can call each chord a beat before it comes, or two beats where the music goes by quickly. It leaves out the ones that would fall on top of each other.
+
+`scripts/guitar-voice/lines.ts` lists everything there is to say, from the lessons, the songs, the coach's own source and a list for the rooms. `scripts/guitar-voice/make.py` records what is missing and can listen to every recording with a speech recogniser and print the ones that do not sound like their words. When a text changes, run it again:
+
+```bash
+python3 scripts/guitar-voice/make.py MODEL_DIR
+```
+
+Tests hold every line of every lesson, and everything the coach says to the pretend beginners in four weeks, to having its recordings.
+
 ## Made for hands on the guitar
 
 The learner sits with a guitar on the lap and the iPad on a stand about an arm's length away. Both hands are busy, and the eyes move between the fretting hand and the screen. Every playing screen is built around that.
@@ -56,7 +93,7 @@ The learner sits with a guitar on the lap and the iPad on a stand about an arm's
 - **Leaving and coming back.** A lesson closed part way opens at the same step. A session left part way is carried on from the same part later that day, and Today shows it as it was begun, with what was done ticked. Time at the guitar is saved every half minute and whenever the app is put away, so it is never lost and never lands on the wrong day. A run with the click that is cut into by the iPad being put away is dropped, not judged.
 - **Eyes on the music.** While a run with the click is under way, the words at the top step back and only the chord, the next chord, the strum and the bar stay. The chord to play is the largest thing on the screen, the next chord sits beside it and lights up in the beat before the change, and the count in fills the middle of the screen.
 - **The tuner follows the string that is plucked**, so there is nothing to tap between strings, and it says Tighten or Loosen in large words.
-- **Read aloud**, a setting that is off until asked for, speaks each instruction and result in the iPad's own voice. The app does not take its own voice for the guitar, and it does not move on while it is still speaking.
+- **Eyes on the hands.** The voice reads out each instruction and result, and a button at the top of each lesson and song turns it on and off. It is on for new learners. Those who come from an earlier version meet it on a page of what is new.
 
 These choices follow what the best known music apps do well, and what their users complain about. Sheet music readers take page turns from a pedal. Song trainers show the next chord beside the current one, with the strum under it. Tuners find the string by ear. The most common complaint about listening apps is being held on a step the app did not hear right, which is why skipping is always one press away here.
 
@@ -98,8 +135,8 @@ An earlier build opened the microphone once and kept it. Every example was then 
 
 So now (`lib/guitar/input/listen.ts`):
 
-- **Screens that do not listen do not hold the microphone.** Today, Songs, Progress and Settings play at the iPad's ordinary volume, and the orange microphone dot is off.
-- **The microphone steps aside for anything the learner should hear well.** Before an example, a note to tune to, an ear training sound or a recording plays, the microphone is let go and sound is put back to its ordinary strength. This takes about a third of a second. When the sound ends, listening picks up again.
+- **Screens that do not listen do not hold the microphone.** Today, Learn, Songs and You play at the iPad's ordinary volume, and the orange microphone dot is off.
+- **The microphone steps aside for anything the learner should hear well.** Before an example, a note to tune to, an ear training sound, the band, a record or the voice plays, the microphone is let go and sound is put back to its ordinary strength. This takes about a third of a second. When the sound ends, listening picks up again.
 - **Only the click, the count in and the chime play while it is open.** Those are short, bright sounds that carry in the call mode.
 - **The sound check plays each the way it will be heard.** The guitar at the ordinary volume, the click with the microphone open, so each can be set with the volume buttons while it sounds.
 
@@ -112,6 +149,32 @@ On a computer, where none of this applies, the microphone stays open as before. 
 - **Strikes and notes**: onsets from spectral flux, then each new sound is compared with what was ringing just before it, and notes are scored by how well their harmonics explain the new peaks (`lib/guitar/dsp/tracker.ts`). Notes the music expects next get a gentler test, so a right note is confirmed quickly.
 - **Chords**: the app always knows which chord it asked for. A strum's pitch content, read from a longer window once all six strings have sounded, is compared with that chord, with the chord before it, which is the likeliest slip, and with the other chords of the same song, which must fit more clearly to be named (`lib/guitar/dsp/chordmatch.ts`). The check is lenient by design: a chord that is nearly right passes, a chord that only adds one note to the one asked for (A7 for A) is not counted as a mistake, and a chord a fifth above the one asked for (D for G) must win clearly, since the right chord's own harmonics fall on its notes. A retry costs nothing, and Move on is always there.
 - **The click** is pitched between frets, so the detector can tell it from a string, and the app's own demonstrations are ignored while they play. Where the iPad hears it, the click is far louder than the guitar, and a strum right on the click used to be lost under it. So while the click plays, the detector measures what is new away from the click's pitch, and a click counts as a strike too when enough new sound beside it stands clearly above the room.
+
+## The ear for records
+
+The listening above knows what it asked for. A record is another matter, with a singer, a bass, drums and guitars at once and nothing known about any of it. So a second ear listens to whole recordings (`lib/guitar/ear/`). It runs on the iPad, takes a few seconds for a song, and no recording leaves the device.
+
+1. **The notes.** The spectrum is laid out by pitch, the tuning of the record is read off it, and the notes are found that together explain what is there, each with its overtones, after Mauch and Dixon (`chroma.ts`).
+2. **The beat.** A small network taps its foot, and its guesses are read as the one steady row of beats that explains them best, then grouped into bars of four or three (`mel.ts`, `net.ts`, `beats.ts`).
+3. **The chords.** A second small network says which chord each moment sounds like. Then the chords are chosen that fit the sound and the habits of songs at once, bar by bar, with verses that repeat helping one another (`harmony.ts`).
+4. **The chart.** Every place for the capo is tried, and the one that asks least of this learner's hands is taken (`chart.ts`). The chart stays tied to the recording, so the record can play along with it, slowed down with its pitch kept (`lib/guitar/audio/stretch.ts`).
+5. **Put right by hand.** One tap changes a bar's chord, moves the first beat of the bar, or counts twice as fast or half as fast (`edit.ts`).
+
+The two networks were trained for this app, on open data, and hold some eighty thousand numbers between them. The chord network learned from the features and annotations of the McGill Billboard set (CC0). The beat network learned from the spectrograms published with *Beat This!* (CC BY 4.0). On music neither had heard:
+
+| What is measured | Result |
+| --- | --- |
+| Chords, on 69 songs of the Billboard set held out: right, as a share of the time | 88 percent |
+| Beats, on 42 whole songs held out, within 70 milliseconds: F measure | 0.91 |
+| The first beat of the bar, on the same songs | 0.73 |
+| The whole chain from sound to chart, on 50 made up pieces from the AAM set: chords right | 89 percent |
+| and beats, F measure | 0.82, or 0.92 where counting twice as fast or half as fast is allowed |
+
+So a chart is a good first draft and not the last word, which is what the app says too. It knows major and minor chords only: a seventh is written as its plain chord. It counts in fours and threes.
+
+**The Jam** uses the same ear on somebody strumming (`lib/guitar/jam/`). The last seven seconds are listened to again with each new strum, and the shortest round of chords that explains everything so far is believed once it has come back. On 402 strums from GuitarSet the ear named the chord in 93 percent. In 200 pretend jams each, the round was right in every bar for 96 percent of steady players, 84 percent of beginners and 79 percent of shaky ones, and any chord can be put right with a touch while the band plays.
+
+**A learner's sung note** is read by the same pitch detector as the tuner. On 40 notes held by 20 singers it agreed with Praat, the program phoneticians use, on 39.
 
 ## Evaluation on real guitars
 
@@ -169,28 +232,29 @@ Two more checks go with it. Two weeks are played through a pretend Bluetooth spe
 REPORT=1 HANDS=slow npx vitest run lib/guitar/dev/beginner.test.ts
 ```
 
-## Checked end to end
-
-The development robot (`?osdebug=1`) plays the app as a learner would, as sound into the listening input, with its strings damped when played again as on a real guitar. With it, all 24 lessons play through, the songs with the band at the end of them included. Songs of every kind (strummed, waltz, six eight, melody, fingerpicked, the blues) go from the first play through to learned, with quick hands and with slow ones. So does one with every strum reaching the app nearly a fifth of a second late, as it would through a Bluetooth speaker. The four exercises run, and a simulated learner goes through several days of sessions, sets with the band, a break, and the welcome back. Progress saved by the version before opens with every lesson, song, review and recording in its place, and a session left part way still there to carry on. The lessons and songs are run with the microphone stepping aside for every example, as it does on an iPad. These runs found real faults that unit tests had not: bass notes in waltz patterns that could never be matched, plain chords taken for their seventh, every known chord compared with every strum, and fingerpicking judged too harshly. The same web app also runs with a stand in for the iPad app's bridge, which checks that listening starts without a tap, progress and reminders reach the app, and the iPad app's self test passes its page half.
+@@END2END@@
 
 ## Code map
 
 ```
 app/guitar/                 route, theme, page shell
-components/guitar/          screens, the tuner, chord pictures, tab, the playing surface
+components/guitar/          screens, the tuner, chord pictures, the hand, tab, the playing surface, sleeves
 lib/guitar/music/           pitches and strings, chord shapes, the score model and text notation
-lib/guitar/audio/           the plucked string model, the engine, metronome, scheduling, the band
+lib/guitar/audio/           the plucked string model, the engine, metronome, scheduling, the band, records slowed down, the voice
 lib/guitar/input/           listening, the note and strike bus
 lib/guitar/dsp/             pitch, note and strike detection, chord matching
+lib/guitar/ear/             whole recordings: their beat, bars and chords, and a chart to play
+lib/guitar/jam/             finding a round of chords in somebody strumming, a band that goes round, notes for a solo
 lib/guitar/engine/          the follower (wait and tempo modes), which records each run
-lib/guitar/learn/           progress store, spaced review, how quick the hands are, coach, planner, milestones, recordings, the songbook, songs of your own
+lib/guitar/learn/           progress store, spaced review, how quick the hands are, how each chord is held, coach, planner, concerts, the singing voice, milestones, recordings, the songbook, songs of your own
 lib/guitar/content/         lessons, songs, the method
 lib/guitar/content/shelves/ the songbook's shelves, and the check every song on them must pass
 lib/guitar/native/          the few calls into the iPad app
 lib/guitar/dev/             a robot guitarist for automated checks, and pretend beginners who play the course through
 ios-guitar/                 the iPad app: web view shell, progress file, recordings, reminders
-public/guitar/              icons, manifest, audio worklet
+public/guitar/              icons, manifest, audio worklet, the band's sounds, the two networks, the voice, applause, the title type
 public/guitar-sw.js         offline cache
+scripts/guitar-voice/       what the voice says, and the program that records it
 scripts/convert_guitarset.py   GuitarSet annotations to one file, for the evaluation
 ```
 
@@ -206,4 +270,4 @@ runs the unit tests, including the listening chain on the app's own synthesised 
 
 ## Credits
 
-Note detection evaluated on GuitarSet, Creative Commons Attribution 4.0. Review scheduling: ts-fsrs. Every song in the app is traditional, in the public domain, or written for it. A song counts as public domain here only when it was published in 1930 or earlier and every named writer died in 1955 or earlier, so it is free in the United States, Canada and Europe alike. Songs still under copyright are never stored in this repository. A learner may write in or load the chords of songs from music they own, and those stay on their own iPad.
+`public/guitar/credits.txt` lists everything in the app that others made, with its licence, and the app shows it in Settings, under Who to thank: the drums (DRSKit by DrumGizmo.org, CC BY 4.0), the bass (FluidR3 by Frank Wen, MIT), the voice (Kokoro 82M by hexgrad, Apache 2.0), the applause (recordings given to the public domain), the data the ear learned from, and the type of the titles (Bricolage Grotesque, SIL Open Font License). Note detection was evaluated on GuitarSet, Creative Commons Attribution 4.0. Review scheduling: ts-fsrs. Every song in the app is traditional, in the public domain, or written for it. A song counts as public domain here only when it was published in 1930 or earlier and every named writer died in 1955 or earlier, so it is free in the United States, Canada and Europe alike. Songs still under copyright are never stored in this repository. A learner may write in or load the chords of songs from music they own, and those stay on their own iPad.

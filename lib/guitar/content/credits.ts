@@ -39,7 +39,7 @@ export const CREDITS: Credit[] = [
   {
     what: 'The ear for your guitar',
     who: 'Checked against GuitarSet, recordings of real acoustic guitars made by the Music and Audio Research Lab at New York University.',
-    terms: 'Used for measuring only. None of it is in the app.',
+    terms: 'Used for measuring only. None of it is in the app',
   },
   {
     what: 'The type',

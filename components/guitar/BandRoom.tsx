@@ -35,7 +35,7 @@ import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { playRecord } from '@/lib/guitar/audio/record';
-import { getSong, plainStrum, simpleStrum, songBacking, songCapo, songFit, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { getSong, plainStrum, simpleStrum, songBacking, songCapo, songChords, songFit, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import { titleSaid } from '@/lib/guitar/content/spoken';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { roomFor } from '@/lib/guitar/learn/hands';
@@ -611,7 +611,7 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
               ))}
             </div>
           </div>
-          {!tune && (
+          {!tune && songChords(songId).length > 1 && (
             <div>
               <div className="text-[1.15rem] font-semibold">A voice that calls the chords</div>
               <p className="text-[1.05rem] text-os-muted">It names each one just before it comes, so your eyes can stay on your hands.</p>

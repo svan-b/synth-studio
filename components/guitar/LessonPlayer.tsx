@@ -21,7 +21,7 @@ import { dayWords } from './Bill';
 import { ChordDiagram, type StringMark } from './ChordDiagram';
 import FigureView, { StringsFigure } from './Figures';
 import { HandChanges } from './Hand';
-import { readingMs, useHears, useListenStatus, useListening, usePracticeTimer, useShapes, useToday, useWakeLock, weighRun } from './hooks';
+import { micTrouble, readingMs, useHears, useListenStatus, useListening, usePracticeTimer, useShapes, useToday, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
 import { ConcertPlan } from './Concert';
@@ -76,11 +76,7 @@ function MicStart({ start }: { start: () => void }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-5 px-6 text-center">
         <Icon.Mic size={34} />
-        <p className="os-say max-w-2xl">
-          {status.state === 'denied'
-            ? "The microphone is switched off for this app, so it cannot hear your guitar. Turn it on in the iPad's Settings, under Privacy and Security, Microphone, then come back."
-            : `The microphone could not start. ${status.error ?? ''}`}
-        </p>
+        <p className="os-say max-w-2xl">{micTrouble(status)}</p>
         {status.state === 'error' && (
           <Button size="xl" onClick={start} icon={<Icon.Mic size={24} />}>
             Try again

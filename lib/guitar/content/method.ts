@@ -77,6 +77,30 @@ export const PRINCIPLES: Principle[] = [
     sources: ['Duke, Simmons and Cash, 2009', 'McPherson and Renwick, 2001, Music Education Research'],
   },
   {
+    title: 'Start with a small chord',
+    what: 'Each chord starts with a finger or two on the thin strings, so that there is a song to play on the first day. Those fingers stay where they are when the rest of the chord joins them.',
+    evidence:
+      'Many guitar teachers begin this way, to spare sore fingertips and to get to music sooner. No study seems to have compared it with starting on whole chords, so it is a teaching tradition. Any chord can be held whole, or small, whenever you like.',
+    strength: 'limited',
+    sources: [],
+  },
+  {
+    title: 'A hand that shows the move',
+    what: 'A drawn hand holds any chord for you, goes from one to the next, and says which finger can stay where it is.',
+    evidence:
+      'A review of 26 studies found that people learned more from moving pictures than from still ones, and by far the most where they were learning a movement. A later review of more studies found the difference small over all subjects together. Neither looked at guitar chords.',
+    strength: 'moderate',
+    sources: ['Höffler and Leutner, 2007, Learning and Instruction', 'Berney and Bétrancourt, 2016, Computers and Education'],
+  },
+  {
+    title: 'A voice, so your eyes can stay on your hands',
+    what: 'The app says what to do and how it went, as a teacher beside you would. The words are on the screen too. It is quiet while you play, and you can turn it off at any time.',
+    evidence:
+      'In one study, people of about 64 and of about 16 learned from moving pictures with a spoken explanation. Both did at least as well as those who read it, with less effort. Across 43 comparisons, spoken words beside a picture worked better than printed ones mostly when the lesson set the pace. None of this was music. The guitar gives a plainer reason, which is that your eyes are busy.',
+    strength: 'moderate',
+    sources: ['Van Gerven and colleagues, 2003, British Journal of Educational Psychology', 'Ginns, 2005, Learning and Instruction'],
+  },
+  {
     title: 'Check a chord one string at a time',
     what: 'Each new chord is played one string at a time, and the app says which strings rang and which did not. A muted string is told apart from a wrong note, so you know whether to move a finger or press differently.',
     evidence: 'This is how guitar teachers check a chord, and it gives exact feedback on the one thing to fix. It is a teaching tradition, not a tested method.',
@@ -85,7 +109,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'A little on most days',
-    what: 'Sessions are short, ten to thirty minutes. The app stops a song when its time is up, and a step that does not come after three tries is put by until tomorrow. It also gives sore fingertips the time they need to toughen.',
+    what: 'Sessions are short, ten to thirty minutes, and on a full day five minutes still count. The app stops a song when its time is up, and a step that does not come after three tries is put by until tomorrow. It also gives sore fingertips the time they need to toughen.',
     evidence:
       'Spreading practice out beats cramming across hundreds of memory experiments, and across movement tasks too. In one study of musicians learning a short sequence, accuracy improved between sessions only when they were a day apart, which suggests the skill settles overnight.',
     strength: 'strong',
@@ -98,7 +122,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'A time and a place to play',
-    what: 'When you start, you choose a time of day to play, and the iPad app can remind you then. Keeping the guitar out on a stand, where you see it, makes picking it up the easy thing to do.',
+    what: 'After your first session you choose a time of day to play, and the iPad app can remind you then. Keeping the guitar out on a stand, where you see it, makes picking it up the easy thing to do.',
     evidence:
       'A plan of the form "when it is this time, I will do this" helps people follow through. A review of 642 tests found the effect real but small, smaller once bias in the published studies is allowed for. Habits form with repetition in the same setting. In one study they took 66 days on average to become automatic, from 18 days to 254.',
     strength: 'moderate',
@@ -117,8 +141,8 @@ export const PRINCIPLES: Principle[] = [
     sources: ['Lally, van Jaarsveld, Potts and Wardle, 2010', 'Milkman and colleagues, 2021, Nature'],
   },
   {
-    title: 'Songs from the first week',
-    what: 'A real song comes in the first week, and the songbook keeps growing as the chords you know grow. You can open any song you have the chords for, at any time.',
+    title: 'Songs from the first day',
+    what: 'The first lesson ends with a song and a band, and the songbook keeps growing as the chords you know grow. You can open any song you have the chords for, at any time, and bring any recording you own to learn from.',
     evidence:
       'Fender, the guitar maker, reports that most new players give up within a year, and in its survey of beginners a third said progress felt too slow and most wanted to learn songs. That is a company\'s survey, not published research. In a close study of one young learner, practice on a piece she chose was longer and more thoughtful than on pieces set for her.',
     strength: 'limited',
@@ -144,6 +168,22 @@ export const PRINCIPLES: Principle[] = [
     evidence: 'Students taught to play by ear did better on every listening measure in a matched comparison. Most of this evidence comes from children.',
     strength: 'moderate',
     sources: ['Baker and Green, 2013, Research Studies in Music Education', 'McPherson, 2005, Psychology of Music'],
+  },
+  {
+    title: 'Make something up',
+    what: 'In the Jam you strum any chords you like, and a band joins in. Later there are five notes to make a solo from, and none of them is wrong.',
+    evidence:
+      'In a study of children learning an instrument, those who spent ten or fifteen minutes of each lesson on playing by ear and making things up went on to play their written pieces better than those who did not. They had a teacher, and none of them played the guitar.',
+    strength: 'limited',
+    sources: ['Azzara, 1993, Journal of Research in Music Education'],
+  },
+  {
+    title: 'A band behind you',
+    what: 'From the first lesson you play with a drummer and a bass player. They keep going when you lose your place, and nobody marks how it went but you.',
+    evidence:
+      'It is here because playing with others is what the practice is for. Whether playing along makes anyone a better player is not settled. In one study of college players, those who prepared a piece with an accompaniment were not rated higher afterwards than those who prepared it alone. So the band comes after the practice, not in place of it.',
+    strength: 'limited',
+    sources: ['Sheldon, Reese and Grashel, 1999, Journal of Research in Music Education'],
   },
   {
     title: 'Count, and keep the click audible',

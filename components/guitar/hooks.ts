@@ -55,6 +55,13 @@ export function micAsks(status: ListenStatus): boolean {
   return status.state === 'denied' || status.state === 'error' || (status.state === 'idle' && !listener.agreedTo);
 }
 
+/** Why the app cannot hear the guitar, and what to do about it. Null when nothing stands in the way. */
+export function micTrouble(status: ListenStatus): string | null {
+  if (status.state === 'denied') return "The microphone is switched off for this app. Turn it on in the iPad's Settings, under Privacy and Security, Microphone, then come back.";
+  if (status.state === 'error') return 'The microphone could not start. Another app may be using it. Close that one and try again.';
+  return null;
+}
+
 /** Is the voice speaking? */
 export function useSpeaking(): boolean {
   return useEmitted(voiceBus, speaking);

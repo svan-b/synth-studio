@@ -6,6 +6,7 @@ import { instrument, playScore } from '@/lib/guitar/audio/instrument';
 import { whenQuiet } from '@/lib/guitar/audio/speech';
 import { allLessons, changeScore, chordsKnown, songScore } from '@/lib/guitar/content/catalog';
 import { Follower, notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
+import type { ListenStatus } from '@/lib/guitar/input/listen';
 import { DRILL_LABEL, dueChords, introducedSongs, type DrillKind } from '@/lib/guitar/learn/planner';
 import { outcomeFromAnswer } from '@/lib/guitar/learn/srs';
 import { pairKey, useGuitar } from '@/lib/guitar/learn/store';
@@ -16,7 +17,7 @@ import { mulberry32, pick, shuffle } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
 import { PatternView } from './Figures';
 import { HandChanges } from './Hand';
-import { useHears, useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
+import { micTrouble, useHears, useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ActionBar, Said, StageMessage, VoiceButton } from './Stage';
 import { Button, Icon, IconButton, Pill, Scroll } from './ui';
@@ -37,15 +38,15 @@ function Frame({ title, onClose, children, right }: { title: string; onClose: ()
   );
 }
 
-function MicNeeded({ start, denied }: { start: () => void; denied: boolean }) {
+function MicNeeded({ start, status }: { start: () => void; status: ListenStatus }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
       <p className="os-say max-w-xl">
-        {denied ? "The microphone is switched off for this app. Turn it on in the iPad's Settings, under Privacy and Security, Microphone." : 'The app listens to your guitar through the microphone.'}
+        {micTrouble(status) ?? 'The app listens to your guitar through the microphone.'}
       </p>
-      {!denied && (
+      {status.state !== 'denied' && (
         <Button size="xl" onClick={start} icon={<Icon.Mic size={24} />}>
-          Start listening
+          {status.state === 'error' ? 'Try again' : 'Start listening'}
         </Button>
       )}
     </div>
@@ -158,7 +159,7 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
   return (
     <Frame title="One minute changes" onClose={onClose}>
       {ask ? (
-        <MicNeeded start={start} denied={status.state === 'denied'} />
+        <MicNeeded start={start} status={status} />
       ) : (
         <>
           <Scroll className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 pb-2 text-center">
@@ -562,7 +563,7 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
       }
     >
       {ask ? (
-        <MicNeeded start={start} denied={status.state === 'denied'} />
+        <MicNeeded start={start} status={status} />
       ) : done || !chord ? (
         <>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
@@ -734,7 +735,7 @@ function EarDrill({ onClose }: { onClose: () => void }) {
         </>
       ) : q.kind === 'string' ? (
         ask ? (
-          <MicNeeded start={start} denied={status.state === 'denied'} />
+          <MicNeeded start={start} status={status} />
         ) : (
           <div className="flex h-full min-h-0 flex-col">
             <StageMessage

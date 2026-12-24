@@ -7,7 +7,7 @@ import { listener, type PitchEvent } from '@/lib/guitar/input/listen';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { OPEN_MIDI, STRINGS, STRING_LETTER, STRING_NAME, type StringNo } from '@/lib/guitar/music/theory';
 import { IN_TUNE, TuningSession, type TunerReading } from '@/lib/guitar/tuning/follow';
-import { useListening } from './hooks';
+import { micTrouble, useListening } from './hooks';
 import { Button, Icon } from './ui';
 
 /** How long with no note before the tuner says what may be wrong, in milliseconds. */
@@ -226,14 +226,10 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
     return (
       <div className="flex flex-col items-center gap-4 rounded-3xl bg-os-surface p-8 text-center">
         <Icon.Tuner size={40} />
-        <p className="max-w-md text-[1.15rem] text-os-muted">
-          {status.state === 'denied'
-            ? "The microphone is switched off for this app. Turn it on in the iPad's Settings, under Privacy and Security, Microphone."
-            : 'The tuner listens to each string through the microphone.'}
-        </p>
+        <p className="max-w-md text-[1.15rem] text-os-muted">{micTrouble(status) ?? 'The tuner listens to each string through the microphone.'}</p>
         {status.state !== 'denied' && (
           <Button size="lg" onClick={start} icon={<Icon.Mic size={20} />}>
-            Start listening
+            {status.state === 'error' ? 'Try again' : 'Start listening'}
           </Button>
         )}
       </div>

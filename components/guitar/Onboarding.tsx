@@ -9,7 +9,7 @@ import { NEWS, textSizeOf, useGuitar, type Experience } from '@/lib/guitar/learn
 import { isNative, setReminder } from '@/lib/guitar/native/bridge';
 import { ASKED, lessonsKnown } from '@/lib/guitar/learn/placing';
 import { ChordDiagram } from './ChordDiagram';
-import { useListening } from './hooks';
+import { micTrouble, useListening } from './hooks';
 import { GlassGuitar, type GlassStage } from './GlassGuitar';
 import { SplitPage } from './Poster';
 import { SoundCheck } from './Screens';
@@ -71,10 +71,8 @@ function Hearing() {
       <div className="rounded-3xl bg-os-surface p-6">
         <p className="text-[1.1rem] leading-relaxed text-os-muted">
           {status.state === 'denied'
-            ? "The microphone is switched off for this app. You can turn it on in the iPad's Settings, under Privacy and Security, Microphone. Until then the app can still teach and play for you, but cannot hear you."
-            : status.state === 'error'
-              ? `The microphone could not start. ${status.error ?? ''}`
-              : 'The iPad will ask whether the app may use the microphone. It only listens while you play, and nothing you play leaves the iPad.'}
+            ? `${micTrouble(status)} Until then the app can still teach and play for you, but cannot hear you.`
+            : (micTrouble(status) ?? 'The iPad will ask whether the app may use the microphone. It only listens while you play, and nothing you play leaves the iPad.')}
         </p>
         {status.state !== 'denied' && (
           <Button className="mt-4" onClick={start} icon={<Icon.Mic size={18} />}>

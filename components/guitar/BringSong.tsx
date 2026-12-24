@@ -29,7 +29,7 @@ import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore } from '@/lib/guitar/music/score';
 import { ChartView } from './ChartView';
 import { ChordDiagram } from './ChordDiagram';
-import { useListening, useWakeLock } from './hooks';
+import { micTrouble, useListening, useWakeLock } from './hooks';
 import { PrintedSleeve, Sleeve } from './Sleeve';
 import { ActionBar } from './Stage';
 import { Icon, IconButton } from './ui';
@@ -337,7 +337,7 @@ function Room({ going, onBegin, onBack, onAgain, onOver, head }: { going: boolea
                 : 'Let it play to the end. It stops by itself when the song is over.'
               : 'Stand the iPad near the speaker. Press Start listening, then play the song from the beginning.'}
           </p>
-          {!going && ask && status.state === 'denied' && <p className="mx-auto mt-3 max-w-2xl text-[1.15rem] text-os-hint-ink">The microphone is switched off for this app. Turn it on in the iPad&apos;s Settings, under Privacy and Security, Microphone.</p>}
+          {!going && ask && micTrouble(status) && <p className="mx-auto mt-3 max-w-2xl text-[1.15rem] text-os-hint-ink">{micTrouble(status)}</p>}
         </div>
       </div>
       {going ? (

@@ -19,7 +19,7 @@ import { HeldNote, LEAST_RANGE, TOP_CAPO, canSing, capoFor, fitAt, fitWords, tun
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore, raised } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
-import { useListening } from './hooks';
+import { micTrouble, useListening } from './hooks';
 import { useSpoken } from './Stage';
 import { Button, Icon, Sheet } from './ui';
 
@@ -137,7 +137,7 @@ export function VoiceFinder({ onDone }: { onDone: (voice: Voice) => void }) {
         ) : (
           low === null && <p className="mt-4 text-[1.1rem] leading-relaxed text-os-muted">There is no wrong note here. The app only wants to know where your voice is at home, and it asks once.</p>
         )}
-        {status.state === 'denied' && <p className="mt-3 text-[1.1rem] text-os-hint-ink">The app may not use the microphone. It can be allowed in the iPad’s Settings. Until then you can still move the capo by hand.</p>}
+        {micTrouble(status) && <p className="mt-3 text-[1.1rem] text-os-hint-ink">{micTrouble(status)} Until then you can still move the capo by hand.</p>}
         {low !== null && high === null && (
           <Button
             variant="ghost"

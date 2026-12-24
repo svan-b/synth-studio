@@ -18,7 +18,7 @@ import { ChordDiagram, LiveChord, whereWords, type Sweep } from './ChordDiagram'
 import { ShapeSwitch } from './Shapes';
 import { Neck, PatternView } from './Figures';
 import { HandChanges } from './Hand';
-import { remNow, useDeviceVolume, useListening, useSize, useSpeaking } from './hooks';
+import { micTrouble, remNow, useDeviceVolume, useListening, useSize, useSpeaking } from './hooks';
 import { TabView, type StepMark } from './TabView';
 import { setFocus, useRemoteKey } from './Stage';
 import { Button, Icon, Scroll, Segmented } from './ui';
@@ -502,16 +502,10 @@ export default function PlaySurface(props: SurfaceProps) {
     mode !== 'listen' && ask ? (
       <div className="flex flex-col items-center gap-3 rounded-3xl bg-os-surface p-6 text-center">
         <Icon.Mic size={30} />
-        <div className="max-w-md text-[1.1rem] text-os-muted">
-          {status.state === 'denied'
-            ? "The microphone is switched off for this app. Turn it on in the iPad's Settings, under Privacy and Security, Microphone, then come back."
-            : status.state === 'error'
-              ? `The microphone could not start. ${status.error ?? ''}`
-              : 'The app listens to your guitar through the microphone.'}
-        </div>
+        <div className="max-w-md text-[1.1rem] text-os-muted">{micTrouble(status) ?? 'The app listens to your guitar through the microphone.'}</div>
         {status.state !== 'denied' && (
           <Button onClick={startListening} icon={<Icon.Mic size={18} />}>
-            {status.state === 'starting' ? 'Starting' : 'Start listening'}
+            {status.state === 'starting' ? 'Starting' : status.state === 'error' ? 'Try again' : 'Start listening'}
           </Button>
         )}
       </div>

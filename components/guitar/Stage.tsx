@@ -296,6 +296,7 @@ function Primary({ action, press, moved }: { action: PrimaryAction; /** A tap on
   return (
     <button
       ref={ref}
+      data-os-next
       onClick={press}
       disabled={action.disabled}
       className={`relative inline-flex h-[4.5rem] min-w-[15rem] shrink-0 select-none items-center justify-center gap-3 overflow-hidden rounded-full px-9 text-[1.45rem] font-semibold transition-transform duration-150 active:scale-[0.97] disabled:opacity-40 ${
