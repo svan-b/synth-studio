@@ -21,7 +21,7 @@ import { barOf, barsIn, chordAt, chordsIn, feelOf, keyOf, roundOf, saidOnce, typ
 import { boxAt, boxNotes, phrase, safeNotes, turnOf, type SafeNote } from '@/lib/guitar/jam/solo';
 import { useListening } from './hooks';
 import { Players, useStage } from './Players';
-import { dayInks, litInks } from './Sleeve';
+import { dayInks, lettersOn, litInks } from './Sleeve';
 import { SoloNeck, type Lit } from './SoloNeck';
 import { ActionBar, StageMessage } from './Stage';
 import { Icon } from './ui';
@@ -119,6 +119,15 @@ export function Turn({ bar, beat, per, ink }: { bar: number; beat: number; per: 
       {Array.from({ length: 2 * per }, (_, i) => (
         <span key={i} className={`h-4 rounded-full ${i % per === 0 ? 'w-7' : 'w-4'} ${i <= bar * per + beat ? '' : 'bg-os-line'}`} style={i <= bar * per + beat ? { background: ink } : undefined} />
       ))}
+    </span>
+  );
+}
+
+/** Whose turn it is, in words large enough to catch from the corner of an eye. The learner's own turn stands on its colour. */
+export function Cue({ ink, mine, children }: { ink: string; mine: boolean; children: string }) {
+  return (
+    <span className="os-poster -ml-4 shrink-0 rounded-[1.25rem] px-4 pb-2 pt-1.5 text-[4.4rem]" style={mine ? { background: ink, color: lettersOn(ink) } : undefined}>
+      {children}
     </span>
   );
 }
@@ -248,9 +257,9 @@ export function SoloStep({ step, back, onNext, onPass }: { step: Extract<Step, {
       <div className="flex shrink-0 items-end pr-7">
         {stage === 'playing' ? (
           <div className="flex min-h-[7.4rem] min-w-0 flex-1 items-center gap-7 px-7 portrait:flex-col portrait:items-start portrait:justify-center portrait:gap-2" aria-live="polite">
-            <span className="os-poster shrink-0 text-[4.4rem] leading-[0.95]" style={yours ? { color: ink } : undefined}>
+            <Cue ink={ink} mine={Boolean(yours)}>
               {landed ? 'And land' : !turn ? 'Listen first' : yours ? 'Your turn' : 'Listen'}
-            </span>
+            </Cue>
             {turn && now && !landed && <Turn bar={turn.half} beat={now.beat} per={round.per} ink={yours ? ink : 'rgb(var(--os-muted))'} />}
           </div>
         ) : (

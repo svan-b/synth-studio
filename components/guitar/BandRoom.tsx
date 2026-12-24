@@ -376,14 +376,17 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
     <div className={room} style={lights?.style}>
       {stage === 'after' ? (
         <>
+          {/* A song that has just become theirs says so itself, below. */}
           {head(
-            <div className="-mx-7 portrait:-ml-3">
-            <StageMessage
-              text={said ? said.text : 'How did that feel?'}
-              sub={!said || !inSetAt ? null : inSetAt.next ? `Next in your set, ${getSong(inSetAt.next).title}.` : `That was your set. ${COUNT[inSetAt.of] ?? `${inSetAt.of} songs`}, one after another.`}
-              tone={said ? (said.felt === 'rough' ? 'hint' : 'ok') : undefined}
-            />
-            </div>,
+            said?.joined && !inSetAt ? undefined : (
+              <div className="-mx-7 portrait:-ml-3">
+                <StageMessage
+                  text={said ? said.text : 'How did that feel?'}
+                  sub={!said || !inSetAt ? null : inSetAt.next ? `Next in your set, ${getSong(inSetAt.next).title}.` : `That was your set. ${COUNT[inSetAt.of] ?? `${inSetAt.of} songs`}, one after another.`}
+                  tone={said ? (said.felt === 'rough' ? 'hint' : 'ok') : undefined}
+                />
+              </div>
+            ),
           )}
           {said?.joined ? (
             <Yours songId={songId}>You can play {song.title} with a band. It is on your set list from today.</Yours>

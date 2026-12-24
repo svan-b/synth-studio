@@ -34,7 +34,7 @@ import { ChordDiagram } from './ChordDiagram';
 import { useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
 import { Players, useStage } from './Players';
 import { dayInks, litInks } from './Sleeve';
-import { Strip, Turn, useBeat, useTrade, type Beat } from './Solo';
+import { Cue, Strip, Turn, useBeat, useTrade, type Beat } from './Solo';
 import { SoloNeck, type Lit } from './SoloNeck';
 import { ActionBar, useSpoken } from './Stage';
 import { Icon, IconButton, Scroll, Segmented, Sheet } from './ui';
@@ -382,10 +382,10 @@ export default function JamRoom({ start, inLesson = false, onClose }: { start: J
           <IconButton label="Close" onClick={onClose} className="h-14 w-14 self-start">
             <Icon.Close size={26} />
           </IconButton>
-          <div className="flex min-w-0 flex-1 items-center gap-6 portrait:flex-col portrait:items-start portrait:gap-2" aria-live="polite">
-            <span className="os-poster shrink-0 text-[4.4rem] leading-[0.95]" style={turn === 'you' || solo === 'mine' ? { color: ink } : undefined}>
+          <div className="flex min-w-0 flex-1 items-center gap-6 pl-4 portrait:flex-col portrait:items-start portrait:gap-2" aria-live="polite">
+            <Cue ink={ink} mine={turn === 'you' || solo === 'mine'}>
               {solo === 'mine' ? 'All yours' : turn === 'lead' ? 'Listen' : turn === 'you' ? 'Your turn' : 'Coming up'}
-            </span>
+            </Cue>
             {at && now && <Turn bar={at.half} beat={now.beat} per={round.per} ink={turn === 'you' ? ink : 'rgb(var(--os-muted))'} />}
           </div>
           <Players songId={look} playing day={lights === null} className="h-[7.4rem] w-auto shrink-0 pr-3" />

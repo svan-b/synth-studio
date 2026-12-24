@@ -301,11 +301,17 @@ export function PlanAhead({ onDone }: { onDone: () => void }) {
           </div>
         )}
         <div>
-          <h3 className="os-title mb-2 mt-2 text-[1.5rem]">For how long?</h3>
+          <h3 className="os-title mb-2 mt-2 text-[1.5rem]">For how many minutes?</h3>
           <div className="flex flex-wrap gap-2">
             {MINUTES.map((m) => (
-              <button key={m} onClick={() => setProfile({ minutes: m })} aria-pressed={profile.minutes === m} className={`h-14 rounded-full px-6 text-[1.15rem] font-semibold ${profile.minutes === m ? 'bg-os-ink text-os-bg' : 'bg-os-surface'}`}>
-                {m} minutes
+              <button
+                key={m}
+                onClick={() => setProfile({ minutes: m })}
+                aria-label={`${m} minutes`}
+                aria-pressed={profile.minutes === m}
+                className={`h-14 min-w-[5rem] rounded-full px-6 text-[1.25rem] font-semibold tabular-nums ${profile.minutes === m ? 'bg-os-ink text-os-bg' : 'bg-os-surface'}`}
+              >
+                {m}
               </button>
             ))}
           </div>

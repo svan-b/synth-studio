@@ -298,8 +298,9 @@ export const SleeveArt = memo(function SleeveArt({ song, className, print, fit =
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio={fit} className={`block h-full w-full ${className ?? ''}`} aria-hidden>
       <rect width="100" height="100" fill={art.paper} />
+      {/* A hair of the same colour round each shape closes the seams that would show where two of them meet between pixels. */}
       {art.shapes.map((p, i) => (
-        <path key={i} d={p.d} fill={p.fill} fillRule={art.rule} className={print ? 'os-ink' : undefined} style={print ? { animationDelay: `${120 + i * 150}ms` } : undefined} />
+        <path key={i} d={p.d} fill={p.fill} stroke={p.fill} strokeWidth={0.5} vectorEffect="non-scaling-stroke" fillRule={art.rule} className={print ? 'os-ink' : undefined} style={print ? { animationDelay: `${120 + i * 150}ms` } : undefined} />
       ))}
     </svg>
   );

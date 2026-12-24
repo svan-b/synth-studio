@@ -126,7 +126,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'See your progress',
-    what: 'The Progress page keeps what you have done, with songs learned, your best minute of changes for each pair of chords, the days you played, and recordings of you playing.',
+    what: 'The You page keeps what you have done, with songs learned, your best minute of changes for each pair of chords, the days you played, and recordings of you playing.',
     evidence: 'A review of 138 experiments found that keeping track of progress helps people reach their goals, more so when the progress is recorded rather than just noticed.',
     strength: 'strong',
     sources: ['Harkin and colleagues, 2016, Psychological Bulletin'],

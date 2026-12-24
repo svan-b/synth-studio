@@ -396,7 +396,7 @@ export const STAGE1: Lesson[] = [
       {
         kind: 'say',
         title: 'One minute changes',
-        text: 'Here is a trick guitar teachers have used for years. Pick two chords, set a minute, and count how many **clean changes** you make, one strum each.\n\nWrite down the number. Beat it another day. It climbs faster than you would believe, and it is the quickest way to make songs flow. You will find it in Practice whenever you want it.',
+        text: 'Here is a trick guitar teachers have used for years. Pick two chords, set a minute, and count how many **clean changes** you make, one strum each.\n\nWrite down the number. Beat it another day. It climbs faster than you would believe, and it is the quickest way to make songs flow. You will find it on the Learn page whenever you want it.',
       },
       {
         kind: 'listen',
