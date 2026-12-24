@@ -8,6 +8,7 @@ import {
   Beam,
   Dot,
   Formatter,
+  GhostNote,
   Renderer,
   Stave,
   StaveConnector,
@@ -15,8 +16,9 @@ import {
   StaveTie,
   Tuplet,
   Voice,
+  type StemmableNote,
 } from 'vexflow/bravura';
-import type { Score, StaffEvent, Step } from '@/lib/piano/music/score';
+import { tiedOn, tupletTime, type Clef, type Score, type StaffEvent, type Step } from '@/lib/piano/music/score';
 import { LETTERS, diatonicIndex, keyInfo, pitchLabel, signatureAccidentals, type Hand, type Pitch } from '@/lib/piano/music/theory';
 
 export type NoteMark = 'ok' | 'warn' | 'bad';
@@ -38,6 +40,8 @@ export interface ScoreViewProps {
   showNames?: boolean;
   /** Dim the other hand so one hand stands out. */
   focusHand?: Hand | null;
+  /** Dim every note but these, for a learner who plays one line of a piece while the app plays the rest. */
+  focusNotes?: Set<string> | null;
   /** Fixed zoom. When omitted the view picks the largest size that fits. */
   zoom?: number;
   maxZoom?: number;
@@ -99,56 +103,139 @@ const LINE_GAP = 14;
 const LEFT_PAD = 16;
 const RIGHT_PAD = 8;
 const NOTE_SPACE = 36;
-const DUR_MAP: Record<string, string> = { w: 'w', h: 'h', q: 'q', e: '8', s: '16' };
+const DUR_MAP: Record<string, string> = { w: 'w', h: 'h', q: 'q', e: '8', s: '16', z: '32' };
 
 function vexKey(p: Pitch): string {
   const acc = p.acc === 0 ? '' : p.acc > 0 ? '#'.repeat(p.acc) : 'b'.repeat(-p.acc);
   return `${LETTERS[p.letter].toLowerCase()}${acc}/${p.octave}`;
 }
 
-function restKey(sym: string, clef: 'treble' | 'bass'): string {
+/** Where a rest sits. With two lines on a staff each keeps its rests to its own side. */
+function restKey(sym: string, clef: Clef, line: 0 | 1 | 2): string {
+  if (line === 1) return clef === 'treble' ? 'f/5' : 'a/3';
+  if (line === 2) return clef === 'treble' ? 'e/4' : 'g/2';
   if (clef === 'treble') return sym === 'w' ? 'd/5' : 'b/4';
   return sym === 'w' ? 'f/3' : 'd/3';
 }
 
-/** Rough natural width of each measure, from how many separate moments it holds. */
-function measureWidths(score: Score): number[] {
-  const sigAcc = signatureAccidentals(score.key);
-  const out: number[] = [];
-  for (let m = 0; m < score.measureCount; m++) {
+/** The top line of a staff, F5 or A3, and its bottom line, E4 or G2, as steps of the scale. */
+const topLine = (clef: Clef) => (clef === 'treble' ? 38 : 26);
+const bottomLine = (clef: Clef) => (clef === 'treble' ? 30 : 18);
+
+/** How far one hand's notes reach beyond its staff in one measure, in steps of the scale, and how its finger numbers stack. */
+interface Reach {
+  above: number;
+  below: number;
+  /** With the stems that point away from the staff, which carry the finger numbers of their notes. */
+  aboveStem: number;
+  belowStem: number;
+  /** The most finger numbers over one note, and under one. 0 where there are none. */
+  fingersAbove: number;
+  fingersBelow: number;
+}
+
+interface MeasureFacts {
+  /** The width its music takes, before a line is stretched to fill the page. */
+  natural: number;
+  /** Room for a new key or meter where it begins, and for a new clef where it ends. */
+  enter: number;
+  leave: number;
+  reach: Record<Hand, Reach>;
+}
+
+const factsOf = new WeakMap<Score, MeasureFacts[]>();
+
+const signWidth = (key: string) => {
+  const n = Math.abs(keyInfo(key).signature);
+  return n > 0 ? n * 11 + 8 : 0;
+};
+
+/** What the layout needs to know of each measure. Worked out once for a score, however many sizes are tried. */
+function measureFacts(score: Score): MeasureFacts[] {
+  const known = factsOf.get(score);
+  if (known) return known;
+  const groups: Array<Record<Hand, StaffEvent[]>> = Array.from({ length: score.measureCount }, () => ({ R: [], L: [] }));
+  for (const hand of score.hands) for (const ev of score.staff[hand]) groups[ev.measure][hand].push(ev);
+  const facts = groups.map((group, m): MeasureFacts => {
+    const sign = score.signs[m];
+    const before = m > 0 ? score.signs[m - 1] : sign;
+    const after = m + 1 < score.measureCount ? score.signs[m + 1] : sign;
+    const sigAcc = signatureAccidentals(sign.key);
     const positions = new Set<number>();
     let accidentals = 0;
     let shortest = 4;
-    for (const hand of score.hands) {
-      for (const ev of score.staff[hand]) {
-        if (ev.measure !== m) continue;
+    const reach = {} as Record<Hand, Reach>;
+    for (const hand of ['R', 'L'] as Hand[]) {
+      const clef = sign.clefs[hand];
+      const top = topLine(clef);
+      const bottom = bottomLine(clef);
+      const two = hasTwoLines(group[hand]);
+      const r: Reach = { above: 0, below: 0, aboveStem: 0, belowStem: 0, fingersAbove: 0, fingersBelow: 0 };
+      for (const ev of group[hand]) {
+        if (ev.kind === 'space') continue;
         positions.add(Math.round(ev.start * 960));
         if (ev.beats < shortest) shortest = ev.beats;
+        if (ev.kind !== 'note') continue;
         for (const p of ev.pitches) if (p.acc !== sigAcc[p.letter]) accidentals++;
+        const ds = ev.pitches.map(diatonicIndex);
+        const hi = Math.max(...ds);
+        const lo = Math.min(...ds);
+        r.above = Math.max(r.above, hi - top);
+        r.below = Math.max(r.below, bottom - lo);
+        // A stem that points up carries its finger number above its tip, which stands higher than the note
+        // itself. Notes below the middle line have such stems, and so has all of an upper line.
+        const up = two ? ev.voice === 1 : (lo + hi) / 2 < top - 4;
+        if (ev.sym !== 'w' && up) r.aboveStem = Math.max(r.aboveStem, hi + 7 - top);
+        if (ev.sym !== 'w' && two && ev.voice === 2) r.belowStem = Math.max(r.belowStem, bottom - (lo - 7));
+        const fingers = ev.fingers?.length ?? 0;
+        if (two ? ev.voice === 1 : hand === 'R') r.fingersAbove = Math.max(r.fingersAbove, fingers);
+        else r.fingersBelow = Math.max(r.fingersBelow, fingers);
       }
+      reach[hand] = r;
     }
     const n = Math.max(positions.size, 1);
     const space = shortest <= 0.25 ? NOTE_SPACE * 0.82 : NOTE_SPACE;
-    out.push(Math.max(92, 30 + n * space + Math.min(accidentals, 6) * 9));
-  }
-  return out;
+    const newKey = before.key !== sign.key ? Math.max(signWidth(sign.key), signWidth(before.key)) + 6 : 0;
+    return {
+      natural: Math.max(92, 30 + n * space + Math.min(accidentals, 6) * 9),
+      enter: newKey + (sameTime(before.time, sign.time) ? 0 : 28),
+      leave: score.hands.some((h) => after.clefs[h] !== sign.clefs[h]) ? 26 : 0,
+      reach,
+    };
+  });
+  factsOf.set(score, facts);
+  return facts;
+}
+
+const sameTime = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
+
+/** Whether these events of one measure make two lines. A second line of nothing but unseen space does not count. */
+function hasTwoLines(events: StaffEvent[]): boolean {
+  return events.some((ev) => ev.voice === 2 && ev.kind !== 'space');
 }
 
 function planLayout(score: Score, width: number, opts: { fingering: boolean; names: boolean; chords: boolean; time: boolean }): Plan {
-  const natural = measureWidths(score);
-  const sig = Math.abs(keyInfo(score.key).signature);
-  const clefLead = 40 + (sig > 0 ? sig * 11 + 8 : 0);
-  const timeLead = opts.time ? 30 : 0;
+  const facts = measureFacts(score);
   const available = Math.max(200, width - LEFT_PAD - RIGHT_PAD);
+  /** What stands before the first note of a line that begins at this measure: its clef, its key, and its meter where that is new. */
+  const leadOf = (m: number) => {
+    const sign = score.signs[m];
+    const before = m > 0 ? score.signs[m - 1] : null;
+    const key = Math.max(signWidth(sign.key), before && before.key !== sign.key ? signWidth(before.key) : 0);
+    const time = m === 0 ? opts.time : before !== null && !sameTime(before.time, sign.time);
+    return 40 + key + (time ? 30 : 0);
+  };
 
   const systems: SystemPlan[] = [];
   let i = 0;
   while (i < score.measureCount) {
-    const lead = clefLead + (systems.length === 0 ? timeLead : 0);
+    const lead = leadOf(i);
+    /** The room a measure takes, stretched or not: its signs do not stretch. */
+    const fixed = (m: number) => (m === i ? 0 : facts[m].enter) + facts[m].leave;
     let sum = 0;
     let count = 0;
-    while (i + count < score.measureCount && (count === 0 || sum + natural[i + count] + lead <= available)) {
-      sum += natural[i + count];
+    while (i + count < score.measureCount && (count === 0 || sum + facts[i + count].natural + fixed(i + count) + lead <= available)) {
+      sum += facts[i + count].natural + fixed(i + count);
       count++;
     }
     const remaining = score.measureCount - i;
@@ -161,18 +248,20 @@ function planLayout(score: Score, width: number, opts: { fingering: boolean; nam
     }
     const measures: number[] = [];
     for (let k = 0; k < count; k++) measures.push(i + k);
-    const raw = measures.map((m) => natural[m]);
+    const signs = measures.map(fixed);
+    const signSum = signs.reduce((a, b) => a + b, 0);
+    const raw = measures.map((m) => facts[m].natural);
     const rawSum = raw.reduce((a, b) => a + b, 0);
     const isLast = i + count >= score.measureCount;
-    let stretch = (available - lead) / rawSum;
+    let stretch = (available - lead - signSum) / rawSum;
     const cap = systems.length === 0 && isLast ? 1.5 : 1.4;
     let offsetX = 0;
     if (isLast && stretch > cap) {
       stretch = cap;
       // A short single line looks best centred.
-      if (systems.length === 0) offsetX = (available - lead - rawSum * stretch) / 2;
+      if (systems.length === 0) offsetX = (available - lead - signSum - rawSum * stretch) / 2;
     }
-    systems.push({ measures, widths: raw.map((w) => w * stretch), lead, offsetX, y: 0, height: 0, staffTop: 0, staffGap: 0 });
+    systems.push({ measures, widths: raw.map((w, k) => w * stretch + signs[k]), lead, offsetX, y: 0, height: 0, staffTop: 0, staffGap: 0 });
     i += count;
   }
 
@@ -181,47 +270,24 @@ function planLayout(score: Score, width: number, opts: { fingering: boolean; nam
   const two = score.hands.length === 2;
   const topHand = score.hands[0];
   const bottomHand = score.hands[score.hands.length - 1];
-  const topLine = (clef: 'treble' | 'bass') => (clef === 'treble' ? 38 : 26); // F5 or A3
-  const bottomLine = (clef: 'treble' | 'bass') => (clef === 'treble' ? 30 : 18); // E4 or G2
   const labelRoom = (opts.fingering ? 16 : 0) + (opts.names ? 14 : 0);
   let y = 0;
   for (const sys of systems) {
-    const inLine = new Set(sys.measures);
-    let above = 0;
-    let below = 0;
-    let middleExtra = 0;
-    let stackTop = 0;
-    let stackBottom = 0;
-    for (const hand of score.hands) {
-      const clef = score.clefs[hand];
-      for (const ev of score.staff[hand]) {
-        if (!inLine.has(ev.measure) || ev.kind !== 'note') continue;
-        const ds = ev.pitches.map(diatonicIndex);
-        for (const d of ds) {
-          if (hand === topHand) above = Math.max(above, d - topLine(clef));
-          if (hand === bottomHand) below = Math.max(below, bottomLine(clef) - d);
-          if (two) {
-            if (hand === topHand) middleExtra = Math.max(middleExtra, bottomLine(clef) - d - 3);
-            else middleExtra = Math.max(middleExtra, d - topLine(clef) - 3);
-          }
-        }
-        // A stem that points up carries its finger number above its tip, which stands
-        // higher than the note itself. Notes below the middle line have such stems.
-        if (hand === topHand && ev.sym !== 'w' && ds.length > 0) {
-          const top = topLine(clef);
-          if ((Math.min(...ds) + Math.max(...ds)) / 2 < top - 4) above = Math.max(above, Math.max(...ds) + 7 - top);
-        }
-        // A chord carries one finger number for each of its notes, stacked. Each one past the first needs its own line.
-        if (opts.fingering) {
-          if (hand === 'R' && hand === topHand) stackTop = Math.max(stackTop, (ev.fingers?.length ?? 0) - 1);
-          if (hand === 'L' && hand === bottomHand) stackBottom = Math.max(stackBottom, (ev.fingers?.length ?? 0) - 1);
-        }
-      }
-    }
+    const most = (of: (r: MeasureFacts['reach']) => number) => Math.max(0, ...sys.measures.map((m) => of(facts[m].reach)));
+    const above = most((r) => Math.max(r[topHand].above, r[topHand].aboveStem));
+    const below = most((r) => Math.max(r[bottomHand].below, r[bottomHand].belowStem));
+    // Between the staves there is room for a few notes beyond each before they need more.
+    const middle = two ? most((r) => Math.max(r[topHand].below, r[bottomHand].above) - 3) : 0;
+    const stems = two ? most((r) => Math.max(r[topHand].belowStem - 5, 0)) : 0;
+    // A chord carries one finger number for each of its notes, stacked. Each one past the first needs its own line.
+    const stackTop = opts.fingering ? most((r) => r[topHand].fingersAbove - 1) : 0;
+    const stackBottom = opts.fingering ? most((r) => r[bottomHand].fingersBelow - 1) : 0;
+    // A hand with two lines has the numbers of one of them between the staves.
+    const stackMiddle = opts.fingering && two ? most((r) => r[topHand].fingersBelow + r[bottomHand].fingersAbove) : 0;
     const padTop = 18 + above * 5 + labelRoom + stackTop * 15 + (opts.chords ? 20 : 0);
     const padBottom = 16 + below * 5 + labelRoom + stackBottom * 15;
     sys.staffTop = padTop;
-    sys.staffGap = two ? 92 + Math.max(0, middleExtra) * 5 + (opts.fingering ? 12 : 0) : 0;
+    sys.staffGap = two ? 92 + Math.max(middle, stems) * 5 + (opts.fingering ? 12 : 0) + stackMiddle * 13 : 0;
     sys.height = padTop + 40 + sys.staffGap + padBottom + LINE_GAP;
     sys.y = y;
     y += sys.height;
@@ -248,6 +314,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     showFingering = true,
     showNames = false,
     focusHand = null,
+    focusNotes = null,
     zoom,
     maxZoom = 1.9,
     minZoom = 1.05,
@@ -457,11 +524,11 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     ctx.setFillStyle(ink);
     ctx.setStrokeStyle(ink);
 
-    const timeSpec = `${score.time[0]}/${score.time[1]}`;
-    const beamGroups = Beam.getDefaultBeamGroups(timeSpec);
-    const eventNotes = new Map<StaffEvent, StaveNote>();
+    const eventNotes = new Map<StaffEvent, StaveNote | GhostNote>();
     const noteSystem = new Map<StaffEvent, number>();
     const byMeasure: Record<Hand, StaffEvent[][]> = { R: [], L: [] };
+    /** How far across the page each measure reaches. */
+    const measureEnds: number[] = [];
     for (const hand of score.hands) {
       const groups: StaffEvent[][] = Array.from({ length: score.measureCount }, () => []);
       for (const ev of score.staff[hand]) groups[ev.measure].push(ev);
@@ -481,15 +548,20 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
         const first = mi === 0;
         const width = sys.widths[mi] + (first ? sys.lead : 0);
         const staves: Partial<Record<Hand, Stave>> = {};
+        const sign = score.signs[m];
+        const before = m > 0 ? score.signs[m - 1] : null;
+        const after = m + 1 < score.measureCount ? score.signs[m + 1] : null;
+        const timeSpec = `${sign.time[0]}/${sign.time[1]}`;
+        const newKey = before !== null && before.key !== sign.key;
+        const newTime = before === null ? showTime : !sameTime(before.time, sign.time);
         for (const hand of score.hands) {
           const stave = new Stave(x, staveY[hand], width);
-          if (first) {
-            stave.addClef(score.clefs[hand]);
-            stave.addKeySignature(score.key);
-            if (si === 0 && showTime) stave.addTimeSignature(timeSpec);
-          } else {
-            stave.setBegBarType(Barline.type.NONE);
-          }
+          if (first) stave.addClef(sign.clefs[hand]);
+          else stave.setBegBarType(Barline.type.NONE);
+          if (first || newKey) stave.addKeySignature(sign.key, newKey ? before.key : undefined);
+          if (newTime) stave.addTimeSignature(timeSpec);
+          // A new clef is written small, at the end of the measure before it, so that the hand is ready for it.
+          if (after && after.clefs[hand] !== sign.clefs[hand]) stave.addEndClef(after.clefs[hand], 'small');
           if (m === score.measureCount - 1) stave.setEndBarType(Barline.type.END);
           stave.setStyle({ strokeStyle: lineColor, fillStyle: lineColor });
           stave.setContext(ctx).draw();
@@ -502,90 +574,101 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
         const startX = Math.max(...list.map((s) => s.getNoteStartX()));
         list.forEach((s) => s.setNoteStartX(startX));
 
-        const voices: Voice[] = [];
+        const byStaff: Voice[][] = [];
         const beams: Beam[] = [];
         const tuplets: Tuplet[] = [];
-        const drawn: Array<{ voice: Voice; stave: Stave }> = [];
+        const beamGroups = Beam.getDefaultBeamGroups(timeSpec);
 
         for (const hand of score.hands) {
-          const events = byMeasure[hand][m];
-          const clef = score.clefs[hand];
-          const notes: StaveNote[] = [];
-          const onlyRest = events.length === 1 && events[0].kind === 'rest';
-          let tripletRun: StaveNote[] = [];
-          // Whether a note of the triplet being gathered has numbers or names above it.
-          let runCrowded = false;
-          for (const ev of events) {
-            const duration = DUR_MAP[ev.sym] + (ev.kind === 'rest' ? 'r' : '');
-            const note = new StaveNote({
-              keys: ev.kind === 'rest' ? [restKey(ev.sym, clef)] : ev.pitches.map(vexKey),
-              duration,
-              dots: ev.dots,
-              clef,
-              auto_stem: true,
-              align_center: onlyRest,
-            });
-            // The short lines above and below the staff are part of reading the note, so they are drawn in full ink.
-            note.setLedgerLineStyle({ strokeStyle: ink, lineWidth: 1.4 });
-            if (ev.dots > 0) Dot.buildAndAttach([note], { all: true });
-            if (ev.kind === 'note') {
-              const above = hand === 'R';
-              const justify = above ? Annotation.VerticalJustify.TOP : Annotation.VerticalJustify.BOTTOM;
-              if (hasFingering && ev.fingers) {
-                // Stack so the number nearest the staff belongs to the nearest note.
-                const order = above ? ev.fingers.slice() : ev.fingers.slice().reverse();
-                for (const f of order) {
-                  const a = new Annotation(String(f)).setVerticalJustification(justify);
-                  a.setFont('Arial', fingerFont, 'bold');
+          const clef = sign.clefs[hand];
+          const here = byMeasure[hand][m];
+          const twoLines = hasTwoLines(here);
+          const voices: Voice[] = [];
+          for (const line of twoLines ? ([1, 2] as const) : ([0] as const)) {
+            const events = line === 0 ? here.filter((ev) => ev.voice === 1) : here.filter((ev) => ev.voice === line);
+            // Finger numbers go outside the notes: over the right hand and under the left, and each side of a hand with two lines.
+            const above = line === 0 ? hand === 'R' : line === 1;
+            const stems = line === 0 ? {} : { stem_direction: line === 1 ? 1 : -1 };
+            const notes: StemmableNote[] = [];
+            const onlyRest = line === 0 && events.length === 1 && events[0].kind === 'rest';
+            let run: { notes: StemmableNote[]; events: StaffEvent[]; beats: number } = { notes: [], events: [], beats: 0 };
+            for (const ev of events) {
+              const duration = DUR_MAP[ev.sym] + (ev.kind === 'rest' ? 'r' : '');
+              const note =
+                ev.kind === 'space'
+                  ? new GhostNote({ duration: DUR_MAP[ev.sym], dots: ev.dots })
+                  : new StaveNote({
+                      keys: ev.kind === 'rest' ? [restKey(ev.sym, clef, line)] : ev.pitches.map(vexKey),
+                      duration,
+                      dots: ev.dots,
+                      clef,
+                      ...(line === 0 ? { auto_stem: true } : stems),
+                      align_center: onlyRest,
+                    });
+              if (note instanceof StaveNote) {
+                // The short lines above and below the staff are part of reading the note, so they are drawn in full ink.
+                note.setLedgerLineStyle({ strokeStyle: ink, lineWidth: 1.4 });
+                if (ev.dots > 0) for (let d = 0; d < ev.dots; d++) Dot.buildAndAttach([note], { all: true });
+              }
+              if (ev.kind === 'note') {
+                const justify = above ? Annotation.VerticalJustify.TOP : Annotation.VerticalJustify.BOTTOM;
+                if (hasFingering && ev.fingers) {
+                  // Stack so the number nearest the staff belongs to the nearest note.
+                  const order = above ? ev.fingers.slice() : ev.fingers.slice().reverse();
+                  for (const f of order) {
+                    const a = new Annotation(String(f)).setVerticalJustification(justify);
+                    a.setFont('Arial', fingerFont, 'bold');
+                    note.addModifier(a, 0);
+                  }
+                }
+                if (showNames) {
+                  const text = ev.pitches.map((p) => pitchLabel(p)).join(' ');
+                  const a = new Annotation(text).setVerticalJustification(
+                    above ? Annotation.VerticalJustify.BOTTOM : Annotation.VerticalJustify.TOP,
+                  );
+                  a.setFont('Arial', nameFont, 'normal');
                   note.addModifier(a, 0);
                 }
               }
-              if (showNames) {
-                const text = ev.pitches.map((p) => pitchLabel(p)).join(' ');
-                const a = new Annotation(text).setVerticalJustification(
-                  above ? Annotation.VerticalJustify.BOTTOM : Annotation.VerticalJustify.TOP,
-                );
-                a.setFont('Arial', nameFont, 'normal');
-                note.addModifier(a, 0);
+              if (run.notes.length > 0 && run.events[0].tuplet !== ev.tuplet) run = { notes: [], events: [], beats: 0 };
+              if (ev.tuplet > 0) {
+                run.notes.push(note);
+                run.events.push(ev);
+                run.beats += ev.beats;
+                // A group is whole when it comes out at a plain length: three eighths, or a quarter and an eighth, in the time of two.
+                if (Math.abs(run.beats * 4 - Math.round(run.beats * 4)) < 1e-4) {
+                  // The tuplet sets the notes' length, so it is always made. Its number is drawn only where nothing else sits
+                  // above the notes: stacked over finger numbers it floats far from its notes, and on a later line looks
+                  // as if it belongs to the line before. The groups around it carry the number.
+                  const tuplet = new Tuplet(run.notes, { num_notes: ev.tuplet, notes_occupied: tupletTime(ev.tuplet), ...(line === 2 ? { location: -1 } : {}) });
+                  const crowded = run.events.some((e) => e.kind === 'note' && (above ? hasFingering && !!e.fingers : showNames));
+                  if (!crowded && run.events.every((e) => e.kind !== 'space')) tuplets.push(tuplet);
+                  run = { notes: [], events: [], beats: 0 };
+                }
               }
+              notes.push(note);
+              eventNotes.set(ev, note);
+              noteSystem.set(ev, si);
             }
-            if (ev.triplet) {
-              tripletRun.push(note);
-              const above = hand === 'R' ? hasFingering && !!ev.fingers : showNames;
-              if (ev.kind === 'note' && above) runCrowded = true;
-              if (tripletRun.length === 3) {
-                // The tuplet sets the notes' length, so it is always made. Its 3 is drawn only where nothing else sits
-                // above the notes: stacked over finger numbers it floats far from its notes, and on a later line looks
-                // as if it belongs to the line before. The groups around it carry the 3.
-                const tuplet = new Tuplet(tripletRun, { num_notes: 3, notes_occupied: 2 });
-                if (!runCrowded) tuplets.push(tuplet);
-                tripletRun = [];
-                runCrowded = false;
-              }
-            } else {
-              tripletRun = [];
-              runCrowded = false;
-            }
-            notes.push(note);
-            eventNotes.set(ev, note);
-            noteSystem.set(ev, si);
+            if (notes.length === 0) continue;
+            const voice = new Voice({ num_beats: sign.time[0], beat_value: sign.time[1] });
+            voice.setMode(Voice.Mode.SOFT);
+            voice.addTickables(notes);
+            beams.push(...Beam.generateBeams(notes, { groups: beamGroups, ...stems }));
+            voices.push(voice);
           }
-          if (notes.length === 0) continue;
-          const voice = new Voice({ num_beats: score.time[0], beat_value: score.time[1] });
-          voice.setMode(Voice.Mode.SOFT);
-          voice.addTickables(notes);
-          Accidental.applyAccidentals([voice], score.key);
-          beams.push(...Beam.generateBeams(notes, { groups: beamGroups }));
-          voices.push(voice);
-          drawn.push({ voice, stave: staves[hand]! });
+          if (voices.length > 0) Accidental.applyAccidentals(voices, sign.key);
+          byStaff.push(voices);
         }
 
-        if (voices.length > 0) {
+        const all = byStaff.flat();
+        if (all.length > 0) {
           const formatter = new Formatter();
-          voices.forEach((v) => formatter.joinVoices([v]));
-          const room = list[0].getNoteEndX() - startX - 12;
-          formatter.format(voices, Math.max(40, room));
-          drawn.forEach(({ voice, stave }) => voice.draw(ctx, stave));
+          // The lines of one staff make way for each other, so that a second between them does not print one note over another.
+          byStaff.forEach((v) => v.length > 0 && formatter.joinVoices(v));
+          const room = Math.min(...list.map((s) => s.getNoteEndX())) - startX - 12;
+          formatter.format(all, Math.max(40, room));
+          byStaff.forEach((v, k) => v.forEach((voice) => voice.draw(ctx, list[k])));
           beams.forEach((b) => b.setContext(ctx).draw());
           tuplets.forEach((t) => t.setContext(ctx).draw());
         }
@@ -601,6 +684,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
           ctx.restore();
         }
         x += width;
+        measureEnds[m] = x;
       });
 
       if (score.hands.length === 2 && firstStaves.length === 2) {
@@ -614,18 +698,23 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
 
     // Ties, including ties that cross from one system to the next.
     for (const hand of score.hands) {
-      const events = score.staff[hand];
-      for (let i = 0; i < events.length - 1; i++) {
-        const a = events[i];
+      for (const a of score.staff[hand]) {
         if (!a.tieToNext || a.kind !== 'note') continue;
-        const b = events[i + 1];
-        if (b.kind !== 'note') continue;
+        // The note it goes on to begins as this one ends, in this measure or the next, and mostly in the same line.
+        const end = a.start + a.beats;
+        const next = [...byMeasure[hand][a.measure], ...(byMeasure[hand][a.measure + 1] ?? [])]
+          .filter((e) => e.kind === 'note' && Math.abs(e.start - end) < 1e-3)
+          .sort((x, y) => Math.abs(x.voice - a.voice) - Math.abs(y.voice - a.voice));
+        const holds = (e: StaffEvent) => a.pitches.some((p, pi) => tiedOn(a, pi) && e.pitches.some((q) => q.letter === p.letter && q.octave === p.octave && q.acc === p.acc));
+        const b = next.find(holds);
+        if (!b) continue;
         const na = eventNotes.get(a);
         const nb = eventNotes.get(b);
-        if (!na || !nb) continue;
+        if (!(na instanceof StaveNote) || !(nb instanceof StaveNote)) continue;
         const firstIdx: number[] = [];
         const lastIdx: number[] = [];
         a.pitches.forEach((p, pi) => {
+          if (!tiedOn(a, pi)) return;
           const j = b.pitches.findIndex((q) => q.letter === p.letter && q.octave === p.octave && q.acc === p.acc);
           if (j >= 0) {
             firstIdx.push(pi);
@@ -633,41 +722,62 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
           }
         });
         if (firstIdx.length === 0) continue;
+        // With two lines on the staff each keeps its ties to its own side.
+        const side = hasTwoLines(byMeasure[hand][a.measure]) ? (a.voice === 1 ? -1 : 1) : 0;
+        const draw = (tie: StaveTie) => {
+          if (side !== 0) tie.setDirection(side);
+          tie.setContext(ctx).draw();
+        };
         if (noteSystem.get(a) === noteSystem.get(b)) {
-          new StaveTie({ first_note: na, last_note: nb, first_indices: firstIdx, last_indices: lastIdx }).setContext(ctx).draw();
+          draw(new StaveTie({ first_note: na, last_note: nb, first_indices: firstIdx, last_indices: lastIdx }));
         } else {
           // Each half of a tie split by the line break still names every note it ties. Left to itself the library
           // fills the missing list with a single note, and a tied chord of two or more notes then fails to draw.
-          new StaveTie({ first_note: na, first_indices: firstIdx, last_indices: firstIdx }).setContext(ctx).draw();
-          new StaveTie({ last_note: nb, first_indices: lastIdx, last_indices: lastIdx }).setContext(ctx).draw();
+          draw(new StaveTie({ first_note: na, first_indices: firstIdx, last_indices: firstIdx }));
+          draw(new StaveTie({ last_note: nb, first_indices: lastIdx, last_indices: lastIdx }));
         }
       }
     }
 
     // Chord symbols above the top staff.
     if (withChords) {
-      const topHand = score.hands[0];
       ctx.save();
       ctx.setFont('Arial', chordFont, 'bold');
       ctx.setFillStyle(ink);
+      /** Where the last symbol ended, so that two close together do not print over each other. */
+      let end = { system: -1, x: 0 };
       for (const mark of score.chords) {
-        const ev =
-          score.staff[topHand].find((e) => e.start >= mark.start - 1e-6 && e.measure === mark.measure) ??
-          score.staff[topHand].filter((e) => e.measure === mark.measure).pop();
-        const note = ev ? eventNotes.get(ev) : undefined;
-        if (!ev || !note) continue;
-        const si = noteSystem.get(ev) ?? 0;
+        // Over the note that sounds with it, in either hand. Where neither has one just then, between the notes around it.
+        let from: { at: number; x: number; si: number } | null = null;
+        let to: { at: number; x: number } | null = null;
+        for (const hand of score.hands) {
+          for (const ev of byMeasure[hand][mark.measure]) {
+            const note = eventNotes.get(ev);
+            if (!note) continue;
+            const x = note.getAbsoluteX();
+            if (ev.start <= mark.start + 1e-6 && (!from || ev.start > from.at + 1e-6)) from = { at: ev.start, x, si: noteSystem.get(ev) ?? 0 };
+            if (ev.start > mark.start + 1e-6 && (!to || ev.start < to.at - 1e-6)) to = { at: ev.start, x };
+          }
+        }
+        if (!from) continue;
+        let x = from.x;
+        if (mark.start > from.at + 1e-6) {
+          const close = to ?? { at: score.measureStarts[mark.measure] + score.measureLengths[mark.measure], x: measureEnds[mark.measure] - 10 };
+          x += ((close.x - from.x) * (mark.start - from.at)) / Math.max(1e-6, close.at - from.at);
+        }
+        const text = mark.symbol.replace(/b/g, '♭').replace(/#/g, '♯');
+        if (end.system === from.si && x < end.x + 6) x = end.x + 6;
         // At the top of the room kept for this line: above the finger numbers, however many are
         // stacked, and above the highest note. One height for every line, so they read as a row.
-        const y = systemBoxes.current[si].page + 20;
-        ctx.fillText(mark.symbol.replace(/b/g, '♭').replace(/#/g, '♯'), note.getAbsoluteX(), y);
+        ctx.fillText(text, x, systemBoxes.current[from.si].page + 20);
+        end = { system: from.si, x: x + ctx.measureText(text).width };
       }
       ctx.restore();
     }
 
     // Remember where every note landed, for the cursor and for colouring.
     eventNotes.forEach((note, ev) => {
-      if (ev.kind !== 'note') return;
+      if (ev.kind !== 'note' || !(note instanceof StaveNote)) return;
       const group = note.getSVGElement() ?? null;
       const x = note.getNoteHeadBeginX();
       const w = Math.max(8, note.getNoteHeadEndX() - x);
@@ -677,11 +787,17 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
         positions.current.set(id, { x, w, system, head, group });
       });
       if (group && focusHand && ev.hand !== focusHand) group.classList.add('mc-note-dim');
+      else if (group && focusNotes && !ev.noteIds.every((id) => focusNotes.has(id))) {
+        // Where only some notes of a chord are the learner's, the others fade by themselves and the stem stays.
+        if (!ev.noteIds.some((id) => focusNotes.has(id))) group.classList.add('mc-note-dim');
+        else ev.noteIds.forEach((id) => !focusNotes.has(id) && positions.current.get(id)?.head?.classList.add('mc-note-dim'));
+      }
     });
-    if (focusHand) {
-      // Rests of the other hand fade too.
+    // Rests of the hand that is not being played fade too.
+    const idle = (hand: Hand) => (focusHand ? hand !== focusHand : focusNotes ? !score.notes.some((n) => n.hand === hand && focusNotes.has(n.id)) : false);
+    if (focusHand || focusNotes) {
       eventNotes.forEach((note, ev) => {
-        if (ev.kind === 'rest' && ev.hand !== focusHand) note.getSVGElement()?.classList.add('mc-note-dim');
+        if (ev.kind === 'rest' && idle(ev.hand)) note.getSVGElement()?.classList.add('mc-note-dim');
       });
     }
 
@@ -702,7 +818,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     applyCursor(cursorStep.current, false);
     onHeight?.(Math.ceil(plan.height * z));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [score, size.w, size.h, showFingering, showNames, focusHand, zoom, maxZoom, minZoom, showMeasureNumbers, showTime, showChords, themeKey]);
+  }, [score, size.w, size.h, showFingering, showNames, focusHand, focusNotes, zoom, maxZoom, minZoom, showMeasureNumbers, showTime, showChords, themeKey]);
 
   // The cursor follows a different step list when the active hands change.
   useEffect(() => {

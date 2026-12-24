@@ -12,7 +12,7 @@
 
 import { piano } from '../audio/engine';
 import { Follower, playersEvents } from '../audio/players';
-import { Transport, clickEvents, measureStartFor, scoreEvents, type TimedEvent } from '../audio/transport';
+import { Transport, clickEvents, scoreEvents, type TimedEvent } from '../audio/transport';
 import { noteBus, recentNotes, type NoteInput, type NoteSource } from '../input/bus';
 import { input, isRemoteKey } from '../input/hub';
 import { midi } from '../input/midi';
@@ -649,33 +649,16 @@ export class FlowSession {
     // Count in one full measure, shortened by any pickup the music starts with.
     const countIn = score.pickup > 0 ? mLen - score.pickup + mLen : mLen;
     const fromBeat = -countIn;
-    const measureStart = measureStartFor(score);
 
-    let pulseNumber = 0;
-    let lastMeasure = NaN;
     const events: TimedEvent[] = clickEvents(
-      score.time,
+      score,
       fromBeat,
       score.totalBeats,
-      measureStart,
-      (beat, accent, when) => {
-        const ms = measureStart(beat);
-        if (ms !== lastMeasure) {
-          lastMeasure = ms;
-          pulseNumber = 0;
-        }
-        pulseNumber++;
-        const number = pulseNumber;
-        this.at(when, () => this.events.emit({ type: 'pulse', beat, accent, countIn: beat < -1e-6, number }));
-      },
+      ({ beat, accent, number }, when) => this.at(when, () => this.events.emit({ type: 'pulse', beat, accent, countIn: beat < -1e-6, number })),
       this.options.metronome,
     );
     // The count in is always audible, even with the metronome off.
-    if (!this.options.metronome) {
-      events.push(
-        ...clickEvents(score.time, fromBeat, 0, measureStart, undefined, true),
-      );
-    }
+    if (!this.options.metronome) events.push(...clickEvents(score, fromBeat, 0));
 
     if (this.options.accompany) {
       const others = score.hands.filter((h) => !this.options.hands.includes(h));

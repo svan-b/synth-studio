@@ -11,7 +11,7 @@ import type { Hand } from '../music/theory';
 import { piano } from './engine';
 import { instrument } from './instrument';
 import { Follower, playersEvents } from './players';
-import { Transport, clickEvents, measureStartFor, type TimedEvent } from './transport';
+import { Transport, clickEvents, type TimedEvent } from './transport';
 
 export interface ReplayOptions {
   /** The music the take was played from. Needed for the click and for following along. */
@@ -131,7 +131,7 @@ export class TakePlayer {
     const score = opts.score;
     if (score && beat > 0) {
       if (opts.click) {
-        for (const ev of clickEvents(score.time, 0, score.totalBeats, measureStartFor(score))) {
+        for (const ev of clickEvents(score, 0, score.totalBeats)) {
           events.push({ beat: take.lead + ev.beat * beat, run: ev.run });
         }
       }

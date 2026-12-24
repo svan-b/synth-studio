@@ -415,13 +415,13 @@ export function triadFingering(hand: Hand, inversion: number): number[] {
 // Rhythm
 // ---------------------------------------------------------------------------
 
-export type DurSym = 'w' | 'h' | 'q' | 'e' | 's';
+export type DurSym = 'w' | 'h' | 'q' | 'e' | 's' | 'z';
 
 /** Length in quarter note beats. */
-export const DUR_BEATS: Record<DurSym, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
+export const DUR_BEATS: Record<DurSym, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25, z: 0.125 };
 
 export const DUR_NAMES: Record<DurSym, string> = {
-  w: 'whole note', h: 'half note', q: 'quarter note', e: 'eighth note', s: 'sixteenth note',
+  w: 'whole note', h: 'half note', q: 'quarter note', e: 'eighth note', s: 'sixteenth note', z: 'thirty second note',
 };
 
 export type TimeSig = [number, number];
