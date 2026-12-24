@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { applaud } from '@/lib/guitar/audio/applause';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument } from '@/lib/guitar/audio/instrument';
-import { changeLoop, changeScore, getSong, songChords, songInfoFor, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { changeLoop, changeScore, getSong, songCapo, songChords, songInfoFor, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import { notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
 import {
   applyResult,
@@ -24,6 +25,7 @@ import {
   type Verdict,
 } from '@/lib/guitar/learn/coach';
 import { roomFor, type HandLog } from '@/lib/guitar/learn/hands';
+import { capoWords } from '@/lib/guitar/learn/singing';
 import { outcomeFromAccuracy } from '@/lib/guitar/learn/srs';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { deleteTake, exportTake, loadTake, playTake, saveTake } from '@/lib/guitar/learn/takes';
@@ -32,6 +34,7 @@ import { dayKey } from '@/lib/guitar/util/emitter';
 import { readingMs, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
+import { Yours } from './Poster';
 import { ActionBar, StageMessage, useFocus } from './Stage';
 import { Button, Icon, IconButton, ProgressBar, Segmented, Sheet } from './ui';
 
@@ -296,7 +299,6 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
         addCards([`song:${songId}`]);
         reviewCard(`song:${songId}`, 'good');
         if (blob) void keep(blob, result.seconds);
-        instrument.chime();
         setStage('learned');
         return true;
       }
@@ -430,6 +432,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
     if (!rec) return;
     const blob = await loadTake(rec.key);
     if (!blob) return;
+    clapping.current?.();
     setPlaying('kept');
     stopPlay.current = playTake(blob, () => setPlaying(null));
   }, [kept, playing2]);
@@ -440,6 +443,20 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
     const blob = await loadTake(rec.key);
     if (blob) void exportTake(song.title, `${kept?.latest ? 'latest' : 'first time'}, ${rec.on}`, blob, true);
   }, [kept, song.title]);
+
+  useGuitar((s) => s.capos[songId]);
+  const capo = songCapo(song) ?? 0;
+  const toCapo = capoWords(capo);
+  // A song learned is worth a hand. It dies away as soon as there is something else to hear.
+  const clapping = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (stage !== 'learned') return;
+    clapping.current = applaud('song');
+    return () => {
+      clapping.current?.();
+      clapping.current = null;
+    };
+  }, [stage]);
 
   const progress = songProgress(info, state);
   const plan = useMemo(() => planOutline(info, state), [info, state]);
@@ -475,21 +492,16 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           <div className="truncate os-title text-[1.5rem] leading-tight">{song.title}</div>
           <ProgressBar value={progress} tone="ok" className="mt-1 max-w-sm" />
         </div>
+        {capo > 0 && <span className={`shrink-0 whitespace-nowrap rounded-full bg-os-raised px-4 py-2 text-[1.05rem] font-semibold transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>Capo at fret {capo}</span>}
       </header>
 
       {stage === 'learned' ? (
         <>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
-            <div className="os-pop flex h-24 w-24 items-center justify-center rounded-full bg-os-ok text-white">
-              <Icon.Check size={54} />
-            </div>
-            <div className="os-fade-up">
-              <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">Song learned</div>
-              <h2 className="mt-2 os-title text-[3.4rem] leading-tight">{song.title}</h2>
-            </div>
-            <p className="os-say os-fade-up max-w-2xl">{verdict?.v.message} Now play it for someone. A song played for a person, even once, is the best practice there is.</p>
-            {kept && <p className="os-fade-up max-w-xl text-[1.15rem] text-os-muted">Your recording is kept on the Progress page, so you can hear it again later.</p>}
-          </div>
+          <Yours songId={songId}>
+            <p className="text-os-ink">{verdict?.v.message}</p>
+            <p>Now play it for someone. A song played for a person, even once, is the best practice there is.</p>
+            {kept && <p>Your recording is kept on the You page, so you can hear it again later.</p>}
+          </Yours>
           <ActionBar
             extras={kept ? [{ label: playing2 === 'kept' ? 'Stop' : 'Hear yours', onClick: () => void hearKept(), icon: <Icon.Ear size={20} /> }, { label: 'Share it', onClick: () => void shareKept(), icon: <Icon.Share size={20} /> }] : []}
             skip={song.kind === 'strum' ? { label: 'Done', onClick: onClose } : null}
@@ -519,7 +531,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           ) : (
             <StageMessage
               text={title}
-              sub={aside ?? prompt}
+              sub={aside ?? (run === 0 && toCapo && !free ? `${toCapo} ${prompt}` : prompt)}
               right={
                 pips || where ? (
                   <>

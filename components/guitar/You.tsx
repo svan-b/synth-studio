@@ -16,6 +16,7 @@ import { inSet } from '@/lib/guitar/learn/songbook';
 import { daysPlayed, totalMinutes, useGuitar } from '@/lib/guitar/learn/store';
 import { exportTake, loadTake, playTake } from '@/lib/guitar/learn/takes';
 import { isSmall } from '@/lib/guitar/music/chords';
+import { PastConcerts } from './Concert';
 import type { View } from './Screens';
 import { PrintedSleeve, SLEEVE_TILES, Sleeve } from './Sleeve';
 import { Button, Icon } from './ui';
@@ -117,7 +118,9 @@ export function YouScreen({ onGo }: { onGo: (v: View) => void }) {
   const mySongs = useGuitar((s) => s.mySongs);
   const theirs = useMemo(() => allSongs().filter((s) => inSet(s.id, songs, plays, speeds)), [songs, plays, speeds, mySongs]); // eslint-disable-line react-hooks/exhaustive-deps
   const known = chordsKnown((id) => lessons[id]?.done === true);
-  const path = useMemo(() => milestones(profile.startedOn, lessons, songs, changes), [changes, lessons, profile.startedOn, songs]);
+  const concerts = useGuitar((s) => s.concerts);
+  const firsts = useGuitar((s) => s.firsts);
+  const path = useMemo(() => milestones(profile.startedOn, lessons, songs, changes, { concerts, firsts }), [changes, concerts, firsts, lessons, profile.startedOn, songs]);
   const quick = useMemo(() => quicker(hands), [hands]);
   const [allQuick, setAllQuick] = useState(false);
   const played = daysPlayed(days);
@@ -195,6 +198,13 @@ export function YouScreen({ onGo }: { onGo: (v: View) => void }) {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {concerts.length > 0 && (
+          <section>
+            <Heading title={concerts.length === 1 ? 'Your concert' : 'Your concerts'} text="Touch a poster to send it to somebody." />
+            <PastConcerts concerts={concerts} />
           </section>
         )}
 

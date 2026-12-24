@@ -20,6 +20,110 @@ const plan = (over: Partial<PlanInput>) => planDay({ minutes: 15, lessons: {}, s
 const last = (blocks: Block[]) => blocks[blocks.length - 1];
 const names = (blocks: Block[]) => blocks.flatMap((b) => (b.kind === 'band' ? (b.set ?? [b.id]) : b.kind === 'song' ? [b.id] : []));
 
+const kinds = (blocks: Block[]) => blocks.map((b) => b.kind);
+const four = { 'first-light': solid(), clementine: solid('2026-12-02'), 'skip-to-my-lou': solid('2026-12-03'), 'porch-swing': solid('2026-12-04') };
+
+describe('a day with only five minutes in it', () => {
+  it('has the guitar in tune, the chords that are due and a song or two with the band, and nothing new', () => {
+    const due: StoredCard = { ...newCard(), due: '2026-12-01T00:00:00.000Z' };
+    const { blocks } = plan({ minutes: 30, short: true, lessons: upTo(8), plays: four, cards: { 'chord:Em': due }, days: played('2026-12-09') });
+    expect(kinds(blocks)).toEqual(['tune', 'drill', 'band']);
+    // The ones left longest, and a song of one chord only where there is nothing else.
+    expect(last(blocks)).toMatchObject({ set: ['clementine', 'skip-to-my-lou'] });
+    expect(planMinutes(blocks)).toBeLessThanOrEqual(7);
+  });
+
+  it('works on the song in hand when there is none to play through yet, and never comes up empty', () => {
+    const early = plan({ minutes: 20, short: true, lessons: upTo(3), days: played('2026-12-09') }).blocks;
+    expect(kinds(early)).toEqual(['tune', 'song']);
+    expect(planMinutes(early)).toBe(5);
+    for (let n = 0; n <= lessonOrder().length; n++) for (const plays of [{}, four]) {
+      const { blocks } = plan({ short: true, lessons: upTo(n), plays, days: played('2026-12-09') });
+      expect(blocks.some((b) => b.kind !== 'tune'), `after ${n} lessons`).toBe(true);
+      expect(planMinutes(blocks), `after ${n} lessons`).toBeLessThanOrEqual(7);
+    }
+  });
+});
+
+describe('five minutes every day', () => {
+  it('takes a lesson a part at a time, in turn with the songs', () => {
+    const lessons = { ...upTo(5, '2026-11-01'), [lessonOrder()[5]]: { done: false, step: 4, on: '2026-12-08' } };
+    const day1 = plan({ minutes: 5, lessons, plays: four, days: played('2026-12-08', '2026-12-09') }).blocks;
+    expect(day1.find((b) => b.kind === 'lesson')).toMatchObject({ id: lessonOrder()[5], minutes: 4, detail: 'It picks up where you left it' });
+    expect(planMinutes(day1)).toBeLessThanOrEqual(7);
+    // A part of it was taken yesterday, so today is for songs.
+    const day2 = plan({ minutes: 5, lessons: { ...lessons, [lessonOrder()[5]]: { done: false, step: 6, on: '2026-12-09' } }, plays: { headlights: solid('2026-12-01') }, songs: { 'first-light': song('first-light', { lastOn: '2026-12-01' }) }, days: played('2026-12-08', '2026-12-09') });
+    expect(day2.blocks.some((b) => b.kind === 'lesson')).toBe(false);
+    expect(day2.held).toBe('turn');
+  });
+
+  it('never runs far over', () => {
+    for (let n = 0; n <= lessonOrder().length; n++) for (const plays of [{}, four]) {
+      const { blocks } = plan({ minutes: 5, lessons: upTo(n), plays, days: played('2026-12-01', '2026-12-09') });
+      expect(planMinutes(blocks), `after ${n} lessons: ${blocks.map((b) => `${b.kind} ${b.minutes}`).join(', ')}`).toBeLessThanOrEqual(8);
+    }
+  });
+});
+
+describe('free play in the plan', () => {
+  const lessons = upTo(8, '2026-12-09');
+  it('comes once there are chords enough, and then every few days', () => {
+    const days = played('2026-12-01', '2026-12-02', '2026-12-03', '2026-12-08', '2026-12-09');
+    // Two songs waiting, so there is a day between lessons, and the first jam comes on it.
+    const first = plan({ minutes: 20, lessons, plays: four, drills: {}, days }).blocks;
+    expect(kinds(first)).toContain('jam');
+    expect(last(first).kind).toBe('band');
+    expect(kinds(plan({ minutes: 20, lessons, plays: four, drills: { jam: { lastOn: '2026-12-08' } }, days }).blocks)).not.toContain('jam');
+    expect(kinds(plan({ minutes: 20, lessons, plays: four, drills: { jam: { lastOn: '2026-12-01' } }, days }).blocks)).toContain('jam');
+    // Too few chords to go round.
+    expect(kinds(plan({ minutes: 20, lessons: upTo(2, '2026-12-09'), plays: four, drills: {}, days }).blocks)).not.toContain('jam');
+  });
+});
+
+describe('a concert ahead', () => {
+  const days = played('2026-12-01', '2026-12-08', '2026-12-09');
+  const concert = (on: string, songs = ['clementine', 'skip-to-my-lou', 'porch-swing']) => ({ on, at: '19:00', songs, name: '' });
+
+  it('ends the days of the last week on a rehearsal, in the order of the night', () => {
+    const { blocks } = plan({ minutes: 20, lessons: upTo(8, '2026-12-09'), plays: four, days, concert: concert('2026-12-15') });
+    expect(last(blocks)).toMatchObject({ kind: 'band', title: 'Rehearsal', set: ['clementine', 'skip-to-my-lou', 'porch-swing'] });
+    expect(last(blocks).detail).toContain('Five days to your concert');
+  });
+
+  it('still rehearses, a part of it at a time, where there is less time', () => {
+    for (const minutes of [5, 10, 15]) {
+      const { blocks } = plan({ minutes, lessons: upTo(8, '2026-12-09'), plays: four, days, concert: concert('2026-12-15') });
+      expect(last(blocks).title, `${minutes} minutes`).toBe('Rehearsal');
+      expect(planMinutes(blocks)).toBeLessThanOrEqual(minutes + 3);
+    }
+  });
+
+  it('puts a song on the bill that is not yet theirs before everything else they have chosen', () => {
+    const { blocks } = plan({ minutes: 20, lessons: upTo(8, '2026-12-09'), plays: four, days, picked: ['shenandoah'], concert: concert('2026-12-24', ['clementine', 'amazing-grace', 'porch-swing']) });
+    const own = blocks.find((b) => b.id === 'amazing-grace');
+    expect(own?.detail).toContain('For your concert');
+    expect(blocks.some((b) => b.id === 'shenandoah')).toBe(false);
+  });
+
+  it('has nothing new the day before, and is the whole of its own day', () => {
+    const eve = plan({ minutes: 20, lessons: upTo(8, '2026-12-01'), plays: { ...four, headlights: solid() }, songs: {}, days, concert: concert('2026-12-11') });
+    expect(kinds(eve.blocks)).not.toContain('lesson');
+    expect(last(eve.blocks).detail).toContain('Your concert is tomorrow');
+    const night = plan({ minutes: 20, lessons: upTo(8), plays: four, days, concert: concert('2026-12-10') });
+    expect(kinds(night.blocks)).toEqual(['tune', 'concert']);
+    expect(night.held).toBe('concert');
+    // Played already, or a day gone by: the usual day.
+    expect(kinds(plan({ minutes: 20, lessons: upTo(8), plays: four, days, concert: concert('2026-12-10'), again: true }).blocks)).not.toContain('concert');
+    expect(kinds(plan({ minutes: 20, lessons: upTo(8), plays: four, days, concert: concert('2026-12-09') }).blocks)).not.toContain('concert');
+  });
+
+  it('is not upset by a song that has gone', () => {
+    const { blocks } = plan({ minutes: 20, lessons: upTo(8, '2026-12-09'), plays: four, days, concert: concert('2026-12-10', ['my-gone', 'clementine']) });
+    expect(last(blocks)).toMatchObject({ kind: 'concert', set: ['clementine'] });
+    expect(kinds(plan({ minutes: 20, lessons: upTo(8), plays: four, days, concert: concert('2026-12-10', ['my-gone']) }).blocks)).not.toContain('concert');
+  });
+});
+
 describe('the daily plan', () => {
   const some: Array<Record<string, PlayRecord>> = [{}, { 'first-light': solid(), clementine: solid('2026-12-02'), 'skip-to-my-lou': solid('2026-12-03'), 'porch-swing': solid('2026-12-04') }];
 

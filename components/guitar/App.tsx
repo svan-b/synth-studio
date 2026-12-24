@@ -26,6 +26,7 @@ import { PrintedSleeve, SLEEVE_TILES } from './Sleeve';
 import { YouScreen, ownSleeve } from './You';
 import BandRoom from './BandRoom';
 import BringSong from './BringSong';
+import ConcertRoom, { ConcertPlan } from './Concert';
 import LoopRoom from './LoopRoom';
 import SongEditor from './SongEditor';
 import { SongsScreen } from './Songbook';
@@ -67,11 +68,15 @@ function TuneActivity({ onClose }: { onClose: () => void }) {
   );
 }
 
-function BlockActivity({ block, onClose }: { block: Block; onClose: () => void }) {
+function BlockActivity({ block, onClose: leave }: { block: Block; onClose: (paused?: boolean) => void }) {
+  const onClose = useCallback(() => leave(), [leave]);
   if (block.kind === 'tune') return <TuneActivity onClose={onClose} />;
-  if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} onClose={onClose} />;
+  // Where the day is too short for the whole of a lesson, a part of it is taken.
+  if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} minutes={block.minutes < getLesson(block.id).minutes ? block.minutes : undefined} onClose={leave} />;
   if (block.kind === 'song') return <SongRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
   if (block.kind === 'band') return <BandRoom songId={block.id} set={block.set} minutes={block.minutes} onClose={onClose} />;
+  if (block.kind === 'jam') return <JamRoom start="listen" onClose={onClose} />;
+  if (block.kind === 'concert') return <ConcertRoom set={block.set} onClose={onClose} />;
   return <Drill kind={block.id} onClose={onClose} />;
 }
 
@@ -86,6 +91,9 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
   if (minutes > 0) rows.push(['At the guitar today', minutes === 1 ? '1 minute' : `${minutes} minutes`]);
   for (const b of parts) {
     if (b.kind === 'lesson' && now.lessons[b.id]?.done && !before.lessons[b.id]?.done) rows.push(['New lesson', getLesson(b.id).title]);
+    else if (b.kind === 'lesson' && (now.lessons[b.id]?.step ?? 0) > (before.lessons[b.id]?.step ?? 0)) rows.push(['Part of a lesson', getLesson(b.id).title]);
+    if (b.kind === 'concert' && now.concerts.length > before.concerts.length) rows.push(['Your concert', 'Played, start to finish']);
+    if (b.kind === 'jam' && now.drills.jam !== before.drills.jam) rows.push(['Jam', 'With the band']);
   }
   const seen = new Set<string>();
   for (const b of parts) {
@@ -128,12 +136,13 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
 /** The plan as it stands at this moment, or a day from now. */
 function dayNow(ahead = 0) {
   const s = useGuitar.getState();
-  return planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, picked: s.picked, plays: s.plays, speeds: s.speeds, now: new Date(Date.now() + ahead * 86400000) });
+  return planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, picked: s.picked, plays: s.plays, speeds: s.speeds, concert: s.concert, now: new Date(Date.now() + ahead * 86400000) });
 }
 
 /** What tomorrow's session holds, to give the next visit something to come back to. */
 function tomorrow(): string | null {
   const day = dayNow(1);
+  if (day.blocks.some((b) => b.kind === 'concert')) return 'Tomorrow is your concert.';
   const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song') ?? day.blocks.find((b) => b.kind === 'band');
   if (!first) return null;
   if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
@@ -143,7 +152,8 @@ function tomorrow(): string | null {
 
 /** The sleeve that stands for a part of a session: its song's, or one of its own. */
 function sleeveOf(b: Block): string {
-  return b.kind === 'lesson' || b.kind === 'song' || b.kind === 'band' ? headline([b]) : `part ${b.kind} ${b.id}`;
+  if (b.kind === 'jam') return 'open-road';
+  return b.kind === 'lesson' || b.kind === 'song' || b.kind === 'band' || b.kind === 'concert' ? headline([b]) : `part ${b.kind} ${b.id}`;
 }
 
 /** The learner's own sleeve with today's tile just printed. */
@@ -226,13 +236,14 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
   // Inside the iPad app the microphone is already open here, so a strum can carry the session on.
   const { status: hearing } = useListening(true);
 
-  const afterBlock = useCallback(() => {
+  const afterBlock = useCallback((paused?: boolean) => {
     if (closed.current) return;
     closed.current = true;
-    // A lesson closed part way is not finished. The session stays on it, so it can be picked up again or the session stopped.
+    // A lesson closed part way is not finished, unless the part set aside for today is done. The session stays on it, so it
+    // can be picked up again or the session stopped. A concert left before the bow is still to be played.
     const block = blocks[index];
     const state = useGuitar.getState();
-    const unfinished = block?.kind === 'lesson' && state.lessons[block.id]?.done !== true;
+    const unfinished = (block?.kind === 'lesson' && state.lessons[block.id]?.done !== true && paused !== true) || (block?.kind === 'concert' && state.concert !== null);
     if (!unfinished) {
       const used = (performance.now() - blockStarted.current) / 60000;
       const left = block?.kind === 'song' ? Math.floor(block.minutes - used) : 0;
@@ -442,6 +453,7 @@ export default function App() {
       {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
       {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} set={activity.set} onClose={close} />}
       {activity?.kind === 'jam' && <JamRoom key={activity.start} start={activity.start} onClose={close} />}
+      {activity?.kind === 'concert' && (activity.set ? <ConcertRoom set={activity.set} onClose={close} /> : <ConcertPlan onClose={close} />)}
       {activity?.kind === 'bring' && <BringSong onClose={close} onKept={(id) => setActivity({ kind: 'band', id })} />}
       {activity?.kind === 'edit' && (
         <SongEditor

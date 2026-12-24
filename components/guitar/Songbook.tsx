@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { playSong } from '@/lib/guitar/audio/instrument';
-import { allSongs, chordsKnown, lessonForSong, shelfOf, songChords, songInfo, songScore } from '@/lib/guitar/content/catalog';
+import { allSongs, chordsKnown, isBuiltIn, lessonForSong, shelfOf, songChords, songInfo, songScore, songTune } from '@/lib/guitar/content/catalog';
 import type { Shelf, Song } from '@/lib/guitar/content/types';
 import { roundOfSong } from '@/lib/guitar/jam/chords';
 import { songProgress } from '@/lib/guitar/learn/coach';
@@ -25,11 +25,11 @@ import { canEdit, readSongs } from '@/lib/guitar/learn/mysongs';
 import { ERAS, chordNote, chordsToCome, eraDistance, eraLabel, inSet, isOpen, ladder, missingChords, oneChord, readyTonight, setWords, songbook } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { isSmall, sayChord } from '@/lib/guitar/music/chords';
-import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
 import { HandChanges } from './Hand';
 import { ChordSheet } from './Shapes';
+import { KeySheet } from './YourKey';
 import { PosterTitle } from './Poster';
 import { Sleeve, SleeveArt, inksOf } from './Sleeve';
 import { useShapes, useToday } from './hooks';
@@ -124,6 +124,10 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
   const [hearing, setHearing] = useState(false);
   const [looking, setLooking] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
+  const [keying, setKeying] = useState(false);
+  const capo = useGuitar((s) => s.capos[song.id]);
+  // A song that is sung can be moved to where the learner sings it. One of their own has its capo in its own page.
+  const sung = song.kind === 'strum' && isBuiltIn(song.id) && !song.loop && !jam && chords.length > 1;
   useShapes();
   const stop = useRef<(() => void) | null>(null);
   useEffect(
@@ -142,7 +146,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
     setHearing(true);
     void guitar.unlock().then(() => {
       const score = songScore(song.id);
-      const tune = song.kind === 'strum' && song.melody ? parseScore({ line: song.melody, time: song.time, tempo: song.tempo, pickup: song.pickup }) : null;
+      const tune = song.kind === 'strum' ? songTune(song) : null;
       stop.current = playSong(score, tune, { onDone: () => setHearing(false) });
     });
   };
@@ -234,7 +238,9 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
             <div className="flex min-h-full flex-col justify-center gap-6 px-9 py-7">
               {about && <p className="text-[1.3rem] leading-relaxed">{about}</p>}
               {shelf === 'records' && <p className="text-[1.1rem] leading-relaxed text-os-muted">Here are its chords and the shape of the song. The tune and the words are yours to bring. Sing it, hum it, or play along with your own copy.</p>}
-              {song.capo ? (
+              {capo ? (
+                <p className="text-[1.1rem] font-semibold">Capo at fret {capo}, to suit your voice.</p>
+              ) : song.capo ? (
                 <p className="text-[1.1rem] text-os-muted">{shelf === 'records' ? `With a capo at fret ${song.capo} it sounds in the key of the record.` : `Put a capo at fret ${song.capo}.`}</p>
               ) : null}
 
@@ -248,11 +254,21 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
                   ))}
                 </div>
               )}
-              {song.kind === 'strum' && chords.length > 1 && chords.length <= 6 && (
-                <button onClick={() => setWatching(true)} className="-mt-2 inline-flex min-h-[3.25rem] items-center gap-2.5 self-start rounded-full border-2 border-os-line bg-os-surface px-5 text-[1.1rem] font-semibold active:bg-os-raised">
-                  <Icon.Hand size={20} />
-                  Watch a hand play them
-                </button>
+              {song.kind === 'strum' && chords.length > 1 && (
+                <div className="-mt-2 flex flex-wrap gap-3">
+                  {chords.length <= 6 && (
+                    <button onClick={() => setWatching(true)} className="inline-flex min-h-[3.25rem] items-center gap-2.5 rounded-full border-2 border-os-line bg-os-surface px-5 text-[1.1rem] font-semibold active:bg-os-raised">
+                      <Icon.Hand size={20} />
+                      Watch a hand play them
+                    </button>
+                  )}
+                  {sung && (
+                    <button onClick={() => setKeying(true)} className="inline-flex min-h-[3.25rem] items-center gap-2.5 rounded-full border-2 border-os-line bg-os-surface px-5 text-[1.1rem] font-semibold active:bg-os-raised">
+                      <Icon.Mic size={20} />
+                      Sing it in your key
+                    </button>
+                  )}
+                </div>
               )}
               {song.parts && song.parts.length > 1 && (
                 <p className="text-[1.1rem] text-os-muted">{song.parts.map((p) => `${p.name}, ${p.to === p.from ? 'one bar' : `${p.to - p.from + 1} bars`}`).join('. ')}.</p>
@@ -295,6 +311,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         </div>
       </div>
       {looking && <ChordSheet chord={looking} variant={song.variants?.[looking]} onClose={() => setLooking(null)} />}
+      {sung && <KeySheet song={song} open={keying} onClose={() => setKeying(false)} />}
       {watching && (
         <Sheet open onClose={() => setWatching(false)} title="The changes" wide>
           <HandChanges chords={wayRound(song, chords)} talk className="mx-auto max-w-2xl py-2" />

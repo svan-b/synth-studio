@@ -22,6 +22,11 @@ export const CREDITS: Credit[] = [
     terms: 'MIT licence',
   },
   {
+    what: 'The applause',
+    who: 'Real people clapping in small rooms, recorded by qubodup, ehohnke, jessepash and peridactyloptrix, who shared it on freesound.org.',
+    terms: 'CC0, given to the public domain',
+  },
+  {
     what: 'The ear for records',
     who: 'The part that hears the chords and the beat of a record was trained on open data. The McGill Billboard annotations are by John Ashley Burgoyne, Jonathan Wild and Ichiro Fujinaga. The spectrograms and beat annotations of Beat This! were gathered by Francesco Foscarin, Jan Schlüter and Gerhard Widmer. It was measured on the Artificial Audio Multitracks dataset. No recording is in the app.',
     terms: 'CC0, and Creative Commons Attribution 4.0',

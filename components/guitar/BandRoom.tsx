@@ -30,6 +30,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { applaud, warmApplause } from '@/lib/guitar/audio/applause';
 import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
@@ -37,6 +38,7 @@ import { playRecord } from '@/lib/guitar/audio/record';
 import { getSong, plainStrum, simpleStrum, songCapo, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { roomFor } from '@/lib/guitar/learn/hands';
+import { capoWords } from '@/lib/guitar/learn/singing';
 import { BAND_SOLID, BAND_STEPS, bandPlace, bandWords, inSet, type BandPlace } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore, sliceScore, type StrumWay } from '@/lib/guitar/music/score';
@@ -44,8 +46,9 @@ import { useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks'
 import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
-import { Players, useStage } from './Players';
-import { SleeveArt } from './Sleeve';
+import { Players, stageFor, useStage } from './Players';
+import { Yours } from './Poster';
+import { Sleeve } from './Sleeve';
 import { ActionBar, StageMessage, useFocus, useSpoken } from './Stage';
 import { BarSheet, ChartTools, useTape } from './Tape';
 import { Button, Icon, IconButton, Sheet } from './ui';
@@ -74,40 +77,34 @@ function strumSaid(next: BandPlace, now: BandPlace, plain: boolean): string {
   return next.way === 'song' && !plain ? `Twice through, and it felt good. Next, the song's own strum${slower}.` : `Good. You are ready for more of it. Next, one strum on every beat${slower}.`;
 }
 
-/** A song that is theirs from now on: its sleeve is printed in front of them, and it goes on the shelf. */
-function Yours({ songId }: { songId: string }) {
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center gap-12 px-8 portrait:flex-col portrait:gap-8">
-      <div className="aspect-square h-[min(23rem,46vh)] overflow-hidden rounded-[1.6rem] shadow-2xl">
-        <SleeveArt song={songId} print />
-      </div>
-      <div className="max-w-md portrait:text-center">
-        <h2 className="os-poster os-fade-up text-[4.6rem]">It is yours</h2>
-        <p className="os-fade-up mt-4 text-[1.4rem] leading-snug text-os-muted">You can play {getSong(songId).title} with a band. It is on your set list from today.</p>
-      </div>
-    </div>
-  );
-}
-
 /** Where a song comes in a set, and the one after it. */
 interface SetPlace {
   at: number;
   of: number;
+  before: string | null;
   next: string | null;
+}
+
+/** On a concert night nobody is asked how it felt. The room claps, unless there is a real one, and after the last song there is a bow. */
+interface Night {
+  clap: boolean;
+  onBow: () => void;
 }
 
 const COUNT = ['No songs', 'One song', 'Two songs', 'Three songs', 'Four songs', 'Five songs'];
 
 /** One song with the band, or a set of them, one after another. */
-export default function BandRoom({ songId, set, minutes, onClose }: { songId: string; set?: string[]; minutes?: number; onClose: () => void }) {
+export default function BandRoom({ songId, set, minutes, concert, onClose }: { songId: string; set?: string[]; minutes?: number; concert?: Night; onClose: () => void }) {
   const [at, setAt] = useState(0);
   const onNext = useCallback(() => setAt((i) => i + 1), []);
-  if (!set || set.length < 2) return <BandSong songId={songId} minutes={minutes} onClose={onClose} />;
+  if (!set || (set.length < 2 && !concert)) return <BandSong songId={songId} minutes={minutes} onClose={onClose} />;
   const here = Math.min(at, set.length - 1);
-  return <BandSong key={here} songId={set[here]} inSetAt={{ at: here, of: set.length, next: set[here + 1] ?? null }} onNext={onNext} onClose={onClose} />;
+  return <BandSong key={here} songId={set[here]} inSetAt={{ at: here, of: set.length, before: set[here - 1] ?? null, next: set[here + 1] ?? null }} concert={concert} onNext={onNext} onClose={onClose} />;
 }
 
-function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: string; /** Left out for a song on its own. */ inSetAt?: SetPlace; minutes?: number; onNext?: () => void; onClose: () => void }) {
+const capoOf = (id: string | null | undefined) => (id ? (songCapo(getSong(id)) ?? 0) : 0);
+
+function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { songId: string; /** Left out for a song on its own. */ inSetAt?: SetPlace; minutes?: number; concert?: Night; onNext?: () => void; onClose: () => void }) {
   // A song of the learner's own can be changed while it is open here, and is read again when it is.
   useGuitar((s) => s.mySongs[songId]);
   const song = getSong(songId);
@@ -118,7 +115,12 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   const over = useGuitar((s) => s.settings.overRecord === true);
   const hands = useGuitar((s) => s.hands);
   const setSettings = useGuitar((s) => s.setSettings);
-  const lights = useStage(songId);
+  const dimmed = useStage(songId);
+  // On a concert night the lights go down whatever the page is set to.
+  const lights = concert ? stageFor(songId) : dimmed;
+  useGuitar((s) => s.capos[songId]);
+  const capo = capoOf(songId);
+  const toCapo = capoWords(capo, capoOf(inSetAt?.before));
   const recordPlay = useGuitar((s) => s.recordPlay);
   const logPractice = useGuitar((s) => s.logPractice);
   const pattern = useGuitar((s) => s.lessons['the-pattern']?.done === true);
@@ -174,14 +176,34 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   // One part played is not the whole song: it moves the speed, but does not put the song on the set list.
   const whole = part === null;
 
+  const clapping = useRef<(() => void) | null>(null);
+  const hush = useCallback(() => {
+    clapping.current?.();
+    clapping.current = null;
+  }, []);
+  useEffect(() => hush, [hush]);
+  useEffect(() => warmApplause(), []);
+  // The end of a song on a concert night. It is noted as played, nothing goes up or down, and the room claps.
+  const closing = useRef(() => undefined as void);
+  closing.current = () => {
+    if (!concert) return;
+    recordPlay(songId, pct, 'nearly', true, way);
+    if (!inSetAt?.next) concert.onBow();
+    else if (concert.clap) clapping.current = applaud('song');
+  };
+  useEffect(() => {
+    if (stage === 'after') closing.current();
+  }, [stage]);
+
   const start = useCallback(() => {
     if (onTape && tape.state !== 'ready') return;
+    hush();
     // Nothing in the sheet of choices can change once the band is playing.
     setChoosing(false);
     setSaid(null);
     setStage('playing');
     setRun((r) => r + 1);
-  }, [onTape, tape.state]);
+  }, [hush, onTape, tape.state]);
 
   const onDone = useCallback(() => {
     setStage((s) => (s === 'playing' ? 'after' : s));
@@ -193,7 +215,7 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
       const rec = recordPlay(songId, pct, felt, whole, way);
       const next: BandPlace = { way: rec.way ?? way, pct: rec.pct };
       const joined = !before && whole && felt === 'good' && way !== 'bar' && pct >= BAND_SOLID;
-      if (joined) instrument.chime();
+      if (joined) clapping.current = applaud('song');
       const text = joined
         ? 'This one is yours now.'
         : next.way !== way
@@ -228,9 +250,9 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   }, [minutes, pct, recordPlay, said, songId, start, way, whole]);
 
   const finish = useCallback(() => {
-    if (stage === 'after' && !said) recordPlay(songId, pct, 'nearly', whole, way);
+    if (stage === 'after' && !said && !concert) recordPlay(songId, pct, 'nearly', whole, way);
     onClose();
-  }, [onClose, pct, recordPlay, said, songId, stage, way, whole]);
+  }, [concert, onClose, pct, recordPlay, said, songId, stage, way, whole]);
 
   /** On to the next song of the set. */
   const goOn = useCallback(() => {
@@ -248,7 +270,7 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
       : tune
         ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
         : 'The band plays the chords. Strum along, or pick over them.';
-  useSpoken(stage === 'ready' ? `${part ? `${part.name}, with` : 'Play along with'} the ${onTape ? 'record' : 'band'}. ${brief}` : null);
+  useSpoken(stage === 'ready' ? `${toCapo ? `${toCapo} ` : ''}${part ? `${part.name}, with` : 'Play along with'} the ${onTape ? 'record' : 'band'}. ${brief}` : null);
 
   // The band stops when the screen is left.
   useEffect(() => () => instrument.stop(), []);
@@ -280,7 +302,13 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
           <span className="font-semibold tabular-nums text-os-ink">{pct} percent</span>
           {strummed ? `, ${strumName(way, plain)}` : `, ${bpm} beats a minute`}
           <span className="mx-2.5 text-os-faint">|</span>
-          {inSetAt ? `Your set, song ${inSetAt.at + 1} of ${inSetAt.of}` : byLine(song)}
+          {capo > 0 && (
+            <>
+              <span className="font-semibold text-os-ink">Capo at fret {capo}</span>
+              <span className="mx-2.5 text-os-faint">|</span>
+            </>
+          )}
+          {concert ? (inSetAt && inSetAt.of > 1 ? `Your concert, song ${inSetAt.at + 1} of ${inSetAt.of}` : 'The encore') : inSetAt ? `Your set, song ${inSetAt.at + 1} of ${inSetAt.of}` : byLine(song)}
         </div>
       </div>
       <div className="min-w-0 pt-2 landscape:col-start-2 landscape:row-start-2 portrait:col-span-2">{message}</div>
@@ -305,6 +333,38 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
     );
   }
 
+  if (concert && stage === 'after' && inSetAt?.next) {
+    const next = getSong(inSetAt.next);
+    const move = capoWords(capoOf(next.id), capo);
+    return (
+      <div className={room} style={lights?.style}>
+        {head()}
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-14 px-10 portrait:flex-col">
+          <h2 className="os-poster os-fade-up text-[min(8rem,14vw)]">{['Thank you', 'They want more', 'Listen to that'][inSetAt.at % 3]}</h2>
+          <div className="os-fade-up flex items-center gap-6" style={{ animationDelay: '500ms' }}>
+            <Sleeve song={next} disc={false} className="w-[8rem]" round="rounded-2xl" />
+            <div className="max-w-xs">
+              <div className="text-[1.2rem] text-os-muted">{inSetAt.at + 2 === inSetAt.of ? 'And to finish' : 'Next'}</div>
+              <div className="os-title text-[1.9rem] leading-tight">{next.title}</div>
+              {move && <div className="mt-2 text-[1.2rem] font-semibold">{move}</div>}
+            </div>
+          </div>
+        </div>
+        <ActionBar
+          extras={[{ label: 'Stop here', onClick: onClose }]}
+          primary={{
+            label: 'Next song',
+            onClick: () => {
+              hush();
+              onNext?.();
+            },
+            strum: hearing.state === 'listening',
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className={room} style={lights?.style}>
       {stage === 'after' ? (
@@ -319,7 +379,7 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
             </div>,
           )}
           {said?.joined ? (
-            <Yours songId={songId} />
+            <Yours songId={songId}>You can play {song.title} with a band. It is on your set list from today.</Yours>
           ) : (
           <div className="flex min-h-0 flex-1 items-center justify-center gap-5 px-8 portrait:flex-col">
             {FELT.map((f) => (
@@ -365,6 +425,7 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
           {head(
             // While the band plays there is nothing to read here. The band itself is what there is to see.
             <div className={`text-[1.25rem] leading-snug transition-opacity duration-500 portrait:pl-4 ${away ? 'opacity-0' : ''}`} aria-live="polite">
+              {toCapo && <strong className="font-bold">{toCapo} </strong>}
               {brief}
             </div>,
           )}

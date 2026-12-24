@@ -9,18 +9,20 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { getLesson, getSong, hasSong, isBuiltIn, plainStrum, setOwnSongs, songFit, songInfo, songScore } from '../content/catalog';
+import { getLesson, getSong, hasSong, isBuiltIn, plainStrum, setCapos, setOwnSongs, songFit, songInfo, songScore } from '../content/catalog';
 import type { Song } from '../content/types';
 import type { ChangeStat } from '../engine/follow';
 import { changeRoom, type StrumWay } from '../music/score';
 import { saveCopy, savedCopy } from '../native/bridge';
 import { dayKey, daysBetween } from '../util/emitter';
 import { fitState, type SongState } from './coach';
+import type { Concert, ConcertPlayed } from './concert';
 import { fromMinutes, noteChanges, noteMinute, noteRun, pairKey, roomFor, type HandLog } from './hands';
 import type { Block } from './planner';
 import { deleteRecord } from './records';
 import { holdShapes, lessonsBefore, shapeWay, shapesBefore, type ShapeChoice, type ShapeWay, taughtSmall } from './shapes';
 import { bandNext, setWords } from './songbook';
+import type { Voice } from './singing';
 import { newCard, review, type Outcome, type StoredCard } from './srs';
 
 export type Experience = 'new' | 'some' | 'returning';
@@ -80,6 +82,8 @@ export interface LessonProgress {
   /** Marked as known, or gone through without playing any of it. Counted as done, but not as taken. */
   skipped?: boolean;
   step: number;
+  /** The last day it was worked on, while it is not done. */
+  on?: string;
   /** The steps with playing in them that were played through, by their place in the lesson. */
   passed?: number[];
 }
@@ -183,7 +187,26 @@ interface State {
   picked: string[];
   /** Chords the learner chose to hold small, or whole, whatever the lessons say. */
   shapes: Record<string, ShapeChoice>;
+  /** The concert ahead, if a day has been set for one. */
+  concert: Concert | null;
+  /** The concerts played, oldest first. */
+  concerts: ConcertPlayed[];
+  /** The day of a first that no lesson marks: the first jam, the first song brought in. */
+  firsts: Record<string, string>;
+  /** The fret the capo goes on for a song of the songbook, chosen to suit the learner's voice, by song. */
+  capos: Record<string, number>;
+  /** The notes the learner sings with ease, once they have been measured. */
+  voice: Voice | null;
 
+  /** Set a day for a concert, change it, or call it off. */
+  setConcert: (concert: Concert | null) => void;
+  /** The concert was played. */
+  playedConcert: (songs: string[]) => void;
+  /** Something was done for the first time. Later times change nothing. */
+  noteFirst: (what: 'jam' | 'brought' | 'sung') => void;
+  /** Put the capo at a fret for a song, or take it off with 0. */
+  setCapo: (id: string, fret: number) => void;
+  setVoice: (voice: Voice) => void;
   /** Hold a chord small or whole from now on. */
   chooseShape: (chord: string, shape: ShapeChoice) => void;
   saveMySong: (song: Song) => void;
@@ -314,6 +337,22 @@ function ownSongsFrom(value: unknown): Record<string, Song> {
   return out;
 }
 
+/** The concerts, the firsts, the capos and the voice out of a saved copy. Progress from before there were any has none. */
+function eveningsOf(saved: Partial<State>): Pick<State, 'concert' | 'concerts' | 'firsts' | 'capos' | 'voice'> {
+  const day = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  const c = saved.concert;
+  const firsts = record(saved.firsts);
+  const capos = record(saved.capos);
+  return {
+    concert: c && day(c.on) ? { on: c.on, at: typeof c.at === 'string' ? c.at : null, songs: list(c.songs), name: typeof c.name === 'string' ? c.name : '' } : null,
+    concerts: (Array.isArray(saved.concerts) ? saved.concerts : []).filter((x) => x && day(x.on)).map((x) => ({ on: x.on, songs: list(x.songs), name: typeof x.name === 'string' ? x.name : '' })),
+    firsts: only(firsts, (k) => day(firsts[k])),
+    capos: only(capos, (k) => Number.isInteger(capos[k]) && capos[k] > 0 && capos[k] < 12),
+    voice: saved.voice && [saved.voice.low, saved.voice.high].every((n) => typeof n === 'number' && n > 20 && n < 100) && saved.voice.low < saved.voice.high && day(saved.voice.on) ? { low: saved.voice.low, high: saved.voice.high, on: saved.voice.on } : null,
+  };
+}
+
 function only<T>(value: Record<string, T>, keep: (key: string) => boolean): Record<string, T> {
   const out: Record<string, T> = {};
   for (const key of Object.keys(value)) if (keep(key)) out[key] = value[key];
@@ -408,7 +447,29 @@ export const useGuitar = create<State>()(
       speeds: {},
       picked: [],
       shapes: {},
+      concert: null,
+      concerts: [],
+      firsts: {},
+      capos: {},
+      voice: null,
 
+      setConcert: (concert) => set({ concert }),
+      playedConcert: (songs) =>
+        set((s) => {
+          const on = dayKey();
+          const played: ConcertPlayed = { on, songs, name: s.concert?.name ?? '' };
+          // The same evening played over again is still one concert.
+          return { concert: null, concerts: [...s.concerts.filter((c) => c.on !== on), played] };
+        }),
+      setVoice: (voice) => set({ voice }),
+      noteFirst: (what) => set((s) => (s.firsts[what] ? {} : { firsts: { ...s.firsts, [what]: dayKey() } })),
+      setCapo: (id, fret) =>
+        set((s) => {
+          const capos = { ...s.capos };
+          if (fret > 0) capos[id] = Math.min(11, Math.round(fret));
+          else delete capos[id];
+          return { capos };
+        }),
       chooseShape: (chord, shape) => set((s) => ({ shapes: { ...s.shapes, [chord]: shape } })),
       // A song of the learner's own is kept under its own kind of id, and never under one the songbook uses, where it would never be seen.
       saveMySong: (song) => {
@@ -427,7 +488,10 @@ export const useGuitar = create<State>()(
           delete plays[id];
           const speeds = { ...s.speeds };
           delete speeds[id];
-          return { mySongs, songs, plays, speeds, picked: s.picked.filter((x) => x !== id) };
+          // It comes off the bill too, and a concert with nothing left to play is off.
+          const songsLeft = s.concert?.songs.filter((x) => x !== id) ?? [];
+          const concert = s.concert && songsLeft.length > 0 ? { ...s.concert, songs: songsLeft } : null;
+          return { mySongs, songs, plays, speeds, concert, picked: s.picked.filter((x) => x !== id) };
         });
       },
       recordPlay: (id, pct, felt, whole = true, way = 'song') => {
@@ -476,7 +540,7 @@ export const useGuitar = create<State>()(
       setSongLearned: (id, state) => set((s) => ({ songs: { ...s.songs, [id]: state } })),
       setProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-      setLessonStep: (id, step) => set((s) => ({ lessons: { ...s.lessons, [id]: { ...(s.lessons[id] ?? { done: false }), step } } })),
+      setLessonStep: (id, step) => set((s) => ({ lessons: { ...s.lessons, [id]: { ...(s.lessons[id] ?? { done: false }), step, on: dayKey() } } })),
       passLessonStep: (id, step) =>
         set((s) => {
           const prev = s.lessons[id] ?? { done: false, step: 0 };
@@ -553,6 +617,7 @@ export const useGuitar = create<State>()(
           plays: only(record(data.plays), hasSong),
           speeds: only(record(data.speeds), hasSong),
           picked: Array.isArray(data.picked) ? data.picked.filter((id) => typeof id === 'string' && hasSong(id)) : [],
+          ...eveningsOf(data),
           profile: { ...defaultProfile, ...data.profile },
           // How this iPad hears and reminds belongs to this iPad, not to the one the backup came from.
           settings: { ...defaultSettings, ...(data.settings ?? {}), latencyMs: here.latencyMs, reminder: here.reminder },
@@ -591,6 +656,9 @@ export const useGuitar = create<State>()(
           speeds: {},
           picked: [],
           shapes: {},
+          concert: null,
+          concerts: [],
+          firsts: {},
         }),
     }),
     {
@@ -623,6 +691,7 @@ export const useGuitar = create<State>()(
           plays: record(old.plays),
           speeds: record(old.speeds),
           picked: Array.isArray(old.picked) ? old.picked.filter((id) => typeof id === 'string') : [],
+          ...eveningsOf(old),
         };
       },
       // The catalog is told of the learner's own songs as soon as they are read back in.
@@ -648,6 +717,11 @@ export const useGuitar = create<State>()(
         speeds: s.speeds,
         picked: s.picked,
         shapes: s.shapes,
+        concert: s.concert,
+        concerts: s.concerts,
+        firsts: s.firsts,
+        capos: s.capos,
+        voice: s.voice,
       }),
     },
   ),
@@ -670,12 +744,26 @@ export function shapeFixed(chord: string): boolean {
 export function setTeaching(lesson: string | null): void {
   teaching = lesson;
   hold();
+  putCapos();
+}
+
+const NO_CAPO: Record<string, number> = {};
+
+/** The catalog is told where the capo goes. A lesson plays its songs as it teaches them, without one. */
+function putCapos(): void {
+  setCapos(teaching ? NO_CAPO : useGuitar.getState().capos);
 }
 
 // Every picture, every strum and every beat follows how the learner holds their chords now.
 hold();
+putCapos();
 useGuitar.subscribe((s, prev) => {
   if (s.lessons !== prev.lessons || s.shapes !== prev.shapes || s.settings.chordShapes !== prev.settings.chordShapes || s.profile.experience !== prev.profile.experience) hold();
+});
+
+// And where they put the capo.
+useGuitar.subscribe((s, prev) => {
+  if (s.capos !== prev.capos) putCapos();
 });
 
 // The catalog follows the learner's own songs as they are added, changed and removed.
@@ -689,10 +777,10 @@ useGuitar.subscribe((s, prev) => {
   if (s.mySongs === prev.mySongs || !at) return;
   const gone = (id: string) => prev.mySongs[id] !== undefined && s.mySongs[id] === undefined;
   const without = (b: Block): Block | null => {
-    if (b.kind === 'band' && b.set) {
+    if ((b.kind === 'band' || b.kind === 'concert') && b.set) {
       const set = b.set.filter((id) => !gone(id));
       if (set.length === b.set.length) return b;
-      return set.length > 0 ? { ...b, id: set[0], set, detail: `${setWords(set)}, with the band` } : null;
+      return set.length > 0 ? { ...b, id: set[0], set, detail: b.kind === 'concert' ? setWords(set) : `${setWords(set)}, with the band` } : null;
     }
     return (b.kind === 'song' || b.kind === 'band') && gone(b.id) ? null : b;
   };
@@ -734,6 +822,11 @@ export function exportData(): string {
       speeds: s.speeds,
       picked: s.picked,
       shapes: s.shapes,
+      concert: s.concert,
+      concerts: s.concerts,
+      firsts: s.firsts,
+      capos: s.capos,
+      voice: s.voice,
     },
     null,
     2,

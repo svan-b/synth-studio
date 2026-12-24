@@ -12,9 +12,11 @@
 import { useMemo, type ReactNode } from 'react';
 import { chordsKnown, getLesson, hasSong, lessonUnlocked, getSong, songChords } from '@/lib/guitar/content/catalog';
 import { TIPS } from '@/lib/guitar/content/method';
-import { planDay, planMinutes, sessionLeft, type Block } from '@/lib/guitar/learn/planner';
+import { SHORT_SESSION, planDay, planMinutes, sessionLeft, type Block } from '@/lib/guitar/learn/planner';
+import { billOf } from '@/lib/guitar/learn/concert';
 import { oneChord, setWords, songbook } from '@/lib/guitar/learn/songbook';
 import { daysAway, daysThisWeek, useGuitar } from '@/lib/guitar/learn/store';
+import { ConcertCard } from './Concert';
 import { useToday } from './hooks';
 import type { Activity, View } from './Screens';
 import { Players } from './Players';
@@ -33,6 +35,8 @@ function greeting(): string {
 /** The song a session leads to: the one its lesson ends with, or the one being learned, or the first of the set. */
 export function headline(blocks: Block[], from = 0): string {
   const left = blocks.slice(from);
+  const night = left.find((b) => b.kind === 'concert');
+  if (night?.kind === 'concert') return night.set[0] ?? night.id;
   for (const b of left) {
     if (b.kind !== 'lesson') continue;
     const l = getLesson(b.id);
@@ -56,6 +60,10 @@ export function opens(b: Block): Activity {
       return { kind: 'song', id: b.id, minutes: b.minutes };
     case 'band':
       return { kind: 'band', id: b.id, set: b.set };
+    case 'jam':
+      return { kind: 'jam', start: 'listen' };
+    case 'concert':
+      return { kind: 'concert', set: b.set };
     default:
       return { kind: 'drill', id: b.id };
   }
@@ -86,6 +94,7 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const plays = useGuitar((s) => s.plays);
   const speeds = useGuitar((s) => s.speeds);
   const mySongs = useGuitar((s) => s.mySongs);
+  const concert = useGuitar((s) => s.concert);
   const sessionDoneOn = useGuitar((s) => s.sessionDoneOn);
   const sessionAt = useGuitar((s) => s.sessionAt);
   const doneToday = sessionDoneOn === today;
@@ -93,10 +102,10 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   // A session begun earlier today and left part way is carried on from where it stopped.
   const resume = doneToday ? null : sessionLeft(sessionAt, today, isDone);
   // The plan is made again when the day changes, as when the iPad has sat overnight with the app open.
-  const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, again: doneToday, now: new Date(today + 'T12:00:00') }),
-    [profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, doneToday, today],
-  );
+  const { day, quick } = useMemo(() => {
+    const input = { minutes: profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, concert, now: new Date(today + 'T12:00:00') };
+    return { day: planDay({ ...input, again: doneToday }), quick: planDay({ ...input, short: true }) };
+  }, [profile.minutes, lessons, songs, cards, days, drills, picked, plays, speeds, concert, doneToday, today]);
   // It is shown as it was begun, so the poster and the button speak of the same parts.
   const plan = resume ? resume.blocks : day.blocks;
   const nextPart = resume ? resume.index : 0;
@@ -108,6 +117,9 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const tip = TIPS[Math.floor(new Date(today + 'T12:00:00').getTime() / 86400000) % TIPS.length];
   const upNext = day.upNext;
   const offerLesson = upNext !== undefined && day.held !== null && !firstTime;
+  const tonight = !doneToday && plan.some((b) => b.kind === 'concert');
+  // A day with no time in it still has five minutes, and five minutes are worth having.
+  const inBrief = !doneToday && !resume && !firstTime && !tonight && toGo > SHORT_SESSION + 1 && quick.blocks.length > 0;
   const session: Activity = resume ? { kind: 'session', blocks: resume.blocks, from: resume.index, opened: resume.opened } : { kind: 'session', blocks: plan };
 
   const songId = headline(plan, nextPart);
@@ -124,14 +136,16 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
 
   const line = doneToday
     ? 'That was today. Rest is part of learning, and there is more here if you want it.'
-    : firstTime
+    : tonight
+      ? `${concert?.name || 'Your concert'}. ${setWords(billOf(concert))}. Tune up now, or come back when they are all sitting down.`
+      : firstTime
       ? `Your first session. In a few minutes you will be playing this one with a band.`
       : resume
         ? `Begun earlier today, with about ${toGo} ${toGo === 1 ? 'minute' : 'minutes'} to go.`
         : away !== null && away >= 2
           ? `Welcome back. It has been ${word(away)} days, and what you learned is still there.`
           : `${song.kind === 'strum' ? `${songChords(songId).join(', ')}, with the band.` : (song.about ?? song.origin)}`;
-  const label = doneToday ? 'Play some more' : resume ? 'Carry on' : firstTime ? 'Begin' : 'Start session';
+  const label = doneToday ? 'Play some more' : tonight ? 'To the stage' : resume ? 'Carry on' : firstTime ? 'Begin' : 'Start session';
 
   return (
     <div className="os-scroll h-full">
@@ -169,19 +183,26 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
                 );
               })}
             </ol>
-            {plan.length > 0 && (
-              <button onClick={() => onStart(session)} className="mt-4 flex h-[5rem] items-center gap-4 rounded-full pl-8 pr-9 text-[1.65rem] font-bold active:opacity-80" style={{ background: ink, color: paper }}>
-                <Icon.Play size={28} />
-                {label}
-                <span className="ml-1 border-l-2 pl-5 text-[1.25rem] font-semibold tabular-nums" style={{ borderColor: paper }}>
-                  {toGo} min
-                </span>
-              </button>
-            )}
+            <div className="mt-4 flex flex-wrap items-center gap-x-7 gap-y-3">
+              {plan.length > 0 && (
+                <button onClick={() => onStart(session)} className="flex h-[5rem] items-center gap-4 rounded-full pl-8 pr-9 text-[1.65rem] font-bold active:opacity-80" style={{ background: ink, color: paper }}>
+                  <Icon.Play size={28} />
+                  {label}
+                  <span className="ml-1 border-l-2 pl-5 text-[1.25rem] font-semibold tabular-nums" style={{ borderColor: paper }}>
+                    {toGo} min
+                  </span>
+                </button>
+              )}
+              {inBrief && (
+                <button onClick={() => onStart({ kind: 'session', blocks: quick.blocks })} className="min-h-[3.5rem] text-[1.2rem] font-semibold underline decoration-2 underline-offset-[6px] active:opacity-60">
+                  Only five minutes?
+                </button>
+              )}
+            </div>
           </>
         }
       >
-        <PosterTitle>{song.title}</PosterTitle>
+        <PosterTitle>{tonight ? 'Tonight' : song.title}</PosterTitle>
         <p className="mt-3 text-[1.3rem] font-medium leading-snug">{line}</p>
       </Poster>
 
@@ -213,12 +234,13 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
         </div>
 
         <div className="mt-5 grid items-start gap-4 landscape:grid-cols-2">
+          {!tonight && <ConcertCard onStart={onStart} />}
           {offerLesson && upNext && (
             <div className="flex items-center justify-between gap-5 rounded-[1.6rem] bg-os-surface p-6">
               <div className="min-w-0">
                 <div className="os-title text-[1.5rem] leading-tight">{getLesson(upNext).title}</div>
                 <p className="mt-1 text-[1.05rem] leading-snug text-os-muted">
-                  {day.held === 'songs' ? `The next lesson is ready. You have ${word(day.waiting.length)} songs under way, so today is for them, unless you want it now.` : 'The next lesson. It comes tomorrow, or now if you want it.'}
+                  {day.held === 'concert' ? 'The next lesson waits until after your concert, unless you want it now.' : day.held === 'songs' ? `The next lesson is ready. You have ${word(day.waiting.length)} songs under way, so today is for them, unless you want it now.` : 'The next lesson. It comes tomorrow, or now if you want it.'}
                 </p>
               </div>
               <button onClick={() => onStart({ kind: 'lesson', id: upNext })} className="h-14 shrink-0 rounded-full bg-os-raised px-6 text-[1.1rem] font-semibold active:opacity-80">

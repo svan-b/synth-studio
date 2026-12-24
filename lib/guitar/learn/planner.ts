@@ -9,10 +9,16 @@
  * theirs, and the newest, which is where the newest chords get their use.
  * Lessons keep coming. While songs pile up a day or two is left between them,
  * but never so long that a week goes by with nothing new.
+ *
+ * A concert ahead changes the days before it: its songs come first, and the
+ * end of the day is a rehearsal. And a day with only five minutes in it still
+ * has a session of its own, since a short one keeps the habit that a missed
+ * one puts at risk.
  */
 
-import { allSongs, getLesson, getSong, hasSong, lessonOrder, lessonUnlocked, songInfo } from '../content/catalog';
+import { allSongs, chordsKnown, getLesson, getSong, hasSong, lessonOrder, lessonUnlocked, songInfo } from '../content/catalog';
 import { dayKey } from '../util/emitter';
+import { billOf, daysTo, toGoWords, type Concert } from './concert';
 import { atFullSpeed, songProgress, type SongState } from './coach';
 import { isDue, type StoredCard } from './srs';
 import { BAND_SOLID, inSet, oneChord, setWords } from './songbook';
@@ -26,6 +32,10 @@ export type Block = (
   | { kind: 'song'; id: string }
   /** A song played along with the band, with nobody listening. With `set`, several, one after another and each played once: `id` is the first. */
   | { kind: 'band'; id: string; set?: string[] }
+  /** Free play: strum what you like, and the band joins in. */
+  | { kind: 'jam'; id: 'jam' }
+  /** The learner's own concert, on its day. */
+  | { kind: 'concert'; id: string; set: string[] }
   | { kind: 'drill'; id: DrillKind }
 ) & {
   minutes: number;
@@ -51,7 +61,18 @@ export interface PlanInput {
   plays?: Record<string, PlayRecord>;
   /** Best speeds of pieces played round and round, by song. */
   speeds?: Record<string, SpeedRecord>;
+  /** A concert the learner has set a day for. */
+  concert?: Concert | null;
+  /** There are only a few minutes today: in tune, and a song or two. */
+  short?: boolean;
 }
+
+/** Minutes in the shortest session there is. */
+export const SHORT_SESSION = 5;
+/** Chords to know before there is enough to go round for a jam. */
+const JAM_CHORDS = 4;
+/** Days at the guitar between one jam in the plan and the next. */
+const JAM_EVERY = 3;
 
 const done = (lessons: Record<string, LessonProgress>) => (id: string) => lessons[id]?.done === true;
 
@@ -163,7 +184,7 @@ function daysBetweenLessons(waiting: number): number {
   return waiting < SONGS_IN_HAND ? 0 : waiting < 5 ? 1 : waiting < 9 ? 2 : 3;
 }
 
-export type Held = 'taken' | 'songs' | 'turn';
+export type Held = 'taken' | 'songs' | 'turn' | 'concert';
 
 export function songDueForReview(songs: Record<string, SongState>, cards: Record<string, StoredCard>, now: Date): string | null {
   for (const s of allSongs()) if (songs[s.id]?.learned && isDue(cards[`song:${s.id}`], now)) return s.id;
@@ -191,7 +212,7 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const now = input.now ?? new Date();
   const today = dayKey(now);
   const isDone = done(input.lessons);
-  const budget = input.minutes;
+  const budget = input.short ? SHORT_SESSION : input.minutes;
 
   // Every session starts with the guitar in tune. A guitar drifts from day to day, and nothing sounds right out of tune.
   const tune: Block = { kind: 'tune', id: 'tune', minutes: 1, title: 'Tune up', detail: 'Every string in tune before you play' };
@@ -220,27 +241,44 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const waiting = waitingSongs(input.lessons, input.songs, plays, speeds);
   const daysSince = lastLesson ? practised.filter((d) => d > lastLesson).length : 0;
   const leave = daysBetweenLessons(waiting.length);
+  // The concert, and what is on its bill.
+  const concert = input.concert && daysTo(input.concert, today) >= 0 ? input.concert : null;
+  const bill = billOf(concert);
+  const toGo = concert && bill.length > 0 ? daysTo(concert, today) : null;
+  if (toGo === 0 && !input.again && !input.short) {
+    // The day itself. In tune, and on.
+    const show: Block = { kind: 'concert', id: bill[0], set: bill, minutes: Math.ceil(bill.length * 2) + 2, title: 'Your concert', detail: setWords(bill) };
+    return { blocks: [tune, show], upNext, held: upNext ? 'concert' : null, waiting, comesIn: null };
+  }
+
   let held: Held | null = null;
-  if (input.again || (lessonToday && !onlyTheFirst)) held = 'taken';
+  if (input.again || input.short || (lessonToday && !onlyTheFirst)) held = 'taken';
+  // The day before a concert has nothing new in it.
+  else if (toGo === 1) held = 'concert';
   else if (lastLesson && daysSince < leave) held = 'songs';
 
+  // Where the whole day is a few minutes, a lesson is taken a part at a time, and picks up where it was left.
+  const inParts = budget < 10;
   const lessonBlock = (id: string): Block => {
     const l = getLesson(id);
-    return { kind: 'lesson', id, minutes: l.minutes, title: l.title, detail: l.summary };
+    const begun = !input.lessons[id]?.done && (input.lessons[id]?.step ?? 0) > 0;
+    return { kind: 'lesson', id, minutes: inParts ? Math.min(l.minutes, Math.max(4, budget - (isDone(order[0]) ? tune.minutes : 0))) : l.minutes, title: l.title, detail: begun ? 'It picks up where you left it' : l.summary };
   };
   let lesson: Block | null = upNext && !held ? lessonBlock(upNext) : null;
   const second: Block | null = lesson && roomForTwo && upNext === order[0] && order.length > 1 ? lessonBlock(order[1]) : null;
 
-  // A song of the learner's own choosing leads. Strummed, it is played with the band, unless the coach is already part way through it.
-  const ownId = pickedSong(input.picked ?? [], input.songs, plays, speeds);
+  // A song of the learner's own choosing leads, and before that one for their concert. Strummed, it is played with the band, unless the coach is already part way through it.
+  const forShow = pickedSong(bill, input.songs, plays, speeds);
+  const ownId = forShow ?? pickedSong(input.picked ?? [], input.songs, plays, speeds);
   let own: Block | null = null;
   if (ownId) {
     const picked = getSong(ownId);
     const coached = input.songs[ownId] !== undefined;
+    const why = forShow ? 'For your concert' : 'Your choice';
     own =
       picked.kind === 'strum' && !coached
-        ? { kind: 'band', id: ownId, minutes: budget >= 20 ? 6 : 5, title: picked.title, detail: plays[ownId] ? 'Your choice. Play it with the band again' : 'Your choice. Play it with the band' }
-        : { kind: 'song', id: ownId, minutes: budget >= 20 ? 6 : 5, title: picked.title, detail: coached ? `Your choice. Carry on, ${Math.round(songProgress(songInfo(ownId), input.songs[ownId]) * 100)} percent learned` : 'Your choice. Start learning it' };
+        ? { kind: 'band', id: ownId, minutes: budget >= 20 ? 6 : 5, title: picked.title, detail: plays[ownId] ? `${why}. Play it with the band again` : `${why}. Play it with the band` }
+        : { kind: 'song', id: ownId, minutes: budget >= 20 ? 6 : 5, title: picked.title, detail: coached ? `${why}. Carry on, ${Math.round(songProgress(songInfo(ownId), input.songs[ownId]) * 100)} percent learned` : `${why}. Start learning it` };
   }
 
   const courseId = currentSong(input.lessons, input.songs, plays, speeds);
@@ -267,12 +305,18 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const last = (k: DrillKind) => input.drills?.[k]?.lastOn ?? '';
   const kinds = input.drills ? turn.slice().sort((a, b) => last(a).localeCompare(last(b))) : turn;
   const drillOf = (k: DrillKind): Block => ({ kind: 'drill', id: k, minutes: k === 'changes' ? 2 : 3, title: DRILL_LABEL[k][0], detail: DRILL_LABEL[k][1] });
-  const drill = kinds.length > 0 ? drillOf(kinds[0]) : null;
+  // Every few days the exercise makes way for free play, once there are chords enough to go round.
+  const lastJam = input.drills?.jam?.lastOn ?? '';
+  const jamDue = budget >= 10 && !input.again && input.drills !== undefined && lastJam !== today && chordsKnown(isDone).length >= JAM_CHORDS && (lastJam === '' ? !lesson : practised.filter((d) => d > lastJam).length >= JAM_EVERY);
+  const jam: Block = { kind: 'jam', id: 'jam', minutes: 4, title: 'Jam', detail: lastJam === '' ? 'Go round a few chords, any you like, and a band joins in behind you' : 'Nothing to learn. Go round a few chords, and the band joins in' };
+  const drill = jamDue ? jam : kinds.length > 0 ? drillOf(kinds[0]) : null;
 
   // With little time, a new lesson and a song do not both fit. They take the days in turn.
   if (lesson && !second && song && lesson.minutes + song.minutes + tune.minutes > budget + OVER) {
     const lastDay = practised[practised.length - 1];
-    if (lastLesson && lastDay && lastLesson >= lastDay) {
+    // A lesson taken in parts has had its turn on the day a part of it was taken.
+    const lastPart = [lastLesson ?? '', (inParts && upNext && input.lessons[upNext]?.on) || ''].sort().pop();
+    if (lastPart && lastDay && lastPart >= lastDay) {
       lesson = null;
       held = 'turn';
     }
@@ -322,10 +366,13 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     blocks.push(second);
     total += second.minutes;
   }
-  add(own);
-  add(song);
-  if (song2 && fits(song2.minutes + keep)) add(song2);
-  if (review && makeRoom(review.minutes + keep)) add(review);
+  // With only a few minutes, there is what is due and the band, and nothing to work on.
+  if (!input.short) {
+    add(own);
+    add(song);
+    if (song2 && fits(song2.minutes + keep)) add(song2);
+    if (review && makeRoom(review.minutes + keep)) add(review);
+  }
   const yesterday = dayKey(new Date(new Date(today + 'T12:00:00').getTime() - 86400000));
   const before = (list: string[]) => list.filter((id) => lastPlayed(id, input.songs, plays) < yesterday);
   /**
@@ -339,6 +386,15 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const findEnd = (): Block | null => {
     const on = blocks.map((b) => b.id);
     const free = rested.filter((id) => !on.includes(id));
+    // With a concert ahead, the end of the day is a rehearsal: every day of the last week, and every other day before that.
+    const due = toGo !== null && (toGo <= 7 || dayIndex % 2 === 0) ? bill.filter((id) => free.includes(id)) : [];
+    for (let n = due.length; n > 0; n--) {
+      // Where there is not time for all of it, the ones left longest are played, still in the order of the night.
+      const some = free.filter((id) => due.includes(id)).slice(0, n);
+      const set = due.filter((id) => some.includes(id));
+      const minutes = n > 1 ? Math.ceil(n * 1.5) : SHORTEST_END;
+      if (fits(minutes) || (n === 1 && makeRoom(minutes))) return { kind: 'band', id: set[0], set: n > 1 ? set : undefined, minutes, title: 'Rehearsal', detail: `${setWords(set)}. ${toGo === 1 ? 'Your concert is tomorrow' : `${toGoWords(toGo as number)} to your concert`.replace(' to go to ', ' to ')}` };
+    }
     const full = free.filter((id) => bandPlays(id) && !oneChord(id));
     const thin = free.filter(oneChord);
     const worked = songId && on.includes(songId) && input.songs[songId]?.through && getSong(songId).kind === 'strum' ? [songId] : [];
@@ -373,8 +429,15 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     }
   }
   // An exercise goes before it where there is time for both.
-  if (drill && fits(drill.minutes + (ending?.minutes ?? 0))) add(drill);
+  if (drill && !input.short && fits(drill.minutes + (ending?.minutes ?? 0))) add(drill);
   add(ending);
+  if (input.short && !ending) {
+    // Nothing yet to play through: a few minutes on the song in hand, or on the first lesson.
+    const left = Math.max(2, budget - total);
+    const some = own ?? song;
+    if (some) add({ ...some, minutes: left });
+    else if (upNext) add({ ...lessonBlock(upNext), minutes: left });
+  }
 
   let spare = budget - total;
   const main = blocks.find((b) => b.kind === 'song' && b.id === songId);
@@ -387,7 +450,7 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     spare -= more;
   }
   const other = kinds.length > 1 ? kinds[1] : null;
-  if (spare >= 3 && drill && other && other !== drill.id && blocks.includes(drill)) {
+  if (spare >= 3 && drill && drill.kind === 'drill' && other && other !== drill.id && blocks.includes(drill)) {
     const at = ending && blocks.includes(ending) ? blocks.indexOf(ending) : blocks.length;
     blocks.splice(at, 0, drillOf(other));
   }

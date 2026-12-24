@@ -85,6 +85,9 @@ function sound(chord: string): void {
   });
 }
 
+/** Bars after which it has been a jam. */
+const REAL_JAM = 8;
+
 export default function JamRoom({ start, onClose }: { start: JamStart; onClose: () => void }) {
   const song = useMemo(() => (hasSong(start) ? getSong(start) : null), [start]);
   const written = useMemo(() => (song ? roundOfSong(song) : null), [song]);
@@ -159,11 +162,18 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
     free.current = null;
   }, []);
 
+  const recordDrill = useGuitar((s) => s.recordDrill);
+  const noteFirst = useGuitar((s) => s.noteFirst);
   const over = useCallback(() => {
+    // A jam counts once it has gone round for a while. One stopped at the first bar was only a try.
+    if (barsPlayed.current >= REAL_JAM) {
+      recordDrill('jam', true);
+      noteFirst('jam');
+    }
     setPlayed({ bars: barsPlayed.current, seconds: (performance.now() - begun.current) / 1000 });
     setSolo(null);
     setPhase('after');
-  }, []);
+  }, [noteFirst, recordDrill]);
 
   /** Have them play. `from` is a bar somebody is already playing, to come in on. */
   const play = useCallback(

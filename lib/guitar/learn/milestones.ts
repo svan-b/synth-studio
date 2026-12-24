@@ -5,6 +5,7 @@
 
 import { allSongs, allStages } from '../content/catalog';
 import type { SongState } from './coach';
+import type { ConcertPlayed } from './concert';
 import { pairOf } from './hands';
 import type { ChangeRecord, LessonProgress } from './store';
 
@@ -33,7 +34,14 @@ const FIRSTS: Record<string, string> = {
 /** Clean changes in a minute between two chords that are worth marking. */
 const CHANGE_MARKS = [20, 30, 45, 60];
 
-export function milestones(startedOn: string, lessons: Record<string, LessonProgress>, songs: Record<string, SongState>, changes: Record<string, ChangeRecord> = {}): Milestone[] {
+/** Firsts that do not come from a lesson. */
+const DOORS: Record<string, string> = {
+  jam: 'Jammed with a band',
+  brought: 'Brought a song of your own',
+  sung: 'Set a song to your own voice',
+};
+
+export function milestones(startedOn: string, lessons: Record<string, LessonProgress>, songs: Record<string, SongState>, changes: Record<string, ChangeRecord> = {}, evenings: { concerts?: ConcertPlayed[]; firsts?: Record<string, string> } = {}): Milestone[] {
   const out: Milestone[] = [{ on: startedOn, title: 'Started with Fretward', kind: 'start' }];
   const taken = (id: string) => (lessons[id]?.done && !lessons[id]?.skipped ? lessons[id].doneOn : undefined);
   for (const [id, title] of Object.entries(FIRSTS)) {
@@ -50,6 +58,10 @@ export function milestones(startedOn: string, lessons: Record<string, LessonProg
     const s = songs[song.id];
     if (s?.learned && s.learnedOn) out.push({ on: s.learnedOn, title: `Learned ${song.title}`, kind: 'song' });
   }
+  for (const [what, on] of Object.entries(evenings.firsts ?? {})) {
+    if (DOORS[what]) out.push({ on, title: DOORS[what], kind: 'first' });
+  }
+  (evenings.concerts ?? []).forEach((c, i) => out.push({ on: c.on, title: i === 0 ? 'Played your first concert' : 'Played a concert', kind: 'stage' }));
   for (const [pair, rec] of Object.entries(changes)) {
     const [a, b] = pairOf(pair).chords;
     for (const mark of CHANGE_MARKS) {

@@ -229,6 +229,20 @@ function anywhere(midi: number): Place | null {
   return best;
 }
 
+/** A tune so many semitones higher, for playing over chords that a capo has raised. It is for the ear only: where its notes lie on the neck is not worked out again. */
+export function raised(score: Score, by: number): Score {
+  if (by === 0) return score;
+  const up = new Map<GEvent, GEvent>();
+  const lift = <T extends GEvent>(e: T): T => {
+    const had = up.get(e);
+    if (had) return had as T;
+    const now = (e.kind === 'note' ? { ...e, midi: e.midi + by } : { ...e, midis: e.midis.map((m) => m + by), capo: (e.capo ?? 0) + by }) as T;
+    up.set(e, now);
+    return now;
+  };
+  return { ...score, events: score.events.map(lift), steps: score.steps.map((s) => ({ ...s, notes: s.notes.map(lift), strum: s.strum ? lift(s.strum) : null })) };
+}
+
 /** The strings a strum sounds. An up strum catches the thinner strings only. */
 export function strumStrings(shape: Shape, dir: Direction): StringNo[] {
   const played = playedStrings(shape);

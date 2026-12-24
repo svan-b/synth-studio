@@ -3,7 +3,7 @@
 import { defaultSections, type SongInfo } from '../learn/coach';
 import { fitBeat, fitBpm, roomFor, type HandLog } from '../learn/hands';
 import { onHeld } from '../music/chords';
-import { ONE_A_BAR, parseScore, sliceScore, chordsUsed, type Score, type ScoreSource, type StrumWay } from '../music/score';
+import { ONE_A_BAR, parseScore, raised, sliceScore, chordsUsed, type Score, type ScoreSource, type StrumWay } from '../music/score';
 import { measureBeats, pulseBeats, type TimeSig } from '../music/theory';
 import { LESSONS, STAGES } from './lessons';
 import { SONGS } from './songs';
@@ -17,6 +17,15 @@ onHeld(() => scoreCache.clear());
 /** Songs the learner has added on this device. They live beside the songbook, never in it. */
 let ownSongs: Song[] = [];
 const ownById = new Map<string, Song>();
+/** The fret the learner puts the capo at for a song of the songbook, to bring it to where they sing, by song. */
+let capos: Record<string, number> = {};
+
+/** Where the learner puts the capo, as the store holds it now. Music made before is made again. */
+export function setCapos(next: Record<string, number>): void {
+  if (next === capos) return;
+  capos = next;
+  scoreCache.clear();
+}
 
 export function getSong(id: string): Song {
   const s = songById.get(id) ?? ownById.get(id);
@@ -99,12 +108,19 @@ export function simpleStrum(time: TimeSig): string {
 /**
  * The capo a song is played with, or none. A song of the learner's own is
  * written as they play it, so a capo they set is on the guitar, and the band,
- * the coach and the app's own playing all sound above it. A songbook song
- * names a capo only as a way to reach the key of the record, and is played
- * here without one.
+ * the coach and the app's own playing all sound above it. A songbook song is
+ * played without one, unless the learner has put one on to sing it. Where it
+ * names a capo itself, that is only a way to reach the key of the record.
  */
-export function songCapo(song: Pick<Song, 'rights' | 'capo'>): number | undefined {
-  return song.rights === 'own' && song.capo ? song.capo : undefined;
+export function songCapo(song: Pick<Song, 'id' | 'rights' | 'capo'>): number | undefined {
+  if (song.rights === 'own') return song.capo || undefined;
+  return capos[song.id] || undefined;
+}
+
+/** A strummed song's tune, as high as its chords are with the capo where it is. */
+export function songTune(song: Song): Score | null {
+  if (!song.melody) return null;
+  return raised(parseScore({ line: song.melody, time: song.time, tempo: song.tempo, pickup: song.pickup }), capos[song.id] ?? 0);
 }
 
 /** The strum pattern for a way of strumming a song. */
@@ -240,7 +256,7 @@ export function setToHands(music: Music, pct: number, hands: HandLog, way: Strum
 }
 
 /** What a change taken out of a song keeps of it: the shapes its chords are played with, and the capo they sound above. */
-type ChangeOf = Pick<Song, 'variants' | 'rights' | 'capo'>;
+type ChangeOf = Pick<Song, 'id' | 'variants' | 'rights' | 'capo'>;
 
 /** Back and forth between two chords, one strum each, as many changes as asked, as they are played in the song they come from. */
 export function changeScore(from: string, to: string, changes: number, tempo = 60, song?: ChangeOf): Score {

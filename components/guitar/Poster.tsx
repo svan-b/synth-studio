@@ -44,6 +44,21 @@ export function Poster({ songId, top, children, bottom, className, art = 'portra
   );
 }
 
+/** A song that is theirs from now on: its sleeve is printed in front of them. */
+export function Yours({ songId, title = 'It is yours', children }: { songId: string; title?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center gap-12 px-8 portrait:flex-col portrait:gap-8">
+      <div className="aspect-square h-[min(23rem,46vh)] shrink-0 overflow-hidden rounded-[1.6rem] shadow-2xl">
+        <SleeveArt song={songId} print />
+      </div>
+      <div className="max-w-lg portrait:text-center">
+        <h2 className="os-poster os-fade-up text-[4.6rem]">{title}</h2>
+        <div className="os-fade-up mt-4 space-y-3 text-[1.35rem] leading-snug text-os-muted">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /** What a page is about on a panel of colour, and the page itself beside it, or under it where the iPad stands upright. */
 export function SplitPage({ songId, title, text, children }: { songId: string; title: string; text?: ReactNode; children: ReactNode }) {
   const [paper, ink] = inksOf(songId);

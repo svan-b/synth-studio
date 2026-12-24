@@ -305,8 +305,8 @@ describe('music set to the hands that play it', () => {
     // And with no song behind it, as in the lessons, the usual shapes.
     expect(changeScore('A', 'G', 4).steps).toHaveLength(5);
     // Four strings of Bm in a song are four strings of Bm in its drill.
-    const four = { rights: 'original' as const, variants: { Bm: 'small' } };
-    const whole = { rights: 'original' as const, variants: { Bm: 'full' } };
+    const four = { id: 'one', rights: 'original' as const, variants: { Bm: 'small' } };
+    const whole = { id: 'other', rights: 'original' as const, variants: { Bm: 'full' } };
     expect(changeScore('A', 'Bm', 2, 60, four).steps[1].strum?.midis).toHaveLength(4);
     expect(changeScore('A', 'Bm', 2, 60, whole).steps[1].strum?.midis.length).toBeGreaterThan(4);
   });

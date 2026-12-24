@@ -30,6 +30,17 @@ Bass from the FluidR3 GM SoundFont by Frank Wen, used under the MIT licence:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+THE APPLAUSE (public/guitar/applause.mp3 and ovation.mp3)
+
+Mixed for this app from recordings of real audiences, all given to the public
+domain (CC0) by the people who made them on https://freesound.org, and gathered
+in the FSD50K dataset:
+
+- 182825, 182571 and 182572 by qubodup
+- 242225, 242223 and 242230 by ehohnke
+- 139972 by jessepash
+- 196092 by peridactyloptrix
+
 THE EAR (public/guitar/ear.bin)
 
 The part of the app that hears the chords and the beat of a record was trained

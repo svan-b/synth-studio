@@ -42,6 +42,8 @@ export type Activity =
   | { kind: 'edit'; id?: string; as?: 'strum' | 'melody' }
   /** Bringing a song by letting the app hear it. */
   | { kind: 'bring' }
+  /** A concert: with its songs it is played, and without them it is planned. */
+  | { kind: 'concert'; set?: string[] }
   | { kind: 'tune' }
   | { kind: 'session'; blocks: Block[]; /** The part to pick up at, when a session begun earlier today is carried on. */ from?: number; opened?: number };
 

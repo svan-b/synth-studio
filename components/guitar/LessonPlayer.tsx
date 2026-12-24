@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
-import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songFit, songScore, songTune, strumShown } from '@/lib/guitar/content/catalog';
 import type { Music, Step } from '@/lib/guitar/content/types';
 import { Follower, notAttempted, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
 import { diagnose, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
@@ -185,7 +185,7 @@ function ListenStep({ step, onNext }: { step: StepOf<'listen'>; onNext: () => vo
 export function songMelody(songId: string | null, score: ReturnType<typeof resolveMusic>) {
   const song = songId ? getSong(songId) : null;
   if (!song?.melody || score.measureOffset !== 0 || score.measureCount !== resolveMusic({ song: song.id }).measureCount) return null;
-  return parseScore({ line: song.melody, time: song.time, tempo: song.tempo, pickup: song.pickup });
+  return songTune(song);
 }
 
 function describe(result: FollowResult): string {
@@ -838,17 +838,18 @@ function QuizStep({ step, onNext }: { step: StepOf<'quiz'>; onNext: () => void }
 }
 
 /** A lesson, with each of its chords held the way it teaches them for as long as it is open. */
-export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; onClose: () => void }) {
+export default function LessonPlayer({ lessonId, minutes, onClose }: { lessonId: string; /** Where the day has room for a part of the lesson only: how long that part is. */ minutes?: number; onClose: (paused?: boolean) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   useLayoutEffect(() => {
     setTeaching(lessonId);
     setOpen(lessonId);
     return () => setTeaching(null);
   }, [lessonId]);
-  return open === lessonId ? <LessonSteps key={lessonId} lessonId={lessonId} onClose={onClose} /> : null;
+  return open === lessonId ? <LessonSteps key={lessonId} lessonId={lessonId} minutes={minutes} onClose={onClose} /> : null;
 }
 
-function LessonSteps({ lessonId, onClose }: { lessonId: string; onClose: () => void }) {
+function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; minutes?: number; onClose: (paused?: boolean) => void }) {
+  const onClose = useCallback(() => leave(), [leave]);
   const lesson = getLesson(lessonId);
   const progress = useGuitar((s) => s.lessons[lessonId]);
   const setLessonStep = useGuitar((s) => s.setLessonStep);
@@ -858,6 +859,10 @@ function LessonSteps({ lessonId, onClose }: { lessonId: string; onClose: () => v
   const logPractice = useGuitar((s) => s.logPractice);
   const [index, setIndex] = useState(() => Math.min(progress?.done ? 0 : (progress?.step ?? 0), lesson.steps.length - 1));
   const [finished, setFinished] = useState(false);
+  // A lesson taken in parts stops between two steps once its time is up. Asked to go on, it goes on to the end.
+  const [paused, setPaused] = useState(false);
+  const begun = useRef(performance.now());
+  const partOver = useRef(false);
   const away = useFocus();
   const lit = useStage() !== null;
   useWakeLock(true);
@@ -890,12 +895,27 @@ function LessonSteps({ lessonId, onClose }: { lessonId: string; onClose: () => v
       return;
     }
     goTo(index + 1);
-  }, [addCards, completeLesson, goTo, index, lesson, lessonId]);
+    // Not with only the last step to go.
+    if (minutes && !partOver.current && lesson.steps.length - index > 2 && (performance.now() - begun.current) / 60000 >= minutes - 0.5) {
+      partOver.current = true;
+      setPaused(true);
+    }
+  }, [addCards, completeLesson, goTo, index, lesson, lessonId, minutes]);
   const known = progress?.skipped === true;
   const back = useMemo(() => (index > 0 && !finished ? () => goTo(index - 1) : null), [finished, goTo, index]);
 
   let body: JSX.Element;
-  if (finished) {
+  if (paused) {
+    body = (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
+          <h2 className="os-fade-up os-title text-[3.4rem] leading-tight">A good place to stop</h2>
+          <p className="os-say os-fade-up max-w-2xl">That is a part of this lesson, and enough of it for one day. The rest comes next time, from right here.</p>
+        </div>
+        <ActionBar again={{ label: 'Keep going', onClick: () => setPaused(false) }} primary={{ label: 'Finish', onClick: () => leave(true), auto: 10 }} />
+      </div>
+    );
+  } else if (finished) {
     const songs = (lesson.songs ?? []).map((id) => getSong(id).title);
     const chords = [...(lesson.small ?? []), ...(lesson.chords ?? [])];
     body = (

@@ -174,6 +174,7 @@ export default function BringSong({ onClose, onKept }: { onClose: () => void; on
     const ok = kept.current ? await saveRecord(id.current, kept.current) : false;
     const song = heardSong(heard, { id: id.current, title, artist, capo, detail, kept: ok });
     saveMySong(song);
+    useGuitar.getState().noteFirst('brought');
     // A song they went and fetched is one they want to play, so it comes up in their sessions as soon as they have its chords.
     if (capoChoices(heard, known).find((c) => c.capo === capo)?.fresh.length === 0) pickSong(song.id, true);
     onKept(song.id);
