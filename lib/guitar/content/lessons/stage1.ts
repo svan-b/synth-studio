@@ -102,7 +102,7 @@ export const STAGE1: Lesson[] = [
         kind: 'say',
         title: 'Reading a chord picture',
         text: 'A chord picture shows the neck standing up, as if the guitar were facing you. The **thick string is on the left**, and the lines across are frets.\n\nA dot shows where a finger goes, and its number says which one: the **index finger is 1**, the middle 2, the **ring finger 3**, the little finger 4. **O** means play the string open, and **X** means leave it out. This is the E minor you know.',
-        figure: { kind: 'chord', chord: 'Em', caption: 'E minor, with one finger' },
+        figure: { kind: 'chord', chord: 'Em', reading: true },
       },
       {
         kind: 'say',

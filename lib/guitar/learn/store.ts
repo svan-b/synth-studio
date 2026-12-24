@@ -19,7 +19,7 @@ import { fitState, type SongState } from './coach';
 import { fromMinutes, noteChanges, noteMinute, noteRun, pairKey, roomFor, type HandLog } from './hands';
 import type { Block } from './planner';
 import { deleteRecord } from './records';
-import { holdShapes, lessonsBefore, shapeWay, shapesBefore, type ShapeChoice, type ShapeWay } from './shapes';
+import { holdShapes, lessonsBefore, shapeWay, shapesBefore, type ShapeChoice, type ShapeWay, taughtSmall } from './shapes';
 import { bandNext, setWords } from './songbook';
 import { newCard, review, type Outcome, type StoredCard } from './srs';
 
@@ -663,7 +663,7 @@ function hold(): void {
 
 /** Is this chord held small because the lesson open now teaches it so, whatever the learner chose? */
 export function shapeFixed(chord: string): boolean {
-  return teaching !== null && getLesson(teaching).small?.includes(chord) === true;
+  return teaching !== null && taughtSmall(teaching, chord);
 }
 
 /** Say which lesson is open, or that none is. */

@@ -41,7 +41,8 @@
  *   p 3 2 1 2 3  or  p+1 . 3 . 2 .
  */
 
-import { anchorFingers, hasShape, playedStrings, shapeFor, shapeNoteOn, type Shape } from './chords';
+import { hasShape, playedStrings, shapeFor, shapeNoteOn, type Shape } from './chords';
+import { changeWords } from './hand';
 import {
   DUR_BEATS,
   OPEN_MIDI,
@@ -704,13 +705,9 @@ export function changesIn(score: Score): Array<{ from: string; to: string; count
   return out;
 }
 
-/** Fingers that can stay down through a change, said plainly, or null. */
+/** What links two chords for the hand: fingers that stay, a shape that moves over, a finger that slides. Said plainly, or null. */
 export function changeTip(from: string, to: string): string | null {
-  const keep = anchorFingers(shapeFor(from), shapeFor(to)).sort((a, b) => a.finger - b.finger);
-  if (keep.length === 0) return null;
-  const names = ['', 'first', 'second', 'third', 'little'];
-  if (keep.length === 1) return `Your ${names[keep[0].finger]} finger stays where it is from ${from} to ${to}. Let it guide the others.`;
-  return `Your ${keep.map((k) => names[k.finger]).join(' and ')} fingers stay where they are from ${from} to ${to}.`;
+  return changeWords(shapeFor(from), shapeFor(to));
 }
 
 /** Every string a strum touches, for drawing which strings to hit. */

@@ -551,6 +551,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
                 veil={stage === 'reflect'}
                 lyrics={song.lyrics}
                 words={words && !shown.change}
+                change={shown.mode === 'wait' ? shown.change : null}
                 pattern={pattern}
                 record={shown.mode === 'tempo'}
                 onTake={onTake}

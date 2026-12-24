@@ -4,7 +4,8 @@ import { useMemo } from 'react';
 import { resolveMusic } from '@/lib/guitar/content/catalog';
 import type { Figure } from '@/lib/guitar/content/types';
 import { STRING_LETTER, STRING_NAME, isCompound, type StringNo, type TimeSig } from '@/lib/guitar/music/theory';
-import { ChordDiagram, LiveChord } from './ChordDiagram';
+import { ChordDiagram } from './ChordDiagram';
+import { HandChanges, HandChord } from './Hand';
 import { TabView } from './TabView';
 
 /** The neck lying down, as you look down at it: the thin string at the top, frets left to right. */
@@ -239,22 +240,25 @@ export default function FigureView({ figure, large = false }: { figure: Figure; 
   let body: JSX.Element;
   switch (figure.kind) {
     case 'chord':
-      // Where there is room, the picture can be touched: a string at a time, or the chord taken apart and strummed.
+      // Where there is room, a hand shows how it is held, and a touch sounds a string, or the chord taken apart and strummed.
       body =
         large && !figure.strings ? (
-          <LiveChord chord={figure.chord} variant={figure.variant} width={300} name stack words={false} />
+          <HandChord chord={figure.chord} variant={figure.variant} reading={figure.reading} />
         ) : (
           <ChordDiagram chord={figure.chord} variant={figure.variant} width={large ? 300 : 200} strings={figure.strings} />
         );
       break;
     case 'chords':
-      body = (
-        <div className="flex flex-wrap justify-center gap-6">
-          {figure.chords.map((c) => (
-            <ChordDiagram key={c} chord={c} width={large ? 210 : 150} />
-          ))}
-        </div>
-      );
+      body =
+        large && figure.chords.length > 1 && figure.chords.length <= 4 ? (
+          <HandChanges chords={figure.chords} />
+        ) : (
+          <div className="flex flex-wrap justify-center gap-6">
+            {figure.chords.map((c) => (
+              <ChordDiagram key={c} chord={c} width={large ? 210 : 150} />
+            ))}
+          </div>
+        );
       break;
     case 'neck':
       body = <Neck marks={figure.marks} frets={figure.frets} />;

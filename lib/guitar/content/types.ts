@@ -126,7 +126,8 @@ export type SongFeel = 'rock' | 'ballad' | 'shuffle' | 'folk' | 'country' | 'wal
 
 /** Things a lesson can show: a chord, the neck with marks, a strum pattern, a line of tab, or the guitar itself. */
 export type Figure =
-  | { kind: 'chord'; chord: string; variant?: string; caption?: string; strings?: Partial<Record<StringNo, 'ok' | 'bad' | 'now'>> }
+  /** `reading` is for the page on how a chord picture is read: the picture stands beside the hand at the same size. */
+  | { kind: 'chord'; chord: string; variant?: string; caption?: string; reading?: boolean; strings?: Partial<Record<StringNo, 'ok' | 'bad' | 'now'>> }
   | { kind: 'chords'; chords: string[]; caption?: string }
   | { kind: 'neck'; marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; caption?: string }
   | { kind: 'strings'; highlight?: StringNo[]; caption?: string }

@@ -361,55 +361,10 @@ export function ChordWords({
 }
 
 /**
- * A chord to look at, read and touch. Touch a string to hear the note it should give. Touch the
- * ear to hear the chord taken apart, a string at a time, and then strummed, with the picture
- * keeping step. From outside it can be told that a strum is sounding, and shows that too.
+ * What makes a chord picture sound: a string on its own when it is touched, or the chord taken
+ * apart, a string at a time, and then strummed, with whatever is drawn keeping step.
  */
-export function LiveChord({
-  chord,
-  variant,
-  shape: given,
-  capo = 0,
-  width = 270,
-  name = false,
-  words = true,
-  pulse = null,
-  canHear = true,
-  well = true,
-  onNote,
-  heading,
-  aside,
-  stack = false,
-  under,
-}: {
-  chord?: string;
-  variant?: string;
-  shape?: Shape;
-  /** The fret a capo sits at, so that what is heard is what the guitar gives. */
-  capo?: number;
-  width?: number;
-  name?: boolean;
-  /** Spell the picture out underneath. */
-  words?: boolean;
-  /** A strum sounding now, from the music. */
-  pulse?: Sweep | null;
-  /** Touching makes sound. Off while the learner plays in time, or the app is playing. */
-  canHear?: boolean;
-  /** Set the microphone aside for the sound, so it is heard at its best. Not while the app waits on the learner's playing. */
-  well?: boolean;
-  /** Something to tell the learner, such as that a string touched is not part of the chord. */
-  onNote?: (text: string) => void;
-  /** Shown at the top of what stands beside the picture: the chord's name, as a rule. */
-  heading?: ReactNode;
-  /** Shown beside the picture in place of the words. */
-  aside?: ReactNode;
-  /** Put the words under the picture, not beside it. */
-  stack?: boolean;
-  /** Something more to touch, under the button that sounds the strings, while touching makes sound. */
-  under?: ReactNode;
-}) {
-  useShapes();
-  const shape = given ?? shapeFor(chord as string, variant);
+export function useChordSound(shape: Shape, { capo = 0, canHear = true, well = true, onNote }: { capo?: number; canHear?: boolean; well?: boolean; onNote?: (text: string) => void } = {}) {
   const [lit, setLit] = useState<StringNo | null>(null);
   const [own, setOwn] = useState<Sweep | null>(null);
   const [walking, setWalking] = useState(false);
@@ -475,6 +430,60 @@ export function LiveChord({
     });
   }, [canHear, capo, quiet, shape, walking, well]);
 
+  return { lit, sweep: own, walking, hearString, walk };
+}
+
+/**
+ * A chord to look at, read and touch. Touch a string to hear the note it should give. Touch the
+ * ear to hear the chord taken apart, a string at a time, and then strummed, with the picture
+ * keeping step. From outside it can be told that a strum is sounding, and shows that too.
+ */
+export function LiveChord({
+  chord,
+  variant,
+  shape: given,
+  capo = 0,
+  width = 270,
+  name = false,
+  words = true,
+  pulse = null,
+  canHear = true,
+  well = true,
+  onNote,
+  heading,
+  aside,
+  stack = false,
+  under,
+}: {
+  chord?: string;
+  variant?: string;
+  shape?: Shape;
+  /** The fret a capo sits at, so that what is heard is what the guitar gives. */
+  capo?: number;
+  width?: number;
+  name?: boolean;
+  /** Spell the picture out underneath. */
+  words?: boolean;
+  /** A strum sounding now, from the music. */
+  pulse?: Sweep | null;
+  /** Touching makes sound. Off while the learner plays in time, or the app is playing. */
+  canHear?: boolean;
+  /** Set the microphone aside for the sound, so it is heard at its best. Not while the app waits on the learner's playing. */
+  well?: boolean;
+  /** Something to tell the learner, such as that a string touched is not part of the chord. */
+  onNote?: (text: string) => void;
+  /** Shown at the top of what stands beside the picture: the chord's name, as a rule. */
+  heading?: ReactNode;
+  /** Shown beside the picture in place of the words. */
+  aside?: ReactNode;
+  /** Put the words under the picture, not beside it. */
+  stack?: boolean;
+  /** Something more to touch, under the button that sounds the strings, while touching makes sound. */
+  under?: ReactNode;
+}) {
+  useShapes();
+  const shape = given ?? shapeFor(chord as string, variant);
+  const { lit, sweep: own, walking, hearString, walk } = useChordSound(shape, { capo, canHear, well, onNote });
   const marks = lit !== null ? ({ [lit]: 'now' } as Partial<Record<StringNo, StringMark>>) : undefined;
   return (
     <div className={stack ? 'flex flex-col items-center gap-1' : 'flex flex-row items-start gap-4'}>

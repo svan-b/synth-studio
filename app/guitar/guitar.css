@@ -441,6 +441,23 @@ html:has(.os-root[data-size='2']) {
   animation: os-string-ring 700ms ease-out both;
   pointer-events: none;
 }
+/* The same on the neck under the hand, where a line is measured in the picture's own units. */
+@keyframes os-hand-ring {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.os-hand-ring {
+  opacity: 0;
+  animation: os-hand-ring 900ms ease-out both;
+  pointer-events: none;
+}
 /* The pick, crossing the strings along the path of the strum. */
 @keyframes os-pick-run {
   0% {

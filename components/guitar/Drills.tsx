@@ -14,7 +14,8 @@ import { OPEN_MIDI, STRING_NAME, noteName, type StringNo } from '@/lib/guitar/mu
 import { mulberry32, pick, shuffle } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
 import { PatternView } from './Figures';
-import { useKnownChords, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
+import { HandChanges } from './Hand';
+import { useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ActionBar, StageMessage } from './Stage';
 import { Button, Icon, IconButton, Pill } from './ui';
@@ -71,7 +72,9 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
   const records = useGuitar((s) => s.changes);
   const recordChanges = useGuitar((s) => s.recordChanges);
   const recordDrill = useGuitar((s) => s.recordDrill);
-  const pairs = useMemo(() => changePairs(lessons, songs), [lessons, songs]);
+  const shapes = useShapes();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pairs = useMemo(() => changePairs(lessons, songs), [lessons, songs, shapes]);
   // The pair never tried, or the slowest one, comes first.
   const suggested = useMemo(() => pairs.slice().sort((a, b) => (records[pairKey(...a)]?.best ?? -1) - (records[pairKey(...b)]?.best ?? -1))[0] ?? (['Em', 'E'] as [string, string]), [pairs, records]);
   const [pair, setPair] = useState<[string, string]>(suggested);
@@ -156,29 +159,24 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
         <>
           <div className="os-scroll flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 pb-2 text-center">
             {phase === 'ready' && (
-              <>
-                <p className="os-say max-w-2xl">Change between the two chords for a minute, one strum each. Only clean changes count. Fast comes from relaxed, so do not rush.</p>
-                <div className="flex items-end gap-10">
-                  {pair.map((c) => (
-                    <div key={c} className="flex flex-col items-center">
-                      <div className="os-title text-[3.6rem] font-semibold leading-none">{c}</div>
-                      <ChordDiagram chord={c} width={210} name={false} />
-                    </div>
-                  ))}
+              <div className="grid w-full max-w-6xl items-center gap-x-10 gap-y-7 landscape:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)]">
+                <div className="flex flex-col items-center gap-5 landscape:items-start landscape:text-left">
+                  <p className="os-say">Change between the two chords for a minute, one strum each. Only clean changes count. Fast comes from relaxed, so do not rush.</p>
+                  <div className="flex flex-wrap justify-center gap-2.5 landscape:justify-start">
+                    {pairs.slice(0, 8).map((p) => (
+                      <button
+                        key={pairKey(...p)}
+                        onClick={() => setPair(p)}
+                        className={`h-14 rounded-full px-5 text-[1.15rem] font-semibold ${pairKey(...p) === pairKey(...pair) ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}
+                      >
+                        {p[0]} and {p[1]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-[1.35rem] text-os-muted">{rec ? `Your best is ${rec.best} changes.` : 'Your first try at this pair.'}</div>
                 </div>
-                <div className="text-[1.35rem] text-os-muted">{rec ? `Your best is ${rec.best} changes.` : 'Your first try at this pair.'}</div>
-                <div className="flex flex-wrap justify-center gap-2.5">
-                  {pairs.slice(0, 8).map((p) => (
-                    <button
-                      key={pairKey(...p)}
-                      onClick={() => setPair(p)}
-                      className={`h-14 rounded-full px-5 text-[1.15rem] font-semibold ${pairKey(...p) === pairKey(...pair) ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}
-                    >
-                      {p[0]} and {p[1]}
-                    </button>
-                  ))}
-                </div>
-              </>
+                <HandChanges key={pairKey(...pair)} chords={pair} />
+              </div>
             )}
             {phase === 'going' && (
               <>
@@ -208,7 +206,7 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
                 <div className="text-[1.6rem] font-medium">
                   {outcome.best ? `A new best, up from ${outcome.before}!` : outcome.before > 0 ? `Your best is ${Math.max(outcome.before, outcome.count)}.` : 'Your first score. Beat it another day.'}
                 </div>
-                <p className="max-w-xl text-[1.3rem] text-os-muted">Numbers like this climb quickly over a few days of short tries. The Progress page keeps them all.</p>
+                <p className="max-w-xl text-[1.3rem] text-os-muted">Numbers like this climb quickly over a few days of short tries. They are all kept under You.</p>
               </>
             )}
           </div>

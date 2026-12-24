@@ -16,6 +16,7 @@ import { chordsUsed, parseScore, type StrumWay } from '@/lib/guitar/music/score'
 import { OPEN_MIDI, STRING_NAME, noteLetter, noteName, sayLetter, type StringNo } from '@/lib/guitar/music/theory';
 import { ChordDiagram, type StringMark } from './ChordDiagram';
 import FigureView, { StringsFigure } from './Figures';
+import { HandChanges, changeAdvice } from './Hand';
 import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
@@ -81,14 +82,14 @@ function MicStart({ start }: { start: () => void }) {
 }
 
 /** A page to read: words on one side, a picture on the other where there is one. */
-function TextStep({ title, children, figure, primary, skip, extras, say }: { title?: string; children: ReactNode; figure?: ReactNode; primary: PrimaryAction | null; skip?: { label: string; onClick: () => void } | null; extras?: Array<{ label: string; onClick: () => void; icon?: ReactNode }>; say?: string }) {
+function TextStep({ title, children, figure, roomy = false, primary, skip, extras, say }: { title?: string; children: ReactNode; figure?: ReactNode; /** The picture is what this page is about, and has the larger half. */ roomy?: boolean; primary: PrimaryAction | null; skip?: { label: string; onClick: () => void } | null; extras?: Array<{ label: string; onClick: () => void; icon?: ReactNode }>; say?: string }) {
   const back = useBack();
   useSpoken(say);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="os-scroll min-h-0 flex-1">
         <div className="flex min-h-full items-center">
-          <div className={`os-fade-up mx-auto grid w-full items-center gap-x-10 gap-y-6 px-8 py-5 ${figure ? 'max-w-6xl landscape:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]' : 'max-w-4xl'}`}>
+          <div className={`os-fade-up mx-auto grid w-full items-center gap-x-10 gap-y-6 px-8 py-5 ${!figure ? 'max-w-4xl' : roomy ? 'max-w-7xl landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]' : 'max-w-6xl landscape:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]'}`}>
             <div>
               {title && <h2 className="mb-4 os-title text-[2.7rem] leading-tight">{title}</h2>}
               {children}
@@ -104,7 +105,7 @@ function TextStep({ title, children, figure, primary, skip, extras, say }: { tit
 
 function SayStep({ step, onNext }: { step: StepOf<'say'>; onNext: () => void }) {
   return (
-    <TextStep title={step.title} primary={{ label: 'Continue', onClick: onNext }} figure={step.figure ? <FigureView figure={step.figure} large /> : undefined} say={`${step.title ? `${step.title}. ` : ''}${step.text}`}>
+    <TextStep title={step.title} primary={{ label: 'Continue', onClick: onNext }} figure={step.figure ? <FigureView figure={step.figure} large /> : undefined} roomy={step.figure?.kind === 'chord' || step.figure?.kind === 'chords'} say={`${step.title ? `${step.title}. ` : ''}${step.text}`}>
       <Prose text={step.text} className="os-say" />
       {step.why && <Why text={step.why} />}
     </TextStep>
@@ -736,6 +737,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
     <div className="flex h-full min-h-0 flex-col">
       <StageMessage
         text={verdict ?? note ?? step.text}
+        sub={verdict || note || /finger/i.test(step.text) ? null : changeAdvice(step.from, step.to)}
         tone={verdict ? 'ok' : note ? 'hint' : undefined}
         right={
           !verdict ? (
@@ -749,19 +751,15 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
         {ask ? (
           <MicStart start={start} />
         ) : (
-          <div className="flex min-h-full flex-col items-center justify-center">
-            <div className="flex items-end justify-center gap-10">
-              {[step.from, step.to].map((c) => {
-                const live = c === now && !verdict;
-                return (
-                  <div key={live ? `${c}-${flash}` : c} className={`flex flex-col items-center rounded-[2rem] px-4 pb-2 pt-1 transition-opacity ${live ? 'os-flash-ok bg-os-accent/10 ring-4 ring-os-accent' : 'opacity-45'}`}>
-                    <div className={`os-title leading-none ${live ? 'text-[5.5rem]' : 'text-[3.5rem]'}`}>{c}</div>
-                    <ChordDiagram chord={c} width={live ? 280 : 190} name={false} />
-                    {!verdict && <ShapeSwitch chord={c} className="mb-2" />}
-                  </div>
-                );
-              })}
-            </div>
+          <div className="flex min-h-full flex-col items-center justify-center gap-4">
+            {/* The hand goes on to the next chord as soon as this one is heard, so there is always somebody to follow. */}
+            <HandChanges key={run} chords={[step.from, step.to]} at={now === step.from ? 0 : 1} flash={flash} tip={false} large taken={hasChoice(step.from) || hasChoice(step.to) ? 26 : 22} />
+            {!verdict && (hasChoice(step.from) || hasChoice(step.to)) && (
+              <div className="flex flex-wrap justify-center gap-3">
+                <ShapeSwitch chord={step.from} named />
+                <ShapeSwitch chord={step.to} named />
+              </div>
+            )}
             {step.why && <Why text={step.why} />}
           </div>
         )}

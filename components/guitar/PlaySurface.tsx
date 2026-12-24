@@ -17,6 +17,7 @@ import { ChartView, WordsView } from './ChartView';
 import { ChordDiagram, LiveChord, type Sweep } from './ChordDiagram';
 import { ShapeSwitch } from './Shapes';
 import { Neck, PatternView } from './Figures';
+import { HandChanges } from './Hand';
 import { useDeviceVolume, useListening } from './hooks';
 import { TabView, type StepMark } from './TabView';
 import { setFocus, useRemoteKey } from './Stage';
@@ -60,6 +61,8 @@ export interface SurfaceProps {
   onTake?: (blob: Blob, seconds: number) => void;
   /** Something extra in the header row, such as buttons. */
   extra?: ReactNode;
+  /** One change on its own, back and forth: a hand shows it and goes along with the learner. */
+  change?: { from: string; to: string } | null;
   /** A tune the app plays over the chords when listening. */
   melody?: Score | null;
   /**
@@ -595,6 +598,16 @@ export default function PlaySurface(props: SurfaceProps) {
                 <div className={`flex justify-center ${big ? 'h-full items-center' : 'items-start'}`}>
                   <div className={`relative rounded-[2rem] px-3 py-2 ${wrongNow ? 'ring-[6px] ring-os-hint' : ''}`}>
                     {flash && <div key={flash.key} className={`pointer-events-none absolute inset-0 rounded-[2rem] ${flashClass}`} />}
+                    {props.change ? (
+                      <div className="w-[calc(100vw-5rem)] max-w-3xl">
+                        <HandChanges chords={[props.change.from, props.change.to]} at={strumNow.chord === props.change.from ? 0 : 1} tip={false} large taken={26} className="mx-auto" />
+                        {/* A change that is hard for now can be made easier here. */}
+                        <div className="mt-3 flex flex-wrap justify-center gap-3">
+                          <ShapeSwitch chord={props.change.from} named />
+                          <ShapeSwitch chord={props.change.to} named />
+                        </div>
+                      </div>
+                    ) : (
                     <LiveChord
                       shape={strumNow.shape}
                       capo={score.capo}
@@ -622,6 +635,7 @@ export default function PlaySurface(props: SurfaceProps) {
                         ) : undefined
                       }
                     />
+                    )}
                   </div>
                 </div>
                 {!big && (

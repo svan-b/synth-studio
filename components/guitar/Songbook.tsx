@@ -28,6 +28,7 @@ import { isSmall, sayChord } from '@/lib/guitar/music/chords';
 import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
+import { HandChanges } from './Hand';
 import { ChordSheet } from './Shapes';
 import { PosterTitle } from './Poster';
 import { Sleeve, SleeveArt, inksOf } from './Sleeve';
@@ -122,6 +123,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
   const jam = song.loop === true && roundOfSong(song) !== null;
   const [hearing, setHearing] = useState(false);
   const [looking, setLooking] = useState<string | null>(null);
+  const [watching, setWatching] = useState(false);
   useShapes();
   const stop = useRef<(() => void) | null>(null);
   useEffect(
@@ -246,6 +248,12 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
                   ))}
                 </div>
               )}
+              {song.kind === 'strum' && chords.length > 1 && chords.length <= 6 && (
+                <button onClick={() => setWatching(true)} className="-mt-2 inline-flex min-h-[3.25rem] items-center gap-2.5 self-start rounded-full border-2 border-os-line bg-os-surface px-5 text-[1.1rem] font-semibold active:bg-os-raised">
+                  <Icon.Hand size={20} />
+                  Watch a hand play them
+                </button>
+              )}
               {song.parts && song.parts.length > 1 && (
                 <p className="text-[1.1rem] text-os-muted">{song.parts.map((p) => `${p.name}, ${p.to === p.from ? 'one bar' : `${p.to - p.from + 1} bars`}`).join('. ')}.</p>
               )}
@@ -287,8 +295,21 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         </div>
       </div>
       {looking && <ChordSheet chord={looking} variant={song.variants?.[looking]} onClose={() => setLooking(null)} />}
+      {watching && (
+        <Sheet open onClose={() => setWatching(false)} title="The changes" wide>
+          <HandChanges chords={wayRound(song, chords)} talk className="mx-auto max-w-2xl py-2" />
+        </Sheet>
+      )}
     </>
   );
+}
+
+/** The chords of a song in the order the hand meets them: once round where the song goes round, or else each chord once. */
+function wayRound(song: Song, chords: string[]): string[] {
+  const beats = roundOfSong(song)?.chords ?? [];
+  const round = beats.filter((c, i) => i === 0 || c !== beats[i - 1]);
+  if (round.length > 2 && round[0] === round[round.length - 1]) round.pop();
+  return round.length > 1 && round.length <= 6 ? round : chords;
 }
 
 /** What kind of playing a song asks for, in a few words, for a song with no chords to show. */

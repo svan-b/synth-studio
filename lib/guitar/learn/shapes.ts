@@ -39,10 +39,16 @@ export function shapeWay(experience: string, chosen: ShapeWay | undefined): Shap
   return chosen ?? (experience === 'new' ? 'grow' : 'full');
 }
 
+/** Does this lesson hold the chord small, whatever the learner chose? The lessons on small chords hold every one of them so, since their words say one finger. */
+export function taughtSmall(lessonId: string, chord: string): boolean {
+  if (getLesson(lessonId).small?.includes(chord)) return true;
+  return SMALL_LESSONS.includes(lessonId) && SMALL_CHORDS.includes(chord);
+}
+
 /** How a chord is held now. */
 export function shapeNow(chord: string, at: ShapesAt): ShapeChoice {
   const lesson = at.teaching ? getLesson(at.teaching) : null;
-  if (lesson?.small?.includes(chord)) return 'small';
+  if (lesson && taughtSmall(lesson.id, chord)) return 'small';
   const chosen = at.shapes[chord];
   if (chosen) return chosen;
   if (lesson?.chords?.includes(chord)) return 'full';
