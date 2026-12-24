@@ -101,6 +101,9 @@ export function OwnMusic({ piece, onRemove }: { piece: Piece; onRemove?: () => v
   );
 }
 
+/** Two choices to a row, and one left over has a row to itself. */
+const CHOICES = 'grid grid-cols-2 gap-2.5 [&>:last-child:nth-child(odd)]:col-span-2';
+
 /**
  * The one place where the learner says how they want to play a piece. What is
  * theirs already is shown in it, phrase by phrase, and a touch on a phrase
@@ -162,7 +165,7 @@ export default function HowToPlay({
       {whole && (
         <>
           <Heading>{byEar ? 'The whole piece' : 'The whole piece. Take a part, and the app plays the rest'}</Heading>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className={CHOICES}>
             {!byEar &&
               parts.map((p) => (
                 <Choice key={p.id} title={PART_TEXT[p.id][0]} detail={PART_TEXT[p.id][1]} on={!draft && way.kind === 'part' && way.id === p.id} onClick={() => onPart(p.id)} />
@@ -180,7 +183,7 @@ export default function HowToPlay({
       {kept && (
         <>
           <Heading>Make it music</Heading>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className={CHOICES}>
             {aimsOf(info)
               .filter((a) => a === 'heart' || touchTaught)
               .map((a) => (
@@ -194,11 +197,12 @@ export default function HowToPlay({
       )}
 
       <Heading>{state.learned ? 'Or' : 'A phrase at a time'}</Heading>
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className={CHOICES}>
         <Choice
           title="With the coach"
           detail={kept ? 'Play it through, to keep it' : 'It picks what comes next, until all of it is yours'}
-          on={!draft && way.kind === 'coach'}
+          // By microphone the parts are not for choosing here, and the one being played is the coach's choice.
+          on={!draft && (way.kind === 'coach' || (byEar && way.kind === 'part'))}
           onClick={onCoach}
         />
         <Choice title="On my own" detail="You choose the phrase, the hands and the speed" on={draft !== null} onClick={() => pick(draft?.section ?? -1)} />

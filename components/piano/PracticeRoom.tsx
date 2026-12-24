@@ -136,6 +136,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const [heard, setHeard] = useState(false);
   // The learned piece, heard back from the screen that says so.
   const [encore, setEncore] = useState(false);
+  const [encored, setEncored] = useState(false);
   const encorePlayer = useRef<TakePlayer | null>(null);
   // A learned piece has been played through and is still there. Once is enough.
   const kept1 = useRef(false);
@@ -632,6 +633,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     const recording = kept?.latest ?? kept?.first;
     if (!recording) return;
     setEncore(true);
+    setEncored(true);
     player.play(recording.take, { score: full, players: inputMode !== 'listen', onDone: () => setEncore(false) });
   }, [encore, full, inputMode, kept]);
 
@@ -639,6 +641,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const hints = useHints();
   // Their own playing comes first, the first time they have gone through a piece with the app.
   const hearFirst = stage === 'verdict' && together !== null && take !== null && !heard;
+  // And so it does when a piece is learned: the play through that did it is the thing to hear.
+  const encoreFirst = stage === 'learned' && kept !== undefined && !encored;
   // The first play through of a piece can be declined from the piano: the top key says it is new.
   const declines = trial && stage === 'play' && !modelOnce;
   const leaves = aim !== null && !free && stage === 'play' && !modelOnce;
@@ -646,9 +650,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   useRemote(
     {
       // At time up the main choice is to stop, so the top key does that.
-      primary: hearFirst ? hearMine : stage === 'verdict' ? proceed : stage === 'timeup' || stage === 'learned' ? finish : declines ? teachFromStart : leaves ? leaveAim : undefined,
+      primary: hearFirst ? hearMine : encoreFirst ? hearEncore : stage === 'verdict' ? proceed : stage === 'timeup' || stage === 'learned' ? finish : declines ? teachFromStart : leaves ? leaveAim : undefined,
       // After a run the bottom key plays it back, since what they have just played is what a player most wants to hear.
-      secondary: stage === 'timeup' ? goOn : stage === 'learned' ? undefined : hearFirst ? proceed : stage === 'verdict' ? (take ? hearMine : undefined) : hearModel,
+      secondary: stage === 'timeup' ? goOn : stage === 'learned' ? (encoreFirst ? finish : kept ? hearEncore : undefined) : hearFirst ? proceed : stage === 'verdict' ? (take ? hearMine : undefined) : hearModel,
     },
     !options,
   );
@@ -732,6 +736,17 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
             <h2 className="mt-2 font-mc-serif text-5xl">{piece.title}</h2>
           </div>
           <p className="mc-fade-up max-w-2xl text-[1.3rem] leading-relaxed text-mc-muted">{verdict?.v.message}</p>
+          {kept && (
+            <Button
+              variant={encoreFirst ? 'primary' : 'soft'}
+              size="lg"
+              onClick={hearEncore}
+              icon={encore ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />}
+              hint={encoreFirst ? hints.top : hints.bottom}
+            >
+              {encore ? 'Stop' : 'Hear how you played it'}
+            </Button>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-3">
             {session?.next && (
               <Button variant="ghost" size="lg" onClick={session.stop}>
@@ -743,12 +758,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 {aimCopy(aims[0], info).name}
               </Button>
             )}
-            {kept && (
-              <Button variant="soft" size="lg" onClick={hearEncore} icon={<Icon.Ear size={20} />}>
-                {encore ? 'Stop' : 'Hear how you played it'}
-              </Button>
-            )}
-            <Button size="lg" onClick={finish} className="min-w-[240px]" hint={hints.top}>
+            <Button size="lg" variant={encoreFirst ? 'soft' : 'primary'} onClick={finish} className="min-w-[240px]" hint={encoreFirst ? hints.bottom : hints.top}>
               {onward}
             </Button>
           </div>

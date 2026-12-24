@@ -236,7 +236,7 @@ export function TodayScreen({
             </Button>
           )}
         </div>
-        <ol className={`mt-8 divide-y divide-mc-line border-mc-line ${parts.length > (named ? 1 : 0) ? 'border-t' : ''}`}>
+        <ol className={`divide-y divide-mc-line border-mc-line ${parts.length > (named ? 1 : 0) ? 'mt-8 border-t' : 'mt-3'}`}>
           {parts.map((b, i) => {
             if (named && i === 0) return null;
             const behind = !doneToday && i < at;
@@ -283,7 +283,7 @@ export function TodayScreen({
             </Button>
           </div>
         )}
-        {!chosen && !firstTime && (
+        {!chosen && !firstTime && !parts.some((b) => b.kind === 'choose') && (
           <div className={line}>
             <span>{song ? `${song.title} is yours. What comes next?` : 'Choose a song of your own, and every session opens with it.'}</span>
             <Button variant="soft" size="sm" className="shrink-0" onClick={() => onGo('pieces')}>

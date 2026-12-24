@@ -402,10 +402,12 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     return () => mo.disconnect();
   }, []);
 
-  /** Whether there is more of the music below, so that the foot of the page fades and does not cut a line through. */
+  /** Whether there is more of the music above and below, so that the page fades there and does not cut a line through. */
   const showMore = () => {
     const wrap = wrapRef.current;
-    if (wrap) wrap.toggleAttribute('data-more', wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight > 12);
+    if (!wrap) return;
+    wrap.toggleAttribute('data-above', wrap.scrollTop > 2);
+    wrap.toggleAttribute('data-more', wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight > 12);
   };
 
   /** The music last drawn, so that new music can be told from the same music drawn again at a new size. */
@@ -455,12 +457,13 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     // Down to the lowest notes of the next line.
     const wantBottom = (next ? next.foot : box.foot) * z + lift + 4;
     if (sysTop < viewTop || wantBottom > viewBottom) {
-      let to = sysTop - 4;
+      // Clear of the edge, where what is left of the line before fades out.
+      let to = sysTop - 8;
       // Where the two lines are taller than the stand, the room above this line's upper staff gives way first,
       // so that the left hand of the next line can still be read ahead. The staff itself always stays in view.
       // It gives way only as far as brings the lower staff of the next line into view, not the numbers under it.
       const over = (next ? next.bottom : box.bottom) * z + lift + 4 - (to + wrap.clientHeight);
-      if (over > 0) to = Math.min(to + over, box.top * z + lift - 6);
+      if (over > 0) to = Math.min(to + over, box.top * z + lift - 8);
       wrap.scrollTo({ top: Math.max(0, to), behavior: smooth ? 'smooth' : 'auto' });
     }
   };
@@ -741,6 +744,18 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
           byStaff.forEach((v) => v.length > 0 && formatter.joinVoices(v));
           const room = Math.min(...list.map((s) => s.getNoteEndX())) - startX - 12;
           formatter.format(all, Math.max(40, room));
+          // A beam sets how far its stems reach, and a finger number goes by the stem of its note. So the beams are
+          // worked out before anything is drawn. Otherwise the numbers under a slanted beam are printed on top of it.
+          byStaff.forEach((v, k) => v.forEach((voice) => voice.getTickables().forEach((t) => (t as Note).setStave(list[k]))));
+          beams.forEach((b) => {
+            // As on a printed page, a beam over many notes lies almost flat, so that it does not climb away from the staff.
+            const under = b.getNotes();
+            const across = Math.abs(under[under.length - 1].getAbsoluteX() - under[0].getAbsoluteX());
+            const slope = Math.min(0.25, 14 / Math.max(1, across));
+            b.render_options.max_slope = slope;
+            b.render_options.min_slope = -slope;
+            b.postFormat();
+          });
           byStaff.forEach((v, k) => v.forEach((voice) => voice.draw(ctx, list[k])));
           // What belongs only to notes that someone else plays is as faint as they are.
           const faint = (list: Note[]) =>
@@ -755,15 +770,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
             ctx.closeGroup();
             if (faint(of)) group?.classList?.add('mc-beam-dim');
           };
-          beams.forEach((b) => {
-            // As on a printed page, a beam over many notes lies almost flat, so that it does not climb away from the staff.
-            const under = b.getNotes();
-            const across = Math.abs(under[under.length - 1].getAbsoluteX() - under[0].getAbsoluteX());
-            const slope = Math.min(0.25, 14 / Math.max(1, across));
-            b.render_options.max_slope = slope;
-            b.render_options.min_slope = -slope;
-            inGroup(under, () => b.setContext(ctx).draw());
-          });
+          beams.forEach((b) => inGroup(b.getNotes(), () => b.setContext(ctx).draw()));
           tuplets.forEach((t) => inGroup(t.getNotes(), () => t.setContext(ctx).draw()));
         }
 

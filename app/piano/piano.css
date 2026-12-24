@@ -390,10 +390,19 @@ html:has(.mc-root[data-theme='dark']) body {
 
 /* ---------------------------------------------------------------- Score */
 
-/* Where more of the music lies below, the page fades out and does not cut a line through. */
+/* Where more of the music lies above or below, the page fades out and does not cut a line through. */
+.mc-score[data-above],
 .mc-score[data-more] {
-  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 26px), transparent);
-  mask-image: linear-gradient(to bottom, black calc(100% - 26px), transparent);
+  --above: 0px;
+  --below: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--above), black calc(100% - var(--below)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black var(--above), black calc(100% - var(--below)), transparent);
+}
+.mc-score[data-above] {
+  --above: 9px;
+}
+.mc-score[data-more] {
+  --below: 26px;
 }
 
 .mc-score svg {
