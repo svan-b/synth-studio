@@ -29,13 +29,6 @@ const PART_TEXT: Record<PartId, [string, string]> = {
   all: ['All of it', 'Both hands'],
 };
 
-/** What to put on the button that opens the sheet. */
-export function wayLabel(way: Way, info: PieceInfo): string {
-  if (way.kind === 'part') return PART_TEXT[way.id][0];
-  if (way.kind === 'aim') return aimCopy(way.id, info).name;
-  return way.kind === 'own' ? 'On my own' : 'With the coach';
-}
-
 function Choice({ title, detail, on, done, onClick }: { title: string; detail?: string; on: boolean; done?: boolean; onClick: () => void }) {
   return (
     <button

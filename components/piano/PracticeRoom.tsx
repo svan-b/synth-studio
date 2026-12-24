@@ -30,11 +30,11 @@ import { performing } from '@/lib/piano/learn/perform';
 import { readsStaff } from '@/lib/piano/learn/planner';
 import { outcomeFromAccuracy } from '@/lib/piano/learn/srs';
 import { usePiano } from '@/lib/piano/learn/store';
-import { applyTogether, sharedParts, takePart, togetherCopy, togetherOf, type Together } from '@/lib/piano/learn/together';
+import { applyTogether, LISTEN_FOR, sharedParts, takePart, togetherCopy, togetherOf, type Together } from '@/lib/piano/learn/together';
 import { sliceScore } from '@/lib/piano/music/score';
 import type { Hand } from '@/lib/piano/music/theory';
 import { playersCan, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
-import HowToPlay, { OwnMusic, wayLabel, type Own, type Way } from './HowToPlay';
+import HowToPlay, { OwnMusic, type Own, type Way } from './HowToPlay';
 import PlaySurface from './PlaySurface';
 import { useOnward } from './session';
 import TouchPicture from './TouchPicture';
@@ -132,6 +132,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   // What was just played, kept so that it can be heard back.
   const [take, setTake] = useState<Take | null>(null);
   const [replay, setReplay] = useState<{ take: Take; key: number } | null>(null);
+  // The first time through a piece with the app is the thing to hear back, so until it has been heard once that is the main choice.
+  const [heard, setHeard] = useState(false);
   // The learned piece, heard back from the screen that says so.
   const [encore, setEncore] = useState(false);
   const encorePlayer = useRef<TakePlayer | null>(null);
@@ -234,7 +236,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     const first = task.scope.type === 'section' && (state.sections[task.scope.index]?.tries ?? 0) === 0;
     return {
       ...plain,
-      hints: !readsPage && first && task.mode === 'wait' ? ('always' as const) : ('delay' as const),
+      hints: task.scope.type === 'back' || (!readsPage && first && task.mode === 'wait') ? ('always' as const) : ('delay' as const),
       from: task.from,
       to: task.to,
       hands: task.hands,
@@ -428,6 +430,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   /** Hear what was just played, or stop hearing it. The reply stays up until the learner moves on. */
   const hearMine = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
+    setHeard(true);
     setReplay((now) => (now || !take ? null : { take, key: Date.now() }));
   }, [take]);
 
@@ -553,7 +556,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         setBack((b) => b && 'later');
         if (together.whole) keep(result, out.went);
         if (out.went) instrument.chime();
-        setVerdict({ v: { passed: out.went, plain: !out.went || joint === 'back', message: joint === 'back' ? backMessage(info, out.state, after) : out.message, learned: false }, stats: '' });
+        setVerdict({ v: { passed: out.went, plain: !out.went || joint === 'back', message: joint === 'back' ? backMessage(info, out.state, after) : out.message, learned: false }, stats: result.take && !result.cutShort ? `Hear it back. ${LISTEN_FOR[together.part]}` : '' });
         // There is something to hear back, so nothing moves on until the learner does.
         setStage('verdict');
         return;
@@ -634,6 +637,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
 
   const finish = useCallback(() => onClose(true), [onClose]);
   const hints = useHints();
+  // Their own playing comes first, the first time they have gone through a piece with the app.
+  const hearFirst = stage === 'verdict' && together !== null && take !== null && !heard;
   // The first play through of a piece can be declined from the piano: the top key says it is new.
   const declines = trial && stage === 'play' && !modelOnce;
   const leaves = aim !== null && !free && stage === 'play' && !modelOnce;
@@ -641,9 +646,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   useRemote(
     {
       // At time up the main choice is to stop, so the top key does that.
-      primary: stage === 'verdict' ? proceed : stage === 'timeup' || stage === 'learned' ? finish : declines ? teachFromStart : leaves ? leaveAim : undefined,
+      primary: hearFirst ? hearMine : stage === 'verdict' ? proceed : stage === 'timeup' || stage === 'learned' ? finish : declines ? teachFromStart : leaves ? leaveAim : undefined,
       // After a run the bottom key plays it back, since what they have just played is what a player most wants to hear.
-      secondary: stage === 'timeup' ? goOn : stage === 'learned' ? undefined : stage === 'verdict' && take ? hearMine : hearModel,
+      secondary: stage === 'timeup' ? goOn : stage === 'learned' ? undefined : hearFirst ? proceed : stage === 'verdict' ? (take ? hearMine : undefined) : hearModel,
     },
     !options,
   );
@@ -704,24 +709,15 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-mc-bg mc-safe-top mc-safe-bottom">
-      <header className="flex h-14 shrink-0 items-center gap-3 px-4">
-        {/* On the closing screen of a part of the day's session, closing means stopping for today. Going on has its own button. */}
-        <IconButton label="Close" onClick={close}>
-          <Icon.Close />
-        </IconButton>
-        <span className="min-w-0 flex-1 truncate font-mc-serif text-xl">{piece.title}</span>
-        {/* The screens that close a piece have their own buttons, and nothing on the stand to hear or choose. */}
-        {stage !== 'learned' && stage !== 'timeup' && (
-          <>
-            <Button variant="soft" size="sm" onClick={hearModel} icon={<Icon.Ear size={16} />} hint={stage === 'verdict' && take ? undefined : hints.bottom}>
-              Hear it
-            </Button>
-            <Button variant="soft" size="sm" onClick={openOptions} icon={<Icon.Hand size={18} />} aria-label={`${wayLabel(way, info)}. How do you want to play it?`}>
-              {wayLabel(way, info)}
-            </Button>
-          </>
-        )}
-      </header>
+      {(stage === 'learned' || stage === 'timeup') && (
+        <header className="flex h-14 shrink-0 items-center gap-3 px-4">
+          {/* On the closing screen of a part of the day's session, closing means stopping for today. Going on has its own button. */}
+          <IconButton label="Close" onClick={close}>
+            <Icon.Close />
+          </IconButton>
+          <span className="min-w-0 flex-1 truncate font-mc-serif text-xl">{piece.title}</span>
+        </header>
+      )}
 
       {stage === 'learned' ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
@@ -788,57 +784,76 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         </div>
       ) : (
         <>
-          {/* Upright, the reply takes the width of the page and its buttons go below it. */}
-          <div className={`flex min-h-[4.25rem] shrink-0 items-center gap-4 px-7 pb-2 ${stage === 'verdict' ? 'portrait:flex-wrap portrait:justify-end portrait:gap-y-2' : ''}`}>
-            <div className={`min-w-0 flex-1 ${stage === 'verdict' ? 'portrait:basis-full' : ''}`}>
-              {stage === 'reflect' ? (
-                <div className="mc-fade-up text-[1.35rem] text-mc-muted">How did that go? Decide for yourself before you look.</div>
-              ) : stage === 'verdict' && verdict ? (
-                <div className="mc-fade-up">
-                  <div className={`text-[1.35rem] font-medium leading-snug ${verdict.v.plain ? 'text-mc-ink' : verdict.v.passed ? 'text-mc-ok-ink' : 'text-mc-hint-ink'}`}>
-                    {verdict.v.message}
-                  </div>
-                  {verdict.v.aside && <div className="text-[1.15rem] leading-snug text-mc-ink">{verdict.v.aside}</div>}
-                  {verdict.stats && <div className="text-[1.1rem] text-mc-muted">{verdict.stats}</div>}
+          {/* What to do, and in the same place the reply to it. Its room does not change, so that the music never moves under it. */}
+          <header className="flex shrink-0 items-start gap-3 px-4 pt-1.5 portrait:min-h-[10.25rem] landscape:min-h-[6.75rem]">
+            <IconButton label="Close" onClick={close}>
+              <Icon.Close />
+            </IconButton>
+            {stage === 'verdict' && verdict ? (
+              // Upright, the reply takes the width of the page and its buttons go below it.
+              <div className="flex min-w-0 flex-1 items-start gap-4 portrait:flex-col portrait:gap-2">
+                <div className="mc-fade-up min-w-0 flex-1 pt-1.5">
+                  <div className={`text-[1.5rem] font-medium leading-tight ${verdict.v.plain ? 'text-mc-ink' : verdict.v.passed ? 'text-mc-ok-ink' : 'text-mc-hint-ink'}`}>{verdict.v.message}</div>
+                  {verdict.v.aside && <div className="mt-1 text-[1.15rem] leading-snug text-mc-ink">{verdict.v.aside}</div>}
+                  {verdict.stats && <div className="mt-1 text-[1.15rem] leading-snug text-mc-muted">{verdict.stats}</div>}
                 </div>
-              ) : (
-                <>
-                  <div className="text-[1.35rem] font-semibold leading-snug text-mc-ink">{title}</div>
-                  <div className="text-[1.2rem] leading-snug text-mc-ink/75">{aside ?? prompt}</div>
-                </>
-              )}
-            </div>
-            {!free && !aim && !together && task && task.need > 1 && stage === 'play' && !modelOnce && (
-              <div className="flex items-center gap-1.5" aria-label={`${task.have} of ${task.need} good passes`}>
-                {Array.from({ length: task.need }, (_, i) => (
-                  <span key={i} className={`h-3 w-3 rounded-full ${i < task.have ? 'bg-mc-ok' : 'bg-mc-line'}`} />
-                ))}
+                <div className="flex shrink-0 items-center gap-3 pt-1 portrait:self-end">
+                  {take && (
+                    <Button variant={hearFirst ? 'primary' : 'soft'} onClick={hearMine} icon={<Icon.Ear size={18} />} hint={hearFirst ? hints.top : hints.bottom} className={hearFirst ? 'order-last' : ''}>
+                      {replay ? 'Stop' : 'Hear yours'}
+                    </Button>
+                  )}
+                  <Button variant={hearFirst ? 'soft' : 'primary'} onClick={proceed} hint={hearFirst ? hints.bottom : hints.top}>
+                    {aim && !aimDone && aimTries.current < AIM_TRIES ? 'Try again' : 'Continue'}
+                  </Button>
+                </div>
+              </div>
+            ) : stage === 'reflect' ? (
+              <div className="mc-fade-up min-w-0 flex-1 pt-2 text-[1.5rem] leading-tight text-mc-muted">How did that go? Decide for yourself before you look.</div>
+            ) : (
+              <div className="min-w-0 flex-1">
+                {/* Upright, what they play goes on a line of its own under the title. */}
+                <div className="flex items-center gap-x-4 portrait:flex-wrap">
+                  <span className="min-w-0 truncate py-2 font-mc-serif text-xl portrait:flex-1">{piece.title}</span>
+                  <div className="flex shrink-0 items-center gap-3 portrait:order-last portrait:basis-full">
+                    <button
+                      onClick={openOptions}
+                      aria-label={`${title}. How do you want to play it?`}
+                      className="flex min-h-[2.75rem] items-center gap-2 rounded-full bg-mc-raised pl-4 pr-3 text-left text-[1.3rem] font-semibold leading-snug text-mc-ink transition-transform active:scale-[0.98] portrait:-ml-4"
+                    >
+                      {title}
+                      <Icon.Down size={20} className="text-mc-muted" />
+                    </button>
+                    {!free && !aim && !together && task && task.need > 1 && !modelOnce && (
+                      <div className="flex items-center gap-1.5" aria-label={`${task.have} of ${task.need} good passes`}>
+                        {Array.from({ length: task.need }, (_, i) => (
+                          <span key={i} className={`h-3 w-3 rounded-full ${i < task.have ? 'bg-mc-ok' : 'bg-mc-line'}`} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <span className="flex-1 portrait:hidden" />
+                  <Button variant="soft" size="sm" onClick={hearModel} icon={<Icon.Ear size={16} />} hint={hints.bottom} className="shrink-0">
+                    Hear it
+                  </Button>
+                </div>
+                <div className="flex items-start gap-4">
+                  <p className="min-w-0 flex-1 pt-1 text-[1.2rem] leading-snug text-mc-ink/75">{aside ?? prompt}</p>
+                  {declines && (
+                    <Button variant="ghost" onClick={teachFromStart} hint={hints.top} className="shrink-0">
+                      It is new to me
+                    </Button>
+                  )}
+                  {leaves && (
+                    <Button variant="ghost" onClick={leaveAim} hint={hints.top} className="shrink-0">
+                      Leave it for today
+                    </Button>
+                  )}
+                  {shown && shown.to - shown.from + 1 < info.measures && <Pill>{shown.from === shown.to ? `Measure ${shown.from + 1}` : `Measures ${shown.from + 1} to ${shown.to + 1}`}</Pill>}
+                </div>
               </div>
             )}
-            {trial && stage === 'play' && !modelOnce && (
-              <Button variant="ghost" onClick={teachFromStart} hint={hints.top}>
-                It is new to me
-              </Button>
-            )}
-            {leaves && (
-              <Button variant="ghost" onClick={leaveAim} hint={hints.top}>
-                Leave it for today
-              </Button>
-            )}
-            {stage === 'verdict' && take && (
-              <Button variant="soft" onClick={hearMine} icon={<Icon.Ear size={18} />} hint={hints.bottom}>
-                {replay ? 'Stop' : 'Hear yours'}
-              </Button>
-            )}
-            {stage === 'verdict' && (
-              <Button onClick={proceed} hint={hints.top}>
-                {aim && !aimDone && aimTries.current < AIM_TRIES ? 'Try again' : 'Continue'}
-              </Button>
-            )}
-            {shown && shown.to - shown.from + 1 < info.measures && stage === 'play' && (
-              <Pill>{shown.from === shown.to ? `Measure ${shown.from + 1}` : `Measures ${shown.from + 1} to ${shown.to + 1}`}</Pill>
-            )}
-          </div>
+          </header>
           <div className="min-h-0 flex-1">
             {shown && (
               <PlaySurface

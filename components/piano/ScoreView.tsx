@@ -72,7 +72,7 @@ interface SystemBox {
   bottom: number;
   /** Top of the room kept for this line, with its chord symbols and finger numbers. */
   page: number;
-  /** Bottom of everything that belongs to this line: the lowest notes and the finger numbers under them. */
+  /** Bottom of its lowest notes. The finger numbers under them are not counted. */
   foot: number;
 }
 
@@ -84,6 +84,8 @@ interface SystemPlan {
   /** Where the line starts down the page, and the room it takes. Each line takes only what its own notes need. */
   y: number;
   height: number;
+  /** From the top of the line's room to the bottom of its lowest notes, which is how much of it has to be seen to read ahead. */
+  foot: number;
   /** From the top of the line's room to the top line of its upper staff. */
   staffTop: number;
   /** From the top line of the upper staff to the top line of the lower. */
@@ -92,7 +94,7 @@ interface SystemPlan {
 
 interface Plan {
   systems: SystemPlan[];
-  /** The room two neighbouring lines take together, at most: the line being played and the one read ahead. */
+  /** The room two neighbouring lines take together, at most: the line being played, and the notes of the one read ahead. */
   pair: number;
   height: number;
 }
@@ -142,17 +144,17 @@ function beamDirections(events: StaffEvent[], [top, bottom]: [number, number], s
   return out;
 }
 
-/** How far one hand's notes reach beyond its staff in one measure, in steps of the scale, and how its finger numbers stack. */
+/** How far one hand's notes reach beyond its staff in one measure, in steps of the scale. */
 interface Reach {
   above: number;
   below: number;
   /** With the stems that point away from the staff, which carry the finger numbers of their notes. */
   aboveStem: number;
   belowStem: number;
-  /** The most finger numbers over one note, and under one. 0 where there are none. */
-  fingersAbove: number;
-  fingersBelow: number;
 }
+
+/** The most finger numbers over one note of a measure, and under one, for each hand. 0 where there are none. */
+type Stacks = Array<Record<Hand, { above: number; below: number }>>;
 
 interface MeasureFacts {
   /** The width its music takes, before a line is stretched to fill the page. */
@@ -191,7 +193,7 @@ function measureFacts(score: Score): MeasureFacts[] {
       const bottom = bottomLine(clef);
       const two = hasTwoLines(group[hand]);
       const beamed = two ? null : beamDirections(group[hand], sign.time, score.measureStarts[m], top - 4);
-      const r: Reach = { above: 0, below: 0, aboveStem: 0, belowStem: 0, fingersAbove: 0, fingersBelow: 0 };
+      const r: Reach = { above: 0, below: 0, aboveStem: 0, belowStem: 0 };
       for (const ev of group[hand]) {
         if (ev.kind === 'space') continue;
         positions.add(Math.round(ev.start * 960));
@@ -208,14 +210,12 @@ function measureFacts(score: Score): MeasureFacts[] {
         const up = two ? ev.voice === 1 : (beamed?.get(ev) ?? (lo + hi) / 2 < top - 4);
         if (ev.sym !== 'w' && up) r.aboveStem = Math.max(r.aboveStem, hi + (ev.tuplet > 0 ? 10 : 7) - top);
         if (ev.sym !== 'w' && two && ev.voice === 2) r.belowStem = Math.max(r.belowStem, bottom - (lo - 7));
-        const fingers = ev.fingers?.length ?? 0;
-        if (two ? ev.voice === 1 : hand === 'R') r.fingersAbove = Math.max(r.fingersAbove, fingers);
-        else r.fingersBelow = Math.max(r.fingersBelow, fingers);
       }
       reach[hand] = r;
     }
     const n = Math.max(positions.size, 1);
-    const space = shortest <= 0.25 ? NOTE_SPACE * 0.82 : NOTE_SPACE;
+    // Quick notes stand closer together, triplets among them, so that a line holds enough of them at a size that is easy to read.
+    const space = shortest <= 0.34 ? NOTE_SPACE * 0.82 : NOTE_SPACE;
     const newKey = before.key !== sign.key ? Math.max(signWidth(sign.key), signWidth(before.key)) + 6 : 0;
     return {
       natural: Math.max(92, 30 + n * space + Math.min(accidentals, 6) * 9),
@@ -235,7 +235,21 @@ function hasTwoLines(events: StaffEvent[]): boolean {
   return events.some((ev) => ev.voice === 2 && ev.kind !== 'space');
 }
 
-function planLayout(score: Score, width: number, opts: { fingering: boolean; names: boolean; chords: boolean; time: boolean }): Plan {
+/** How the finger numbers stack in each measure, given which of them are shown. */
+function stacksOf(score: Score, fingersOf: (ev: StaffEvent) => number[]): Stacks {
+  const two: Array<Record<Hand, boolean>> = Array.from({ length: score.measureCount }, () => ({ R: false, L: false }));
+  const out: Stacks = two.map(() => ({ R: { above: 0, below: 0 }, L: { above: 0, below: 0 } }));
+  const events = score.hands.flatMap((h) => score.staff[h]);
+  for (const ev of events) if (ev.voice === 2 && ev.kind !== 'space') two[ev.measure][ev.hand] = true;
+  for (const ev of events) {
+    const room = out[ev.measure][ev.hand];
+    const side = (two[ev.measure][ev.hand] ? ev.voice === 1 : ev.hand === 'R') ? 'above' : 'below';
+    room[side] = Math.max(room[side], fingersOf(ev).length);
+  }
+  return out;
+}
+
+function planLayout(score: Score, width: number, opts: { stacks: Stacks | null; names: boolean; chords: boolean; time: boolean }): Plan {
   const facts = measureFacts(score);
   const available = Math.max(200, width - LEFT_PAD - RIGHT_PAD);
   /** What stands before the first note of a line that begins at this measure: its clef, its key, and its meter where that is new. */
@@ -282,7 +296,7 @@ function planLayout(score: Score, width: number, opts: { fingering: boolean; nam
       // A short single line looks best centred.
       if (systems.length === 0) offsetX = (available - lead - signSum - rawSum * stretch) / 2;
     }
-    systems.push({ measures, widths: raw.map((w, k) => w * stretch + signs[k]), lead, offsetX, y: 0, height: 0, staffTop: 0, staffGap: 0 });
+    systems.push({ measures, widths: raw.map((w, k) => w * stretch + signs[k]), lead, offsetX, y: 0, height: 0, foot: 0, staffTop: 0, staffGap: 0 });
     i += count;
   }
 
@@ -291,7 +305,9 @@ function planLayout(score: Score, width: number, opts: { fingering: boolean; nam
   const two = score.hands.length === 2;
   const topHand = score.hands[0];
   const bottomHand = score.hands[score.hands.length - 1];
-  const labelRoom = (opts.fingering ? 16 : 0) + (opts.names ? 14 : 0);
+  const nameRoom = opts.names ? 14 : 0;
+  /** Finger numbers take one line, and a chord carries one for each of its notes, stacked. */
+  const stacked = (n: number) => (n > 0 ? 16 + (n - 1) * 15 : 0);
   let y = 0;
   for (const sys of systems) {
     const most = (of: (r: MeasureFacts['reach']) => number) => Math.max(0, ...sys.measures.map((m) => of(facts[m].reach)));
@@ -300,15 +316,14 @@ function planLayout(score: Score, width: number, opts: { fingering: boolean; nam
     // Between the staves there is room for a few notes beyond each before they need more.
     const middle = two ? most((r) => Math.max(r[topHand].below, r[bottomHand].above) - 3) : 0;
     const stems = two ? most((r) => Math.max(r[topHand].belowStem - 5, 0)) : 0;
-    // A chord carries one finger number for each of its notes, stacked. Each one past the first needs its own line.
-    const stackTop = opts.fingering ? most((r) => r[topHand].fingersAbove - 1) : 0;
-    const stackBottom = opts.fingering ? most((r) => r[bottomHand].fingersBelow - 1) : 0;
+    const tallest = (of: (s: Stacks[number]) => number) => (opts.stacks ? Math.max(0, ...sys.measures.map((m) => of(opts.stacks![m]))) : 0);
     // A hand with two lines has the numbers of one of them between the staves.
-    const stackMiddle = opts.fingering && two ? most((r) => r[topHand].fingersBelow + r[bottomHand].fingersAbove) : 0;
-    const padTop = 18 + above * 5 + labelRoom + stackTop * 15 + (opts.chords ? 20 : 0);
-    const padBottom = 16 + below * 5 + labelRoom + stackBottom * 15;
+    const between = two ? tallest((s) => s[topHand].below + s[bottomHand].above) : 0;
+    const padTop = 18 + above * 5 + nameRoom + stacked(tallest((s) => s[topHand].above)) + (opts.chords ? 20 : 0);
+    const padBottom = 16 + below * 5 + nameRoom + stacked(tallest((s) => s[bottomHand].below));
     sys.staffTop = padTop;
-    sys.staffGap = two ? 92 + Math.max(middle, stems) * 5 + (opts.fingering ? 12 : 0) + stackMiddle * 13 : 0;
+    sys.staffGap = two ? 92 + Math.max(middle, stems) * 5 + (opts.stacks ? 12 : 0) + between * 13 : 0;
+    sys.foot = padTop + sys.staffGap + 40 + below * 5 + 10;
     sys.height = padTop + 40 + sys.staffGap + padBottom + LINE_GAP;
     sys.y = y;
     y += sys.height;
@@ -316,7 +331,7 @@ function planLayout(score: Score, width: number, opts: { fingering: boolean; nam
   let pair = 0;
   systems.forEach((sys, i) => {
     const next = systems[i + 1];
-    pair = Math.max(pair, (next ? next.y + next.height : sys.y + sys.height) - LINE_GAP - sys.y);
+    pair = Math.max(pair, next ? next.y + next.foot - sys.y : sys.height - LINE_GAP);
   });
   return { systems, pair, height: y + 6 };
 }
@@ -432,7 +447,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     const lift = innerRef.current ? parseFloat(innerRef.current.style.marginTop || '0') : 0;
     const sysTop = box.page * z + lift;
     const next = systemBoxes.current[system + 1];
-    // Down to the last thing that belongs to the next line, the finger numbers under its lower staff included.
+    // Down to the lowest notes of the next line.
     const wantBottom = (next ? next.foot : box.foot) * z + lift + 4;
     if (sysTop < viewTop || wantBottom > viewBottom) {
       let to = sysTop - 4;
@@ -501,8 +516,14 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     systemBoxes.current = [];
 
     const hasFingering = showFingering && score.notes.some((n) => n.finger !== undefined);
+    /** The finger numbers to print for an event: those of the notes the learner plays. What someone else plays needs none. */
+    const fingersOf = (ev: StaffEvent): number[] => {
+      if (!hasFingering || ev.kind !== 'note' || !ev.fingers || (focusHand && ev.hand !== focusHand)) return [];
+      if (!focusNotes || ev.noteIds.every((id) => focusNotes.has(id))) return ev.fingers;
+      return ev.fingers.length === ev.noteIds.length ? ev.fingers.filter((_, i) => focusNotes.has(ev.noteIds[i])) : [];
+    };
     const withChords = showChords && score.chords.length > 0;
-    const planOpts = { fingering: hasFingering, names: showNames, chords: withChords, time: showTime };
+    const planOpts = { stacks: hasFingering ? stacksOf(score, fingersOf) : null, names: showNames, chords: withChords, time: showTime };
 
     // Pick the largest zoom whose layout fits the available height.
     let z = zoom ?? minZoom;
@@ -517,20 +538,22 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
           c,
           p,
           whole: p.height * c <= size.h - 4 || size.h < 60,
-          // The line being played and the line after it, in view together.
+          // The line being played and the notes of the line after it, in view together.
           fits: p.pair * c + 8 <= size.h,
           perLine: score.measureCount / Math.max(1, p.systems.length),
+          // How long a line lasts as it is played.
+          seconds: (score.totalBeats * 60) / score.tempo / Math.max(1, p.systems.length),
         };
       });
       // The whole of it in view, as large as that allows.
       const whole = tried.find((t) => t.whole);
       // Or with pages turned as it is played: as large as still leaves two lines in view. A line also has to
-      // hold enough of a phrase to read, not one measure to a line however tall the page. Where no size
-      // gives such lines, as with wide measures on a narrow page, the largest size that gives the longest
-      // lines to be had, since smaller would gain nothing.
+      // hold enough of a phrase to read, some measures of it or some seconds of slow music, and not one measure
+      // to a line however tall the page. Where no size gives such lines, as with wide measures on a narrow page,
+      // the largest size that gives the longest lines to be had, since smaller would gain nothing.
       const fitting = tried.filter((t) => t.fits);
       const best = Math.max(0, ...fitting.map((t) => t.perLine));
-      const paged = fitting.find((t) => t.perLine >= 2.5) ?? fitting.find((t) => t.perLine >= best - 1e-6);
+      const paged = fitting.find((t) => t.perLine >= 2.5 || (t.perLine >= 1.75 && t.seconds >= 6)) ?? fitting.find((t) => t.perLine >= best - 1e-6);
       // Seeing all of a piece at once is worth having, but not at the price of notes too small to read
       // from the bench. Below a comfortable size, turning pages at a larger one is the better stand.
       const pick = whole && (whole.c >= COMFORTABLE || !paged || paged.c <= whole.c) ? whole : (paged ?? whole ?? tried[tried.length - 1]);
@@ -649,9 +672,10 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
               }
               if (ev.kind === 'note') {
                 const justify = above ? Annotation.VerticalJustify.TOP : Annotation.VerticalJustify.BOTTOM;
-                if (hasFingering && ev.fingers) {
+                const fingers = fingersOf(ev);
+                if (fingers.length > 0) {
                   // Stack so the number nearest the staff belongs to the nearest note.
-                  const order = above ? ev.fingers.slice() : ev.fingers.slice().reverse();
+                  const order = above ? fingers.slice() : fingers.slice().reverse();
                   for (const f of order) {
                     const a = new Annotation(String(f)).setVerticalJustification(justify);
                     a.setFont('Arial', fingerFont, 'bold');
@@ -678,7 +702,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
                   // above the notes: stacked over finger numbers it floats far from its notes, and on a later line looks
                   // as if it belongs to the line before. The groups around it carry the number.
                   const tuplet = new Tuplet(run.notes, { num_notes: ev.tuplet, notes_occupied: tupletTime(ev.tuplet), ...(line === 2 ? { location: -1 } : {}) });
-                  const crowded = run.events.some((e) => e.kind === 'note' && (above ? hasFingering && !!e.fingers : showNames));
+                  const crowded = run.events.some((e) => e.kind === 'note' && (above ? fingersOf(e).length > 0 : showNames));
                   const last = run.events[run.events.length - 1];
                   const line_ = `${hand}${line === 2 ? 2 : 1}`;
                   const had = numbered.get(line_);
@@ -758,7 +782,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
       }
       const topStave = lastStaves[0];
       const bottomStave = lastStaves[lastStaves.length - 1];
-      systemBoxes.current.push({ top: topStave.getYForLine(0) - 16, bottom: bottomStave.getYForLine(4) + 16, page: sysY, foot: sysY + sys.height - LINE_GAP });
+      systemBoxes.current.push({ top: topStave.getYForLine(0) - 16, bottom: bottomStave.getYForLine(4) + 16, page: sysY, foot: sysY + sys.foot });
     });
 
     // Ties, including ties that cross from one system to the next.
@@ -872,8 +896,15 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
       svg.setAttribute('aria-label', 'Sheet music');
     }
     void logicalW;
-    // A short score sits a little above the middle of the stand, not pressed against the top.
-    if (innerRef.current) innerRef.current.style.marginTop = `${Math.max(0, Math.round((size.h - plan.height * z) * 0.3))}px`;
+    if (innerRef.current) {
+      const tall = plan.height * z;
+      // A short score sits a little above the middle of the stand, not pressed against the top.
+      innerRef.current.style.marginTop = `${Math.max(0, Math.round((size.h - tall) * 0.3))}px`;
+      // The last page starts at the top of a line as every other does, with room under the end of the music. Without it the
+      // page could not turn that far, and would cut the line before in half.
+      const lastPage = plan.systems[plan.systems.length - 2];
+      innerRef.current.style.paddingBottom = `${tall > size.h && lastPage ? Math.max(0, Math.ceil(lastPage.y * z - 4 + size.h - tall)) : 0}px`;
+    }
 
     marks.current.forEach((state, id) => applyMark(id, state));
     if (drawn.current !== score) {

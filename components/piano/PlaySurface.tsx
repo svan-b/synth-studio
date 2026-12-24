@@ -554,7 +554,7 @@ export default function PlaySurface({
         )}
       </div>
 
-      <div className={`relative flex h-11 shrink-0 items-center justify-between px-6 text-[1.2rem] text-mc-ink/75 ${drawer && mode === 'wait' && !replaying ? 'hidden' : ''}`}>
+      <div className={`relative flex h-11 shrink-0 items-center justify-between px-6 text-[1.2rem] text-mc-ink/75 ${clear && mode === 'wait' ? 'hidden' : ''}`}>
         {lead !== null && (
           <span className="absolute inset-x-6 top-0 h-0.5 overflow-hidden rounded-full bg-mc-line" aria-hidden="true">
             <span key={String(runId)} className="mc-lead block h-full rounded-full bg-mc-accent" style={{ animationDuration: `${lead}ms` }} />

@@ -124,7 +124,16 @@ export function takePart(state: PieceState, id: PartId): PieceState {
   return state.part?.id === id ? state : { ...state, part: { id, pct: 0 } };
 }
 
-/** What a player of the bass listens for. */
+/** What to listen for in their own playing, when they hear it back. */
+export const LISTEN_FOR: Record<PartId, string> = {
+  bass: 'Did each low note ring until the next?',
+  tune: 'Does the tune sing above the rest?',
+  R: 'Do the two hands sound like one player?',
+  L: 'Do the two hands sound like one player?',
+  all: 'Does it sound the way you hear it in your head?',
+};
+
+/** What a player of the bass has to do. */
 const RING = 'Let each low note ring until the next.';
 
 /** "Phrase 1 is", "Phrases 1 and 2 are", "Phrases 1, 2 and 3 are". */

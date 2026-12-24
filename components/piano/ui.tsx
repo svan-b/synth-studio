@@ -93,6 +93,11 @@ export const Icon = {
       <path d="M9 5l7 7-7 7" />
     </Svg>
   ),
+  Down: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M6 9.5l6 6 6-6" />
+    </Svg>
+  ),
   Left: (p: IconProps) => (
     <Svg {...p}>
       <path d="M15 5l-7 7 7 7" />
