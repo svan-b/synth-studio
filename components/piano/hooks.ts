@@ -43,21 +43,34 @@ export function useSound(): SoundInfo | null {
   return info;
 }
 
-/** How the learner is playing right now. */
 /** The longest delay of the app's own sound, in seconds, at which the players can still seem to follow. */
 const FOLLOW_WITHIN = 0.13;
 
 /**
- * Whether the strings and bass can play with the learner. They sit out where a
- * microphone is the ear, since it would take them for the learner. Following a
- * learner without a beat also needs sound without much delay, so over a
- * Bluetooth speaker they only play where there is a beat to keep.
+ * Whether the strings and bass can play with the learner, where the app plays
+ * along at all. Following a learner without a beat needs sound without much
+ * delay, so over a Bluetooth speaker they only play where there is a beat to keep.
  */
-export function playersCan(mode: 'listen' | 'wait' | 'tempo', inputMode: InputMode): boolean {
-  if (inputMode === 'listen') return false;
-  return mode !== 'wait' || piano.outputLatency() < FOLLOW_WITHIN;
+export function playersCan(mode: 'listen' | 'wait' | 'tempo', along: boolean): boolean {
+  return along && (mode !== 'wait' || piano.outputLatency() < FOLLOW_WITHIN);
 }
 
+/**
+ * Whether the app may play while the learner does. Through a microphone it
+ * hears itself as well and takes that out again. Should it not manage to in
+ * some room, it can be told in Settings to keep quiet while it listens.
+ */
+export function playsAlong(): boolean {
+  return input.mode !== 'listen' || usePiano.getState().settings.alongByEar;
+}
+
+export function usePlaysAlong(): boolean {
+  const mode = useInputMode();
+  const byEar = usePiano((s) => s.settings.alongByEar);
+  return mode !== 'listen' || byEar;
+}
+
+/** How the learner is playing right now. */
 export function useInputMode(): InputMode {
   const m = useMidiStatus();
   const l = useListenStatus();
@@ -230,6 +243,7 @@ export function useApplySettings(): void {
     players.set(settings.players, settings.playersVolume);
     instrument.where = settings.demoChosen ? (settings.demoOnPiano ? 'piano' : 'ipad') : 'auto';
     midi.rememberTouch(settings.touchLevel);
+    if (!listener.active) listener.known = settings.pianoTuning ?? null;
     input.remoteKeys = settings.remoteKeys;
     input.remotePedals = settings.remotePedals;
     input.highKey = settings.highKey ?? FULL_PIANO.high;
@@ -245,6 +259,9 @@ export function useApplySettings(): void {
       const now = midi.typicalTouch;
       const kept = usePiano.getState().settings.touchLevel ?? 0;
       if (now !== null && Math.abs(now - kept) > 0.03) setSettings({ touchLevel: Math.round(now * 100) / 100 });
+      // And so is how their piano is tuned, where it is heard through the microphone.
+      const tuning = listener.active ? listener.known : null;
+      if (tuning !== null && Math.abs(tuning - (usePiano.getState().settings.pianoTuning ?? Infinity)) > 3) setSettings({ pianoTuning: Math.round(tuning) });
     }, 20000);
     return () => clearInterval(t);
   }, [setSettings]);

@@ -75,6 +75,13 @@ class PianoEngine {
   private pianoVolume = 0.9;
   private clickVolume = 0.6;
 
+  /** How far from concert pitch the app plays, in cents, so that it is in tune with the piano beside it. */
+  cents = 0;
+  /** The same as a factor for a frequency. */
+  bend = 1;
+  /** The app's own notes of the last moments, and when each began. A microphone hears them too. */
+  readonly sounded: Array<{ midi: number; at: number }> = [];
+
   readonly status = new Emitter<AudioStatus>();
   private current: AudioStatus = { state: 'idle', progress: 0, running: false };
 
@@ -225,6 +232,30 @@ class PianoEngine {
     this.master.connect(ctx.destination);
   }
 
+  /** Play in tune with a piano that is this far from concert pitch. Notes already sounding are left as they are. */
+  tune(cents: number): void {
+    this.cents = cents;
+    this.bend = Math.pow(2, cents / 1200);
+  }
+
+  /** The same sound from both speakers. A microphone beside them can then be told exactly what they play. */
+  setMono(on: boolean): void {
+    if (!this.master) return;
+    this.master.channelCount = on ? 1 : 2;
+    this.master.channelCountMode = on ? 'explicit' : 'max';
+  }
+
+  /** Play everything softer by this many decibels, 0 or less, as when the app would drown the piano it plays along with. */
+  under(decibels: number): void {
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(Math.pow(10, Math.min(0, decibels) / 20), this.ctx.currentTime, 0.4);
+  }
+
+  /** Note down that the app plays this note from `at` on. */
+  mark(midi: number, at: number): void {
+    this.sounded.push({ midi, at });
+    if (this.sounded.length > 64) this.sounded.shift();
+  }
+
   setPianoVolume(v: number): void {
     this.pianoVolume = clamp(v, 0, 1);
     if (this.pianoBus && this.ctx) this.pianoBus.gain.setTargetAtTime(this.pianoVolume * PIANO_GAIN, this.ctx.currentTime, 0.02);
@@ -310,6 +341,7 @@ class PianoEngine {
     if (!ctx || !this.pianoBus) return null;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
     const v = clamp(velocity, 0.02, 1);
+    this.mark(midi, t);
 
     // Re-striking a key damps the previous strike of that key.
     for (const voice of this.voices) {
@@ -328,7 +360,7 @@ class PianoEngine {
     if (hit) {
       const src = ctx.createBufferSource();
       src.buffer = hit.sample.buffer;
-      src.playbackRate.value = Math.pow(2, (midi - hit.root) / 12);
+      src.playbackRate.value = Math.pow(2, (midi - hit.root) / 12) * this.bend;
       gain.gain.setValueAtTime(level, t);
       if (v < 0.55) {
         // Soft notes are mellower, so close a low pass filter as velocity drops.
@@ -348,7 +380,7 @@ class PianoEngine {
       // Simple fallback voice so the app is never silent.
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
-      osc.frequency.value = midiToFreq(midi);
+      osc.frequency.value = midiToFreq(midi) * this.bend;
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(level * 0.35, t + 0.008);
       gain.gain.setTargetAtTime(0.0001, t + 0.01, 0.9);
@@ -437,7 +469,8 @@ class PianoEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(accent ? CLICK_HZ.accent : CLICK_HZ.beat, t);
+    // Between two keys of the piano it is played beside, wherever that piano stands.
+    osc.frequency.setValueAtTime((accent ? CLICK_HZ.accent : CLICK_HZ.beat) * this.bend, t);
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime((accent ? 0.75 : 0.5) * level, t + 0.002);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);

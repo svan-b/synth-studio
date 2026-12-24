@@ -116,7 +116,7 @@ export default function HowToPlay({
   state,
   way,
   parts,
-  byEar,
+  alone,
   touchTaught,
   own,
   note,
@@ -134,8 +134,8 @@ export default function HowToPlay({
   way: Way;
   /** The parts that leave something for the app to play. None where the music is for one hand. */
   parts: Part[];
-  /** The microphone is the ear, so the app cannot play along: it would hear itself. */
-  byEar: boolean;
+  /** The app is not to play along, as Settings has it for listening through the microphone. */
+  alone: boolean;
   /** A connected piano, and the lesson on touch taken: what the aims about sound need. */
   touchTaught: boolean;
   own: Own | null;
@@ -164,17 +164,17 @@ export default function HowToPlay({
     <Sheet open={open} onClose={onClose} title="How do you want to play it?" wide>
       {whole && (
         <>
-          <Heading>{byEar ? 'The whole piece' : 'The whole piece. Take a part, and the app plays the rest'}</Heading>
+          <Heading>{alone ? 'The whole piece' : 'The whole piece. Take a part, and the app plays the rest'}</Heading>
           <div className={CHOICES}>
-            {!byEar &&
+            {!alone &&
               parts.map((p) => (
                 <Choice key={p.id} title={PART_TEXT[p.id][0]} detail={PART_TEXT[p.id][1]} on={!draft && way.kind === 'part' && way.id === p.id} onClick={() => onPart(p.id)} />
               ))}
             <Choice title="Both hands" detail="Every note, and the music waits for you" on={!draft && everyNote} onClick={() => onOwn(EVERY_NOTE)} />
           </div>
-          {byEar && (
+          {alone && (
             <p className="mt-2.5 text-[1.05rem] leading-snug text-mc-muted">
-              To take one part while the app plays the rest, connect the piano or use the keys on the screen. Through the microphone the app would take its own playing for yours.
+              To take one part while the app plays the rest, turn on playing along in Settings, under Your piano.
             </p>
           )}
         </>
@@ -201,8 +201,8 @@ export default function HowToPlay({
         <Choice
           title="With the coach"
           detail={kept ? 'Play it through, to keep it' : 'It picks what comes next, until all of it is yours'}
-          // By microphone the parts are not for choosing here, and the one being played is the coach's choice.
-          on={!draft && (way.kind === 'coach' || (byEar && way.kind === 'part'))}
+          // Without the app beside them the parts are not for choosing here, and the one being played is the coach's choice.
+          on={!draft && (way.kind === 'coach' || (alone && way.kind === 'part'))}
           onClick={onCoach}
         />
         <Choice title="On my own" detail="You choose the phrase, the hands and the speed" on={draft !== null} onClick={() => pick(draft?.section ?? -1)} />

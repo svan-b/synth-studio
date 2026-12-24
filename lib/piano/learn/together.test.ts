@@ -232,6 +232,9 @@ describe('the whole piece with the app', () => {
     expect(phrasesAre([0, 1, 2])).toBe('Phrases 1, 2 and 3 are');
     const first = togetherCopy(togetherOf(info, at(info, []), score, 1, DAY)!, 'open');
     expect(first).toEqual({ title: 'You play the bass', prompt: 'The app plays the rest, and waits where you wait. Let each low note ring until the next.' });
+    // Where the app is told to keep quiet while it listens, it does not promise to play.
+    const alone = togetherCopy(togetherOf(info, at(info, []), score, 1, DAY)!, 'open', { alone: true });
+    expect(alone.prompt).toBe('Take your time, and hear the rest in your head. Let each low note ring until the next.');
     const closing = togetherCopy(togetherOf(info, at(info, [0]), score, 1, DAY)!, 'close');
     expect(closing.prompt).toContain('Phrase 1 is all yours. In the rest you play the bass.');
     const said = applyTogether(at(info, [0]), togetherOf(info, at(info, [0]), score, 1, DAY)!, result(), { closing: true, more: false }).message;

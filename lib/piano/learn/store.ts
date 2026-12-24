@@ -52,6 +52,10 @@ export interface Settings {
   noteNames: boolean;
   /** Reconnect to MIDI on launch without asking again. Set once a piano has been connected by hand. */
   autoMidi: boolean;
+  /** The app plays along while it listens through the microphone, and takes its own sound out of what it hears. */
+  alongByEar: boolean;
+  /** How far an acoustic piano is from concert pitch, in cents, as it was last heard. */
+  pianoTuning?: number;
 }
 
 export interface LessonProgress {
@@ -201,6 +205,7 @@ const defaultSettings: Settings = {
   latencyMs: 0,
   noteNames: false,
   autoMidi: false,
+  alongByEar: true,
 };
 
 /**

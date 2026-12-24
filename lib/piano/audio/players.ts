@@ -322,7 +322,8 @@ class Players {
     if (!out || !this.wave) return null;
     const { ctx, bus } = out;
     const t = Math.max(when, ctx.currentTime);
-    const f = midiToFreq(midi);
+    const f = midiToFreq(midi) * piano.bend;
+    piano.mark(midi, t);
     const gain = quiet(ctx);
     gain.gain.setValueAtTime(0.0001, t);
     const peak = 0.085 * Math.pow(clamp(velocity, 0.05, 1), 1.2);
@@ -432,7 +433,8 @@ class Players {
     if (!out || !this.lowWave || !this.on) return;
     const { ctx, bus } = out;
     const t = Math.max(when, ctx.currentTime);
-    const f = midiToFreq(midi);
+    const f = midiToFreq(midi) * piano.bend;
+    piano.mark(midi, t);
     const osc = ctx.createOscillator();
     osc.setPeriodicWave(this.lowWave);
     osc.frequency.value = f;
@@ -460,7 +462,8 @@ class Players {
     const { ctx, bus } = out;
     notes.forEach((m, i) => {
       const t = Math.max(when + i * 0.012, ctx.currentTime);
-      const f = midiToFreq(m);
+      const f = midiToFreq(m) * piano.bend;
+      piano.mark(m, t);
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.value = f;

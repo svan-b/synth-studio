@@ -132,6 +132,8 @@ class InputHub {
   /** Say which keys the music being played uses, or null when it is over. */
   playing(keys: ReadonlySet<number> | null): void {
     this.inMusic = keys;
+    listener.along = keys !== null;
+    if (keys === null) listener.expectAt(null);
   }
 
   private fire(action: RemoteAction): void {
@@ -156,6 +158,11 @@ class InputHub {
     if ((notes === null) !== (this.expected === null)) this.keysThisRun = 0;
     this.expected = notes;
     listener.expect(notes);
+  }
+
+  /** With a beat: which notes are due around a moment of the audio clock. A listening input judges a strike by when it was, and not by when it has made it out. */
+  expectAt(due: (time: number) => ReadonlySet<number> | null): void {
+    listener.expectAt(due);
   }
 }
 

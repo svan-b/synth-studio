@@ -147,10 +147,10 @@ export function phrasesAre(indexes: number[]): string {
  * opens a piece, it opens a first day back, or it closes the visit, when it is
  * the piece as it stands today.
  */
-export function togetherCopy(t: Together, at: 'open' | 'back' | 'close', how: { sound?: string; byEar?: boolean } = {}): { title: string; prompt: string } {
+export function togetherCopy(t: Together, at: 'open' | 'back' | 'close', how: { sound?: string; alone?: boolean } = {}): { title: string; prompt: string } {
   const name = PART_NAME[t.part];
   const stretch = t.whole ? 'The whole piece' : `Measures ${t.from + 1} to ${t.to + 1}`;
-  if (how.byEar) return { title: `You play ${name}`, prompt: `Take your time, and hear the rest in your head.${t.part === 'bass' ? ` ${RING}` : ''}` };
+  if (how.alone) return { title: `You play ${name}`, prompt: `Take your time, and hear the rest in your head.${t.part === 'bass' ? ` ${RING}` : ''}` };
   if (at === 'back') return { title: `First, ${t.whole ? 'the whole piece' : `measures ${t.from + 1} to ${t.to + 1}`} with the app`, prompt: `You play ${t.theirs.length > 0 ? `what is yours, and ${name} in the rest` : name}. The app waits where you wait, and nothing is counted.` };
   const manner = t.tempoPct > 0 ? 'It counts you in, and then the music does not wait. Keep going through any slip.' : 'The app plays the rest, and waits where you wait.';
   if (t.theirs.length > 0) return { title: `${stretch}, with the app`, prompt: `${phrasesAre(t.theirs)} all yours. In the rest you play ${name}. ${t.tempoPct > 0 ? 'There is a beat, so keep going.' : 'The app waits where you wait.'}` };

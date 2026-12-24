@@ -33,7 +33,7 @@ import { usePiano } from '@/lib/piano/learn/store';
 import { applyTogether, LISTEN_FOR, sharedParts, takePart, togetherCopy, togetherOf, type Together } from '@/lib/piano/learn/together';
 import { sliceScore } from '@/lib/piano/music/score';
 import type { Hand } from '@/lib/piano/music/theory';
-import { playersCan, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
+import { readingMs, useHints, useInputMode, usePlaysAlong, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import HowToPlay, { isEveryNote, OwnMusic, type Own, type Way } from './HowToPlay';
 import PlaySurface from './PlaySurface';
 import { useOnward } from './session';
@@ -109,13 +109,13 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const removeOwn = usePiano((s) => s.removeOwn);
 
   // A piece that leans on lessons still ahead is not opened with a play through that could only show what is missing.
-  // They play a part of it and the app the rest, or by microphone, where the app cannot, it starts at its first phrase.
+  // They play a part of it and the app the rest, or where the app is not to play along, it starts at its first phrase.
   const beyond = leansOn(pieceId).some((id) => !lessons[id]?.done);
-  const byEar = inputMode === 'listen';
+  const alone = !usePlaysAlong();
   const parts = useMemo(() => sharedParts(info, full), [full, info]);
   const [state, setState] = useState<PieceState>(() => {
     const now = stored ?? newPieceState(info);
-    return beyond && byEar && parts.length === 0 && trialPending(now) ? skipTrial(now) : now;
+    return beyond && alone && parts.length === 0 && trialPending(now) ? skipTrial(now) : now;
   });
   // The first day at the piano after a week or more. A piece they know something of opens with all of it, and the rest of that day is gentle.
   const [back, setBack] = useState<'first' | 'later' | null>(() => (firstDayBack(usePiano.getState().days) ? (isAwaited(stored) ? 'first' : 'later') : null));
@@ -173,11 +173,11 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     return back && next ? gentleTask(state, next) : next;
   }, [back, info, state]);
 
-  // The whole piece as they would play it now, with the app taking the rest. Through a microphone the app would hear itself,
-  // so there it is only how a piece ahead of them begins: its lowest line by itself, with the rest in their head.
-  const level = byEar ? 1 : currentStage((id) => lessons[id]?.done === true);
+  // The whole piece as they would play it now, with the app taking the rest. Where the app is not to play along,
+  // it is only how a piece ahead of them begins: its lowest line by itself, with the rest in their head.
+  const level = alone ? 1 : currentStage((id) => lessons[id]?.done === true);
   const share = useMemo(() => togetherOf(info, state, full, level, undefined, back), [back, full, info, level, state]);
-  const [joint, setJoint] = useState<Joint | null>(() => (!share ? null : back === 'first' && !byEar ? 'back' : trialPending(state) && beyond ? 'open' : null));
+  const [joint, setJoint] = useState<Joint | null>(() => (!share ? null : back === 'first' && !alone ? 'back' : trialPending(state) && beyond ? 'open' : null));
   const together = joint && !free && !aim ? share : null;
   /** How often it has been played to open the piece, and whether it is played again before the phrases begin. */
   const openings = useRef(0);
@@ -191,7 +191,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
 
   const trial = !free && !together && task?.scope.type === 'trial';
   const aims = useMemo(() => openAims(info, state, { lessons, midi: inputMode === 'midi' }), [info, inputMode, lessons, state]);
-  const words = aim ? aimCopy(aim, info) : together ? togetherCopy(together, joint === 'close' ? 'close' : joint === 'back' ? 'back' : 'open', { sound: info.sound, byEar }) : null;
+  const words = aim ? aimCopy(aim, info) : together ? togetherCopy(together, joint === 'close' ? 'close' : joint === 'back' ? 'back' : 'open', { sound: info.sound, alone }) : null;
   // Someone who cannot read the page yet is shown the keys the first time through each step, and finds them alone after that.
   const readsPage = readsStaff(lessons);
 
@@ -260,7 +260,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   // The strings and bass play with the learner, except where the notes themselves are the question: in the
   // first play through, and in a trouble spot taken out to be mended. Nor where the app has the other notes.
   const joined = shown !== null && !shown.partner && (shown.mode === 'listen' || shown.accompanied);
-  const canJoin = full.players.length > 0 && inputMode !== 'listen';
+  const canJoin = full.players.length > 0 && !alone;
 
   const score = useMemo(() => (shown ? sliceScore(full, shown.from, shown.to) : full), [full, shown]);
   // Early pieces are shown as a picture of their shape until reading has been taught.
@@ -321,10 +321,10 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
       if (minutes !== undefined && !warned.current) return stop();
     }
     if (enough.current && next === null && !aim && !free) {
-      if (!share || byEar || closed.current) return stop('enough');
+      if (!share || alone || closed.current) return stop('enough');
       next = 'close';
     }
-    if (next === null && !aim && !free && share && !byEar && worked.current) {
+    if (next === null && !aim && !free && share && !alone && worked.current) {
       // The visit ends on the whole piece, while there is still time for it. With no time set, it comes as each phrase is made secure.
       const time = minutes !== undefined ? !closed.current && !warned.current && elapsed >= minutes - closingMinutes(share) && elapsed < minutes + 1 : due.current;
       if (time) next = 'close';
@@ -334,7 +334,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setJoint(next);
     setStage('play');
     setRun((r) => r + 1);
-  }, [aim, aimDone, aims, byEar, free, joint, minutes, share]);
+  }, [aim, aimDone, aims, alone, free, joint, minutes, share]);
   // A reply moves on by itself after a while, and by then more may be known than when it went up.
   const onward1 = useRef(proceed);
   onward1.current = proceed;
@@ -547,7 +547,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         const closing = joint === 'close';
         if (joint === 'open') openings.current += 1;
         const time = minutes === undefined || (performance.now() - startedAt.current) / 60000 < minutes;
-        const more = joint === 'asked' || (joint === 'open' && !byEar && time && openings.current < OPENINGS && together.seconds <= OPEN_TWICE);
+        const more = joint === 'asked' || (joint === 'open' && !alone && time && openings.current < OPENINGS && together.seconds <= OPEN_TWICE);
         again.current = more;
         const out = applyTogether(state, together, result, { closing, more, beat: back === null });
         // On a first day back the piece goes on a step easier than it was left.
@@ -609,7 +609,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         judge(result);
       }
     },
-    [aim, back, byEar, free, info, joint, judge, keep, keepRecording, minutes, modelOnce, pieceId, session, setPiece, setProfile, state, task, together],
+    [aim, back, alone, free, info, joint, judge, keep, keepRecording, minutes, modelOnce, pieceId, session, setPiece, setProfile, state, task, together],
   );
 
   /** The learner says the piece is new. So they play a part of it that fits, with the app, and then it is taught from its beginning. */
@@ -634,8 +634,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     if (!recording) return;
     setEncore(true);
     setEncored(true);
-    player.play(recording.take, { score: full, players: inputMode !== 'listen', onDone: () => setEncore(false) });
-  }, [encore, full, inputMode, kept]);
+    player.play(recording.take, { score: full, players: true, onDone: () => setEncore(false) });
+  }, [encore, full, kept]);
 
   const finish = useCallback(() => onClose(true), [onClose]);
   const hints = useHints();
@@ -910,7 +910,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         state={state}
         way={way}
         parts={parts}
-        byEar={inputMode === 'listen'}
+        alone={alone}
         touchTaught={inputMode === 'midi' && lessons['touch']?.done === true}
         own={free}
         note={piece.note}

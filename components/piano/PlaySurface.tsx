@@ -16,7 +16,7 @@ import { type NoteEvent, scoreRange, stepsFor, type Score, type Step } from '@/l
 import { pulseBeats, pulsesPerMeasure, type Hand } from '@/lib/piano/music/theory';
 import ChordChart from './ChordChart';
 import ContourView from './ContourView';
-import { useInputMode, playersCan } from './hooks';
+import { playersCan, useInputMode, usePlaysAlong } from './hooks';
 import { Keyboard, flashKey, keyboardRange, type KeyMark } from './Keyboard';
 import ScoreView, { type ScoreViewHandle } from './ScoreView';
 import { Icon } from './ui';
@@ -173,12 +173,12 @@ export default function PlaySurface({
     return h.length > 0 ? h : score.hands;
   }, [hands, score]);
   const steps = useMemo(() => stepsFor(score, active, only), [score, active, only]);
-  // The app can fill in only where it does not hear itself doing so.
-  const joined = partner && inputMode !== 'listen' && mode !== 'listen';
+  const along = usePlaysAlong();
+  const joined = partner && along && mode !== 'listen';
   const bpm = Math.max(30, Math.round((score.tempo * tempoPct) / 100));
   const touch = inputMode === 'touch';
   // Where the app takes the other hand on the piano, the strings sit out.
-  const accompanied = players && !joined && score.players.length > 0 && inputMode !== 'listen';
+  const accompanied = players && !joined && score.players.length > 0 && (along || mode === 'listen');
 
   const range = useMemo(() => {
     if (keys) return keys;
@@ -304,10 +304,10 @@ export default function PlaySurface({
         tune,
         pedal,
         strength,
-        // With a beat the other hand is filled in, when the app can play without being overheard. Without one the
-        // learner hears their own hand alone, unless the app was asked to play the rest.
-        accompany: joined || (mode === 'tempo' && active.length < score.hands.length && inputMode !== 'listen'),
-        players: accompanied && playersCan(mode, inputMode),
+        // With a beat the other hand is filled in. Without one the learner hears their own hand alone, unless the
+        // app was asked to play the rest.
+        accompany: joined || (mode === 'tempo' && active.length < score.hands.length && along),
+        players: accompanied && playersCan(mode, along),
         anyPitch: anyKey,
         anyOctave,
         // The run is armed a moment after it appears. A note struck in that moment still counts.

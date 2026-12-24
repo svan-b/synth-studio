@@ -16,7 +16,7 @@ import { daysThisWeek, saveTrouble, usePiano, type SessionBase } from '@/lib/pia
 import { PART_NAME } from '@/lib/piano/learn/together';
 import { addDays, dayKey, noonOf } from '@/lib/piano/util/emitter';
 import Drill from './Drills';
-import { useApplySettings, useHints, useQuietRemote, useRemote, useTheme, useWakeLock } from './hooks';
+import { playsAlong, useApplySettings, useHints, useQuietRemote, useRemote, useTheme, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
 import FirstMinute from './FirstMinute';
 import Onboarding from './Onboarding';
@@ -483,7 +483,7 @@ export default function App() {
       return;
     }
     setView('today');
-    const { blocks } = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, along: input.mode !== 'listen', now: new Date() });
+    const { blocks } = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, along: playsAlong(), now: new Date() });
     if (blocks.length > 0) setActivity({ kind: 'session', blocks });
   }, []);
   // Whatever was being listened to on a page stops when something is opened to be played.

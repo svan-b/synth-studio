@@ -16,6 +16,7 @@ import { Follower, playersEvents } from '../audio/players';
 import { Transport, clickEvents, scoreEvents, type TimedEvent } from '../audio/transport';
 import { noteBus, recentNotes, type NoteInput, type NoteSource } from '../input/bus';
 import { input } from '../input/hub';
+import { EAR } from '../input/listen';
 import { midi } from '../input/midi';
 import type { NoteEvent, Score, Step } from '../music/score';
 import { stepsFor } from '../music/score';
@@ -225,6 +226,9 @@ export interface FlowResult {
 /** Typical delay between an action and the app hearing about it. */
 const DEFAULT_LATENCY: Record<NoteSource, number> = { touch: 0.045, midi: 0.008, mic: 0.07, keys: 0.02 };
 
+/** Notes a microphone reports this close together, in seconds, were struck together. */
+const TOGETHER = 0.08;
+
 /** The session now running, for development tools and tests. */
 export const activeFlow: { current: FlowSession | null } = { current: null };
 
@@ -287,6 +291,8 @@ export class FlowSession {
   private lastShownStep = -2;
   /** The step each wrong key was pressed on. */
   private wrongAt: number[] = [];
+  /** By ear: the notes of this step that were heard before and have now been struck again. */
+  private again: Array<{ id: string; time: number }> = [];
   /** Semitones the learner is playing above the written place, once that is known. */
   private shift = 0;
   private shiftSettled = false;
@@ -341,7 +347,7 @@ export class FlowSession {
       countFirstHint: opts.countFirstHint ?? false,
       latency: { ...DEFAULT_LATENCY, ...(opts.latency ?? {}) },
     };
-    this.steps = stepsFor(score, this.options.hands, this.options.only);
+    this.steps = stepsFor(score, this.options.hands, input.mode === 'listen' ? withinEar(score, this.options.only) : this.options.only);
     this.notes = this.steps.flatMap((s) => s.notes);
     this.pitches = new Set(this.notes.map((n) => n.midi));
   }
@@ -558,6 +564,7 @@ export class FlowSession {
   private activateStep(): void {
     const step = this.steps[this.stepIndex];
     this.pending = new Set(step.notes.map((n) => n.id));
+    this.again = [];
     this.stepWrong = 0;
     this.stepHinted = false;
     this.stepGuided = false;
@@ -642,21 +649,17 @@ export class FlowSession {
       // The players come in under the first right key of the step, and wait there with the learner.
       this.follower?.reach(step.start);
       if (first) this.partner?.reach(step.start, ev.source === 'midi' ? ev.velocity : null);
-      const rescued = this.stepWrong > 0 || (this.stepHinted && !this.stepGuided && this.options.hintDelayMs > 0);
       // Two hands can be written on the same key at the same moment, as when both thumbs
       // share middle C. There is one key to press, and pressing it plays both notes.
-      for (const n of step.notes.filter((x) => this.pending.has(x.id) && x.midi === match.midi)) {
-        this.pending.delete(n.id);
-        this.outcome.set(n.id, rescued ? 'off' : 'ok');
-        // Where any octave will do, or the run is followed in another one, the key to light is the one that was pressed.
-        this.events.emit({ type: 'note', id: n.id, state: rescued ? 'warn' : 'ok', midi: this.options.anyOctave || this.shift !== 0 ? ev.midi : n.midi });
-      }
+      // Where any octave will do, or the run is followed in another one, the key to light is the one that was pressed.
+      for (const n of step.notes.filter((x) => this.pending.has(x.id) && x.midi === match.midi)) this.played(n, this.options.anyOctave || this.shift !== 0 ? ev.midi : n.midi);
       if (this.pending.size === 0) this.completeStep();
       return;
     }
     // Pressing a chord note again is harmless.
     if (step.notes.some((n) => this.fits(n, ev.midi))) {
       this.keyDown(ev, null);
+      if (ev.source === 'mic') this.struckAgain(ev);
       return;
     }
     // A microphone can report the previous note twice while it rings on.
@@ -680,6 +683,38 @@ export class FlowSession {
     // So the key is shown at once, and not only after a second try.
     if (away !== undefined || this.stepWrong >= this.options.hintAfterWrong) this.revealHint();
     this.stopIfEnough();
+  }
+
+  /** A note of this step was played. */
+  private played(n: NoteEvent, key: number): void {
+    const rescued = this.stepWrong > 0 || (this.stepHinted && !this.stepGuided && this.options.hintDelayMs > 0);
+    this.pending.delete(n.id);
+    this.outcome.set(n.id, rescued ? 'off' : 'ok');
+    this.events.emit({ type: 'note', id: n.id, state: rescued ? 'warn' : 'ok', midi: key });
+  }
+
+  /**
+   * One note of a chord can stay hidden under the others however often it is
+   * played, as a soft octave does, and a microphone that waited for it would
+   * hold the music up for ever. So a learner who plays all the rest of a chord
+   * again is believed: on two notes or more at once, and on a single one after
+   * the keys were shown.
+   */
+  private struckAgain(ev: NoteInput): void {
+    const step = this.steps[this.stepIndex];
+    const had = step.notes.filter((n) => !this.pending.has(n.id));
+    for (const n of had) if (this.fits(n, ev.midi)) this.again.push({ id: n.id, time: ev.time });
+    const whole = had.every((n) => this.again.some((x) => x.id === n.id && Math.abs(x.time - ev.time) <= TOGETHER));
+    if (!whole || (had.length < 2 && !this.stepHinted)) return;
+    const at = this.stepIndex;
+    // The last of them may still be on its way.
+    this.timers.push(
+      setTimeout(() => {
+        if (this.phase !== 'playing' || this.stepIndex !== at || this.ending) return;
+        for (const n of step.notes) if (this.pending.has(n.id)) this.played(n, n.midi);
+        this.completeStep();
+      }, 120),
+    );
   }
 
   private completeStep(): void {
@@ -767,6 +802,15 @@ export class FlowSession {
         beat: step.start - 0.35,
         run: (when) => this.at(when, () => input.expect(upcoming)),
       });
+    });
+    // A microphone makes a note out a tenth of a second after it was struck, and by then quick music has
+    // gone on. So it asks what was due at the moment of the strike: the nearest notes, and any others about as near.
+    input.expectAt((time) => {
+      const t = time - this.soundDelay - this.options.latency.mic;
+      const away = this.notes.map((n) => Math.abs(this.transport.timeOfBeat(n.start) - t));
+      const reach = Math.min(this.matchWindow + 0.03, Math.min(...away) + 0.15);
+      const due = this.notes.filter((_, i) => away[i] <= reach);
+      return due.length > 0 ? new Set(due.map((n) => n.midi)) : null;
     });
     // Start listening a little before the first beat, so an early first note still counts.
     events.push({
@@ -1062,6 +1106,13 @@ export class FlowSession {
       ...shared,
     };
   }
+}
+
+/** The notes a microphone can make out. The music does not wait for the few keys at either end of the piano that it cannot. */
+function withinEar(score: Score, only: Set<string> | null): Set<string> | null {
+  const heard = score.notes.filter((n) => n.midi >= EAR.low && n.midi <= EAR.high);
+  if (heard.length === score.notes.length) return only;
+  return new Set(heard.filter((n) => only === null || only.has(n.id)).map((n) => n.id));
 }
 
 function round3(x: number): number {

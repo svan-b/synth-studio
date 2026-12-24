@@ -205,8 +205,11 @@ export async function playCurrentAloud(opts: SoundOptions = {}): Promise<string>
     });
     for (let i = 0; i < session.steps.length; i++) {
       if (session.phase !== 'playing') break;
-      for (const n of session.steps[i].notes) void sound(mix, n.midi, piano.now() + 0.03, 0.4, level);
-      await waitFor(() => reached > i || session.phase !== 'playing', 2500);
+      // Like a person, it plays again what was not taken.
+      for (let go = 0; go < 3 && reached <= i && session.phase === 'playing'; go++) {
+        for (const n of session.steps[i].notes) void sound(mix, n.midi, piano.now() + 0.03, 0.4, level);
+        await waitFor(() => reached > i || session.phase !== 'playing', 1500);
+      }
       await new Promise((r) => setTimeout(r, gap));
     }
     off();

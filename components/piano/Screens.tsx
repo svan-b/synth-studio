@@ -29,7 +29,7 @@ import { dayKey, noonOf } from '@/lib/piano/util/emitter';
 import { CreditsText, PrivacyText } from './About';
 import ConnectionPanel, { ConnectionChip, ConnectionReport } from './Connection';
 import EndKeys from './EndKeys';
-import { useHints, useInputMode, useJukebox, useRemote, useSound, useToday } from './hooks';
+import { useHints, useInputMode, useJukebox, usePlaysAlong, useRemote, useSound, useToday } from './hooks';
 import OpenMusic from './OpenMusic';
 import PlaySurface from './PlaySurface';
 import { PieceGrid, Shelves, YourSong } from './Songbook';
@@ -94,7 +94,7 @@ export function TodayScreen({
   const hints = useHints();
   const now = useJukebox();
   const mode = useInputMode();
-  const along = mode !== 'listen';
+  const along = usePlaysAlong();
   // Kept current, so a page left open overnight shows the new day in the morning.
   const today = useToday();
   const doneToday = sessionDoneOn === today;

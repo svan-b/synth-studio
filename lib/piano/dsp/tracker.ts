@@ -49,6 +49,10 @@ export interface TrackerDebug {
   crest: number;
   /** Share of the sound after the onset that was not there before it. */
   novelty: number;
+  /** How many times more of the app's own sound began at that moment than of any other. */
+  ours: number;
+  /** Share of what is new that is new in the microphone's own sound as well, before anything was taken out. */
+  real: number;
   best: number;
   bestScore: number;
   share: number;
@@ -90,6 +94,22 @@ const REMAINS = 0.2;
 const LEFTOVER = 1;
 /** And this many times, for a note the music asks for. */
 const LEFTOVER_ASKED = 3;
+/** Where this many times more of the app's own sound began than of any other, as when its click is heard, nobody else struck a key. */
+const OURS = 10;
+/** Music that waits only goes on once the learner has played, so there even this much of the app's own sound in a strike says that it was the app's. */
+const OURS_WAITING = 0.4;
+/** What is new must be new in the microphone's own sound too, by at least this share of it. Taking out what is not known well yet can leave a ghost that never sounded. */
+const GHOST = 0.03;
+/** And this share for a note that the music did not ask for. */
+const GHOST_UNASKED = 0.25;
+/** A note only seems to begin where the app has just let one go: less than this share of it is new in the microphone's own sound, */
+const LET_GO_NEW = 0.3;
+/** and the app's own sound in the same places has fallen by at least this share of it. */
+const LET_GO_FELL = 0.7;
+/** How long the app's loudest moment is held against it, in seconds, when it is asked how loud it is beside the piano. */
+const HOLD_S = 3;
+/** Strikes to go by before that is answered. */
+const ENOUGH = 6;
 const H_FULL = 20;
 const MIN_GAP_S = 0.05;
 const DEDUPE_S = 0.18;
@@ -126,6 +146,27 @@ interface NoteScore {
   loud: number;
   /** Which partial is the strongest, counting from 1. */
   strongest: number;
+}
+
+/** What the app itself was playing before a strike and after it, and the microphone's sound with that still in it. */
+interface Around {
+  ownPre: Float32Array;
+  ownPost: Float32Array;
+  micPre: Float32Array;
+  micPost: Float32Array;
+}
+
+function around(): Around {
+  const empty = () => new Float32Array(FFT_N / 2 + 1);
+  return { ownPre: empty(), ownPost: empty(), micPre: empty(), micPost: empty() };
+}
+
+/** Semitone distances at which a note can seem to sound below another: an octave, a twelfth and two octaves. */
+const SHADOW_STEPS = [12, 19, 24];
+
+/** Whether what was heard on this key can come from one of these notes: an overtone of it, or a shadow beneath it. */
+export function comesFrom(midi: number, notes: readonly number[]): boolean {
+  return notes.some((n) => HARMONIC_STEPS.includes(midi - n) || SHADOW_STEPS.includes(n - midi));
 }
 
 /** Typical string stiffness of a piano, which stretches the upper harmonics. */
@@ -203,12 +244,17 @@ export class PitchTracker {
   /** Learns how the app's own sound comes back in, from the first time it is told what the app plays. */
   echo: EchoCanceller | null = null;
   private waiting = 0;
+  /** The loudest the app was just now, and how much louder than each of the learner's last strikes, in decibels. */
+  private ownPeak = 0;
+  private louder: number[] = [];
   private readonly micHop = new Float32Array(ECHO_HOP);
   private readonly ownHop = new Float32Array(ECHO_HOP);
   private readonly cleanHop = new Float32Array(ECHO_HOP);
   private readonly echoHop = new Float32Array(ECHO_HOP);
   private readonly echoMag = new Float32Array(FFT_N / 2 + 1);
-  private readonly echoPost = new Float32Array(FFT_N / 2 + 1);
+  /** For the first look at a strike and for the second. */
+  private readonly first = around();
+  private readonly second = around();
   private blockStartIndex = 0;
   private blockStartTime = 0;
 
@@ -248,8 +294,13 @@ export class PitchTracker {
     strength: number;
     due: number;
     lateStart: number;
+    /** Where the sound before the strike was taken from. */
+    preStart: number;
     novelty: number;
     newEnergy: number;
+    ours: number;
+    real: number;
+    ownStrike: boolean;
     sameGroup: boolean;
     post: Float32Array;
     pre: Float32Array;
@@ -257,7 +308,8 @@ export class PitchTracker {
   private readonly late = new Float32Array(FFT_N / 2 + 1);
   /** Where the peaks of the last strikes lie between two keys, as a direction on a circle of one semitone. */
   private readonly lean = [0, 0];
-  private tuned = false;
+  /** Where the piano stands has been heard, or was known from the start. */
+  tuned = false;
   private away = 0;
   /** By which step the last notes came back wrong, where that says the piano is a key away from where it was thought to be. */
   private offBy = 0;
@@ -312,6 +364,19 @@ export class PitchTracker {
     return out;
   }
 
+  /** How much louder the app's own sound is at the microphone than the learner's playing, in decibels. Null until a few strikes have told. */
+  get over(): number | null {
+    if (this.louder.length < ENOUGH) return null;
+    const sorted = this.louder.slice().sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)];
+  }
+
+  /** The app plays louder or softer from here on, so what was measured is out of date. */
+  measureAgain(): void {
+    this.louder = [];
+    this.ownPeak = 0;
+  }
+
   /** What the music asks for of a strike at this moment. */
   private wanted(time: number): ReadonlySet<number> | null {
     return this.expectedAt ? this.expectedAt(time) : this.expected;
@@ -337,7 +402,12 @@ export class PitchTracker {
       if (++this.waiting < ECHO_HOP) continue;
       this.waiting = 0;
       this.echo.process(this.micHop, this.ownHop, this.cleanHop, this.echoHop);
-      for (let j = 0; j < ECHO_HOP; j++) this.store(this.cleanHop[j], this.echoHop[j]);
+      let sum = 0;
+      for (let j = 0; j < ECHO_HOP; j++) {
+        this.store(this.cleanHop[j], this.echoHop[j]);
+        sum += this.echoHop[j] * this.echoHop[j];
+      }
+      this.ownPeak = Math.max(Math.sqrt(sum / ECHO_HOP), this.ownPeak * Math.exp(-ECHO_HOP / (HOLD_S * this.rate)));
     }
   }
 
@@ -732,7 +802,7 @@ export class PitchTracker {
     const time = this.timeOfIndex(onset);
     const postStart = onset + POST_OFFSET;
     const postRms = this.spectrum(postStart, this.post);
-    if (this.echo) this.echoPost.set(this.echoMag);
+    if (this.echo) this.first.ownPost.set(this.echoMag);
 
     // Onsets close together are one event. They share the spectrum from just
     // before the event began, so a chord whose notes land a few hundredths
@@ -747,11 +817,15 @@ export class PitchTracker {
       // follows a moment later. That strike is heard on its own terms, not from here.
       this.spectrum(onset - GUARD - WIN, this.clickPre);
       this.clickPreAt = onset;
+      this.first.ownPre.set(this.echoMag);
+      this.untouched(onset - GUARD - WIN, this.first.micPre);
       pre = this.clickPre;
       if (this.struckAfter(onset)) return;
     } else {
       if (!sameGroup) {
         this.spectrum(onset - GUARD - WIN, this.groupPre);
+        this.first.ownPre.set(this.echoMag);
+        this.untouched(onset - GUARD - WIN, this.first.micPre);
         const since = onset - this.clickPreAt;
         if (since > 0 && since < WIN + GUARD + 0.03 * this.rate && !this.strikes.some((s) => s > this.clickPreAt && s < onset)) {
           // The click is still in that stretch of sound. Where it is, what
@@ -769,12 +843,20 @@ export class PitchTracker {
     const diff = this.diff;
     let newEnergy = 0;
     let allEnergy = 0;
+    let ownEnergy = 0;
     for (let k = 0; k < diff.length; k++) {
       const d = this.post[k] - pre[k];
       diff[k] = d > 0 ? d : 0;
       newEnergy += diff[k] * diff[k];
       allEnergy += this.post[k] * this.post[k];
+      const e = this.first.ownPost[k] - this.first.ownPre[k];
+      if (e > 0) ownEnergy += e * e;
     }
+    const ours = this.echo ? ownEnergy / (newEnergy + 1e-12) : 0;
+    const real = this.echo ? this.inMicrophone(postStart, diff, newEnergy) : 1;
+    if (real < GHOST) return;
+    const waits = this.expectedAt === null && this.expected !== null;
+    const ownStrike = ours > (waits ? OURS_WAITING : OURS);
     if (this.clicks) {
       // A click heard inside this stretch is not part of what was struck.
       const gone = this.findClicks(diff);
@@ -792,7 +874,7 @@ export class PitchTracker {
     let dbgPeaks = 0;
     let crest = 0;
 
-    if (expected && expected.size > 0) {
+    if (expected && expected.size > 0 && !(waits && ownStrike)) {
       const peaks = this.findPeaks(diff, this.clicks ? this.clickBands : undefined);
       dbgPeaks = peaks.length;
       const vals = new Float32Array(peaks.length);
@@ -842,6 +924,7 @@ export class PitchTracker {
       }
     }
 
+    if (accepted.length > 0 && this.ownPeak > 1e-5) this.louder = [...this.louder.slice(-(2 * ENOUGH - 1)), 20 * Math.log10(this.ownPeak / postRms)];
     if (loneClick && accepted.length > 0) {
       // Something was struck together with the click after all.
       this.groupPre.set(pre);
@@ -857,14 +940,18 @@ export class PitchTracker {
       strength,
       due: postStart + delay + WIN,
       lateStart: postStart + delay,
+      preStart: (loneClick ? onset : this.groupStart) - GUARD - WIN,
       novelty,
       newEnergy,
+      ours,
+      real,
+      ownStrike,
       sameGroup,
       post: this.post.slice(),
       pre: pre.slice(),
     });
 
-    this.debug?.({ stage: 'fast', time, peaks: dbgPeaks, crest, novelty, best: -1, bestScore: 0, share: 0, completeness: 0, accepted, restrike });
+    this.debug?.({ stage: 'fast', time, peaks: dbgPeaks, crest, novelty, ours, real, best: -1, bestScore: 0, share: 0, completeness: 0, accepted, restrike });
   }
 
   /**
@@ -905,7 +992,7 @@ export class PitchTracker {
       // A real string's strongest harmonic is always one of its first few.
       const few = midi >= 64 ? 3 : midi >= 52 ? 6 : 8;
       const shaped = ownAt <= few || s.strongest <= few;
-      const ours = this.echo !== null && this.echoOver(s, peaks) > LEFTOVER_ASKED;
+      const ours = this.onlyOurs(s, peaks, this.first);
 
       if (s.score <= 0 || !complete || !seen || !shown || !alone || !shaped || ours) {
         // Unless it was already ringing and its octave has clearly been struck.
@@ -968,10 +1055,34 @@ export class PitchTracker {
     return out;
   }
 
+  /** The share of what is new after a strike that is new in the microphone's own sound as well. */
+  private inMicrophone(start: number, fresh: Float32Array, energy: number): number {
+    const { micPre, micPost } = this.first;
+    this.untouched(start, micPost);
+    let both = 0;
+    for (let k = 0; k < fresh.length; k++) {
+      const d = Math.min(fresh[k], micPost[k] - micPre[k]);
+      if (d > 0) both += d * d;
+    }
+    return both / (energy + 1e-12);
+  }
+
+  /** The spectrum of the microphone's own sound, with the app still in it. */
+  private untouched(start: number, out: Float32Array): void {
+    if (!this.echo) return;
+    for (let i = 0; i < WIN; i++) {
+      const idx = start + i;
+      const at = ((idx % RING) + RING) % RING;
+      this.seg[i] = idx < 0 || idx >= this.count ? 0 : (this.ring[at] + this.echoRing[at]) * this.win[i];
+    }
+    this.fft.magnitudes(this.seg, out);
+    const norm = 4 / WIN;
+    for (let k = 0; k < out.length; k++) out[k] *= norm;
+  }
+
   /** How loud the app itself was where this note was heard, against the note. */
-  private echoOver(s: NoteScore, peaks: Peak[]): number {
+  private echoOver(s: NoteScore, peaks: Peak[], { ownPost: own }: Around): number {
     const binHz = this.rate / FFT_N;
-    const own = this.echoPost;
     let heard = 0;
     let played = 0;
     for (const i of s.matched) {
@@ -981,6 +1092,32 @@ export class PitchTracker {
       played += Math.max(own[k - 1] ?? 0, own[k], own[k + 1] ?? 0);
     }
     return heard > 0 ? played / heard : 0;
+  }
+
+  /** Whether a note the music asks for is no more than the app's own sound. */
+  private onlyOurs(s: NoteScore, peaks: Peak[], heard: Around): boolean {
+    return this.echo !== null && (this.echoOver(s, peaks, heard) > LEFTOVER_ASKED || this.onlyLetGo(s, peaks, heard));
+  }
+
+  /**
+   * Whether a note only seems to begin because the app has let go of one of its
+   * own. Until the app knows well how that comes back, the end of it is taken
+   * out a moment too early, and what still sounds in the room looks new.
+   */
+  private onlyLetGo(s: NoteScore, peaks: Peak[], { ownPre, ownPost, micPre, micPost }: Around): boolean {
+    const binHz = this.rate / FFT_N;
+    const about = (spec: Float32Array, k: number) => Math.max(spec[k - 1] ?? 0, spec[k], spec[k + 1] ?? 0);
+    let heard = 0;
+    let fresh = 0;
+    let fell = 0;
+    for (const i of s.matched) {
+      if (i < 0) continue;
+      const k = Math.round(peaks[i].f / binHz);
+      heard += peaks[i].a;
+      fresh += Math.max(0, about(micPost, k) - about(micPre, k));
+      fell += Math.max(0, about(ownPre, k) - about(ownPost, k));
+    }
+    return fresh < LET_GO_NEW * heard && fell > LET_GO_FELL * heard;
   }
 
   /** How many of a note's first harmonics it does not share with the note `step` semitones above it. */
@@ -1042,11 +1179,17 @@ export class PitchTracker {
     const { time, strength, post, pre } = job;
     if (time < this.suppressUntil) return;
     if (job.click && this.struckAfter(job.onset)) return;
+    if (this.echo) {
+      this.spectrum(job.preStart, this.late);
+      this.second.ownPre.set(this.echoMag);
+      this.untouched(job.preStart, this.second.micPre);
+      this.untouched(job.lateStart, this.second.micPost);
+    }
     this.spectrum(job.lateStart, this.late);
-    if (this.echo) this.echoPost.set(this.echoMag);
+    if (this.echo) this.second.ownPost.set(this.echoMag);
     const late = this.late;
     // What is left of something the app played, and no more than that.
-    const leftover = (n: NoteScore): boolean => this.echo !== null && this.echoOver(n, peaks) > LEFTOVER;
+    const leftover = (n: NoteScore): boolean => this.echo !== null && this.echoOver(n, peaks, this.second) > LEFTOVER;
     const diff = this.diff;
     let lasting = 0;
     for (let k = 0; k < diff.length; k++) {
@@ -1105,7 +1248,7 @@ export class PitchTracker {
         .reduce((a, b) => a + b, 0);
       // A struck string gives a few tall peaks. Noise gives many of similar height.
       crest = total > 0 ? top8 / total : 0;
-      if (crest >= 0.3) this.learnTuning(peaks);
+      if (crest >= 0.3 && !job.ownStrike) this.learnTuning(peaks);
       const covered = new Uint8Array(peaks.length);
       // What the first look has given already explains its part of the sound, and what is left is judged beside it.
       for (const g of this.recent) {
@@ -1133,16 +1276,18 @@ export class PitchTracker {
           // A weaker note that sits on a harmonic of a stronger one, above or
           // below, is almost always a phantom.
           const related = (other: number) => HARMONIC_STEPS.includes(Math.abs(midi - other));
-          const phantom =
-            !isExpected(midi) &&
-            (accepted.some((a) => related(a.midi) && s.score < 0.75 * a.score) ||
+          const phantom = isExpected(midi)
+            ? this.onlyOurs(s, peaks, this.second)
+            : job.ownStrike ||
+              job.real < GHOST_UNASKED ||
+              accepted.some((a) => related(a.midi) && s.score < 0.75 * a.score) ||
               this.recent.some((r) => r.time !== time && related(r.midi) && s.score < 0.75 * r.score) ||
               // A held note that is struck again brightens, which reads as a note
               // on one of its harmonics: the octave, the twelfth, or higher still.
               HARMONIC_STEPS.some((step) => wasRinging(midi - step, s.maxA)) ||
               // Nothing of its own beside the notes that were given.
               !this.standsAlone(s, midi, peaks, covered) ||
-              leftover(s));
+              leftover(s);
           this.damp(s.matched, vals);
           if (phantom) continue;
           accepted.push({ midi, score: s.score, f1: s.f1 });
@@ -1170,6 +1315,8 @@ export class PitchTracker {
       peaks: peaks.length,
       crest,
       novelty: job.novelty,
+      ours: job.ours,
+      real: job.real,
       best: dbgBest,
       bestScore: reference,
       share: dbgShare,
@@ -1186,11 +1333,15 @@ export class PitchTracker {
     });
   }
 
-  /** Start from a tuning that is known, from an earlier day or from the sound check. */
-  setTuning(cents: number): void {
+  /**
+   * Start from a tuning that is known. From the sound check it is `certain`.
+   * One from an earlier day may belong to another piano, and is still moved
+   * over a key if the first notes say so.
+   */
+  setTuning(cents: number, certain = true): void {
     this.tuningCents = cents;
     this.tuned = true;
-    this.right = PROVEN;
+    this.right = certain ? PROVEN : 0;
     this.away = 0;
     this.offBy = 0;
     const angle = (2 * Math.PI * cents) / 100;

@@ -16,7 +16,7 @@ import { usePiano } from '@/lib/piano/learn/store';
 import type { Score } from '@/lib/piano/music/score';
 import { countedFromLeft, midiLabel, pitchClass } from '@/lib/piano/music/theory';
 import FigureView from './Figures';
-import { playersCan, QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, useJukebox, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
+import { playersCan, QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, useJukebox, usePlaysAlong, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import { Keyboard, flashKey } from './Keyboard';
 import PlaySurface from './PlaySurface';
 import TouchPicture from './TouchPicture';
@@ -229,7 +229,8 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
   const inputMode = useInputMode();
   // The players are only spoken of where they will be heard.
   const playersOn = usePiano((s) => s.settings.players);
-  const text = typeof step.players === 'string' && playersOn && playersCan(mode, inputMode) ? step.players : step.text;
+  const along = usePlaysAlong();
+  const text = typeof step.players === 'string' && playersOn && playersCan(mode, along) ? step.players : step.text;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keep = useContext(LastTuneContext);
 

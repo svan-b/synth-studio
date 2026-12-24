@@ -8,7 +8,7 @@ import { musicDone } from '@/lib/piano/learn/music';
 import { currentSong, nextPart } from '@/lib/piano/learn/planner';
 import { usePiano, type LessonProgress } from '@/lib/piano/learn/store';
 import { PART_NAME, togetherOf } from '@/lib/piano/learn/together';
-import { useInputMode, useJukebox } from './hooks';
+import { useJukebox, usePlaysAlong } from './hooks';
 import OpenMusic from './OpenMusic';
 import { Button, Card, Icon, IconButton, ProgressBar } from './ui';
 
@@ -49,14 +49,14 @@ function size(id: string): string {
 function useWithin(): (id: string, needs: string[]) => string {
   const lessons = usePiano((s) => s.lessons);
   const pieces = usePiano((s) => s.pieces);
-  const byEar = useInputMode() === 'listen';
+  const along = usePlaysAlong();
   const stage = useMemo(() => currentStage((id) => lessons[id]?.done === true), [lessons]);
   return (id, needs) => {
     const state = pieces[id];
     const info = pieceInfo(id);
     if (state) return musicDone(info, state)[0] ?? standing(info, state);
     const ahead = needs.some((n) => !(lessons as Record<string, LessonProgress>)[n]?.done);
-    const share = ahead && !byEar ? togetherOf(info, newPieceState(info), pieceScore(id), stage) : null;
+    const share = ahead && along ? togetherOf(info, newPieceState(info), pieceScore(id), stage) : null;
     return share ? `Today you play ${PART_NAME[share.part]}` : size(id);
   };
 }
@@ -123,11 +123,11 @@ export function YourSong({ now, onOpen }: { now: string | null; onOpen: Open }) 
   const pieces = usePiano((s) => s.pieces);
   const id = currentSong(song, pieces);
   const entry = id ? entryOf(id) : undefined;
-  const byEar = useInputMode() === 'listen';
+  const along = usePlaysAlong();
   if (!id || !entry) {
     return (
       <p className="text-[1.25rem] leading-snug text-mc-muted">
-        {byEar ? 'Pick anything you love. We take it a phrase at a time.' : 'Pick anything you love. You play a part you can, and the app plays the rest.'}
+        {along ? 'Pick anything you love. You play a part you can, and the app plays the rest.' : 'Pick anything you love. We take it a phrase at a time.'}
       </p>
     );
   }
