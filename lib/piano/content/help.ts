@@ -18,7 +18,7 @@ export const PIANO_HELP: AboutSection[] = [
   },
   {
     heading: 'An electric piano without a computer socket',
-    text: 'An old electric piano with an amplifier is heard like an acoustic one. Stand the iPad near the amplifier, and leave tremolo and echo off to begin with.\n\nThe same goes for a digital piano with no socket for a computer. Choose a plain piano sound, turn it up, and take out its headphones, or there is nothing for the app to hear.',
+    text: 'An old electric piano with an amplifier is heard like an acoustic one. Stand the iPad near the amplifier, and leave tremolo and echo off to begin with.\n\nThe same goes for a digital piano with no socket for a computer. Choose a plain piano sound, turn it up, and take out its headphones, or there is nothing for the app to hear. If it has fewer than 88 keys, say how many in the **Sound check**, and the music is fitted to them.',
   },
   {
     heading: 'A digital piano the app does not find',

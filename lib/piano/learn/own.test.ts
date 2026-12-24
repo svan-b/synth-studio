@@ -149,12 +149,12 @@ describe('a backup with music of the learner in it', () => {
 
   it('leaves the way this iPad hears its piano, and the tuning of it, as they are', () => {
     const { setSettings, importData } = usePiano.getState();
-    setSettings({ byEar: true, pianoTuning: -35, alongByEar: false, keysOnIpad: true, metronome: false });
+    setSettings({ byEar: true, pianoTuning: -35, heardKeys: 61, alongByEar: false, keysOnIpad: true, metronome: false });
     const theirs = exportData();
-    setSettings({ byEar: undefined, pianoTuning: undefined, alongByEar: true, keysOnIpad: undefined, metronome: true });
+    setSettings({ byEar: undefined, pianoTuning: undefined, heardKeys: undefined, alongByEar: true, keysOnIpad: undefined, metronome: true });
     expect(importData(theirs)).toBe(true);
-    const { byEar, pianoTuning, alongByEar, keysOnIpad, metronome } = usePiano.getState().settings;
-    expect([byEar, pianoTuning, alongByEar, keysOnIpad, metronome]).toEqual([undefined, undefined, true, undefined, false]);
+    const { byEar, pianoTuning, heardKeys, alongByEar, keysOnIpad, metronome } = usePiano.getState().settings;
+    expect([byEar, pianoTuning, heardKeys, alongByEar, keysOnIpad, metronome]).toEqual([undefined, undefined, undefined, true, undefined, false]);
     setSettings({ metronome: true });
   });
 

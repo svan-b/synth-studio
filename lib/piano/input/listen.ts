@@ -60,6 +60,8 @@ class Listener {
   /** When sound last came in, on the page's clock in milliseconds. */
   private lastBlockAt = 0;
   private opening: Promise<boolean> | null = null;
+  /** Whether it is still to listen. Opening the microphone takes a moment, in which the learner can think better of it. */
+  private wanted = false;
   /** The notes last passed on, to tell a second sound of the same strike from another key. */
   private lately: Array<{ midi: number; time: number }> = [];
   /** How this piano was tuned the last time it was heard, in cents. */
@@ -87,6 +89,7 @@ class Listener {
 
   /** Start listening. In a browser, call it from a tap. */
   start(): Promise<boolean> {
+    this.wanted = true;
     if (this.active) return Promise.resolve(true);
     this.opening ??= this.open().finally(() => (this.opening = null));
     return this.opening;
@@ -179,12 +182,17 @@ class Listener {
     node.connect(this.sink);
     this.node = node;
     this.lastBlockAt = performance.now();
+    if (!this.wanted) {
+      this.stop();
+      return false;
+    }
     // With a piano on a USB cable this can be the piano itself rather than the microphone.
     this.set({ state: 'listening', heard: 0, tuning: this.known, source: this.stream.getAudioTracks()[0]?.label ?? '' });
     return true;
   }
 
   stop(): void {
+    this.wanted = false;
     try {
       this.source?.disconnect();
       if (this.lead) piano.outlet?.disconnect(this.lead);

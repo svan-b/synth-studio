@@ -15,6 +15,7 @@
 import { piano } from '../audio/engine';
 import { Emitter } from '../util/emitter';
 import { emitNoteOff, emitNoteOn } from './bus';
+import { KeyChannels } from './channels';
 
 export type PedalName = 'sustain' | 'sostenuto' | 'soft';
 
@@ -59,10 +60,6 @@ const BLE_SERVICE = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
 const BLE_CHARACTERISTIC = '7772e5db-3868-4112-a1a9-f2669d106bf3';
 const CC_PEDAL: Record<number, PedalName> = { 64: 'sustain', 66: 'sostenuto', 67: 'soft' };
 
-/** The tenth channel is kept for drums and pads by every maker, and never carries a key. Counted from zero. */
-const DRUMS = 9;
-/** A keyboard that plays an accompaniment by itself sends it on the upper eight channels, and the keys on the lower. */
-const UPPER = 8;
 /** How long a note the app sent can take to come back, in milliseconds, from a piano or a cable that repeats what it is given. */
 const COMES_BACK = 250;
 /** This many keys in a row at exactly the same strength come from a keyboard that does not feel how firmly it is played. */
@@ -212,8 +209,8 @@ class MidiManager {
   /** The port each key last went down on and when, and the port holding it now. */
   private lastOn = new Map<number, { port: string; at: number }>();
   private owner = new Map<number, string>();
-  /** Ports whose keys have come on the lower channels. */
-  private lower = new Set<string>();
+  /** For each port, which of its channels carry the learner's keys. */
+  private channels = new Map<string, KeyChannels>();
   /** The notes the app sent to the piano a moment ago, and when each was to sound. */
   private sent: Array<{ midi: number; strength: number; at: number }> = [];
   private lastStrength = 0;
@@ -448,7 +445,7 @@ class MidiManager {
     this.echoes.clear();
     this.lastOn.clear();
     this.owner.clear();
-    this.lower.clear();
+    this.channels.clear();
     this.sent = [];
     this.set({ state: 'idle', transport: null, inputs: [], outputs: [], aside: [], error: null });
   }
@@ -499,14 +496,13 @@ class MidiManager {
 
   private handleMessage(status: number, d1: number, d2: number, timeStamp: number, port: string, portId?: string): void {
     const type = status & 0xf0;
-    const channel = status & 0x0f;
     if (portId !== undefined && this.shadow.has(portId)) return;
     // What the keyboard plays by itself is not the learner's.
-    if (channel === DRUMS || (channel >= UPPER && this.lower.has(portId ?? port))) return;
-    if (type === 0x90 && d2 > 0) {
-      if (channel < UPPER) this.lower.add(portId ?? port);
-      if (this.cameBack(d1, d2)) return;
-    }
+    const from = portId ?? port;
+    const channels = this.channels.get(from) ?? new KeyChannels();
+    this.channels.set(from, channels);
+    if (!channels.isTheirs(status, d1, d2, timeStamp)) return;
+    if (type === 0x90 && d2 > 0 && this.cameBack(d1, d2)) return;
     if (portId !== undefined && (type === 0x90 || type === 0x80)) {
       const down = type === 0x90 && d2 > 0;
       if (down) {

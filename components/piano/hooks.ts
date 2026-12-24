@@ -7,6 +7,7 @@ import { jukebox } from '@/lib/piano/audio/jukebox';
 import { ownKeys } from '@/lib/piano/audio/keys';
 import { players } from '@/lib/piano/audio/players';
 import { setReach } from '@/lib/piano/content/catalog';
+import { endsOf } from '@/lib/piano/input/ends';
 import { FULL_PIANO, input, type InputMode, type RemoteAction } from '@/lib/piano/input/hub';
 import { listener, type ListenStatus } from '@/lib/piano/input/listen';
 import { midi, type MidiStatus } from '@/lib/piano/input/midi';
@@ -301,7 +302,8 @@ export function useApplySettings(): void {
     input.highKey = settings.highKey ?? FULL_PIANO.high;
     input.lowKey = settings.lowKey ?? FULL_PIANO.low;
     midi.buttons = [input.lowKey, input.highKey];
-    setReach(input.lowKey, input.highKey);
+    const { low, high } = endsOf(settings);
+    setReach(low, high);
   }, [settings]);
 
   useEffect(() => input.ends.subscribe((ends) => usePiano.getState().setSettings(ends)), []);

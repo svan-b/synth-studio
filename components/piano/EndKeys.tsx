@@ -9,9 +9,9 @@ import { usePiano } from '@/lib/piano/learn/store';
 import { quietRemote } from './hooks';
 import { Keyboard } from './Keyboard';
 
-/** The highest key of any keyboard is at least this high, and the lowest at least two octaves below it. */
-const HIGH_AT_LEAST = 72;
-const APART = 24;
+/** The highest key of any keyboard is at least this high, and the lowest at least this far below it. The smallest, with 24 keys, runs from a C to a B. */
+const HIGH_AT_LEAST = 71;
+const APART = 23;
 
 /** How long the last words stay before the page may go on by itself, and how long where they are about a small keyboard, in milliseconds. */
 const WORDS_MS = 1900;

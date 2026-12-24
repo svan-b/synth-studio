@@ -60,6 +60,8 @@ export interface Settings {
   alongByEar: boolean;
   /** How far an acoustic piano is from concert pitch, in cents, as it was last heard. */
   pianoTuning?: number;
+  /** How many keys the piano has that is heard, where it is a keyboard with fewer than 88. */
+  heardKeys?: number;
 }
 
 export interface LessonProgress {
@@ -422,6 +424,7 @@ export const usePiano = create<State>()(
             byEar: s.settings.byEar,
             alongByEar: s.settings.alongByEar,
             pianoTuning: s.settings.pianoTuning,
+            heardKeys: s.settings.heardKeys,
             keysOnIpad: s.settings.keysOnIpad,
             ...(s.settings.highKey || s.settings.lowKey ? { highKey: s.settings.highKey, lowKey: s.settings.lowKey } : {}),
           },

@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { noteBus } from '@/lib/piano/input/bus';
 import { CHECK_KEYS, agreed, offsetOf, tuningWords } from '@/lib/piano/input/check';
-import { FULL_PIANO } from '@/lib/piano/input/hub';
+import { SIZES, endsOfSize, sizeWords } from '@/lib/piano/input/ends';
 import { listener } from '@/lib/piano/input/listen';
 import { usePiano } from '@/lib/piano/learn/store';
 import { isNative } from '@/lib/piano/native/bridge';
 import { startListening, useListenStatus } from './hooks';
 import { Keyboard } from './Keyboard';
-import { Button } from './ui';
+import { Button, Segmented } from './ui';
 
 /** A string and its overtones are made out within this many milliseconds of each other. */
 const TOGETHER = 260;
@@ -37,6 +37,28 @@ export function LevelBar({ className }: { className?: string }) {
   );
 }
 
+/** The app can hear a piano but not count its keys. Nearly all that are heard have 88, so the question is a quiet one. */
+function Size({ keys }: { keys: number }) {
+  const setSettings = usePiano((s) => s.setSettings);
+  const [open, setOpen] = useState(keys !== SIZES[0]);
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="mx-auto mt-6 block min-h-[2.75rem] px-4 text-[1.1rem] text-mc-muted underline underline-offset-4 active:opacity-60">
+        Is it a keyboard with fewer than 88 keys?
+      </button>
+    );
+  }
+  const { low, high } = endsOfSize(keys);
+  return (
+    <div className="mt-7">
+      <Segmented value={keys} options={SIZES.map((n) => ({ value: n, label: String(n) }))} onChange={(n) => setSettings({ heardKeys: n === SIZES[0] ? undefined : n })} />
+      <p className="mx-auto mt-3 max-w-2xl text-[1.1rem] leading-snug text-mc-muted">
+        {sizeWords(low, high) ?? 'Choose how many keys it has. If its number is not here, take the next lower one.'}
+      </p>
+    </div>
+  );
+}
+
 /**
  * Two keys, and the app knows that it hears this piano and how it is tuned.
  * Asked for once, when the learner sets up a piano without a cable, and again
@@ -45,6 +67,8 @@ export function LevelBar({ className }: { className?: string }) {
 export default function SoundCheck({ onDone, last }: { onDone: () => void; /** What to say once the piano has been heard. */ last?: string }) {
   const l = useListenStatus();
   const setSettings = usePiano((s) => s.setSettings);
+  const keys = usePiano((s) => s.settings.heardKeys) ?? SIZES[0];
+  const ends = endsOfSize(keys);
   const [offsets, setOffsets] = useState<number[]>([]);
   const [trouble, setTrouble] = useState<'other' | 'apart' | 'silent' | null>(null);
   const [tuning, setTuning] = useState<number | null>(null);
@@ -111,7 +135,11 @@ export default function SoundCheck({ onDone, last }: { onDone: () => void; /** W
 
   const second = offsets.length === 1;
   const refused = l.state === 'denied';
-  const where = second ? 'Count four white keys to the right of middle C.' : 'It is the white key just left of the two black ones in the middle, near the maker\'s name.';
+  const where = second
+    ? 'Count four white keys to the right of middle C.'
+    : keys < SIZES[0]
+      ? 'It is the white key just left of the third pair of black ones, counted from the left.'
+      : 'It is the white key just left of the two black ones in the middle, near the maker\'s name.';
   const title = tuning !== null ? 'The app hears you' : !listening ? (refused || l.state === 'error' ? 'The microphone is off' : 'Listening to your piano') : second ? 'And the G above it' : 'Play middle C on your piano';
   const text =
     tuning !== null
@@ -141,8 +169,8 @@ export default function SoundCheck({ onDone, last }: { onDone: () => void; /** W
         <>
           <div className="mt-8" aria-hidden="true">
             <Keyboard
-              low={FULL_PIANO.low}
-              high={FULL_PIANO.high}
+              low={ends.low}
+              high={ends.high}
               height={104}
               labels="none"
               interactive={false}
@@ -150,6 +178,7 @@ export default function SoundCheck({ onDone, last }: { onDone: () => void; /** W
             />
           </div>
           <LevelBar className="mx-auto mt-6 max-w-xs" />
+          {tuning === null && <Size keys={keys} />}
         </>
       ) : (
         l.state !== 'starting' && (

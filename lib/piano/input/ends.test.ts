@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noEnd, sizeWords, transposed } from './ends';
+import { SIZES, endsOf, endsOfSize, noEnd, sizeWords, transposed } from './ends';
 
 describe('the two ends of a keyboard', () => {
   it('knows the sizes that pianos and keyboards come in', () => {
@@ -22,6 +22,17 @@ describe('the two ends of a keyboard', () => {
     expect(noEnd(108 - 2)).toBe(true);
     expect(noEnd(96 + 1)).toBe(true);
     expect(noEnd(96)).toBe(false);
+  });
+
+  it('keeps the piano that is heard apart from the one that is connected', () => {
+    const small = { lowKey: 36, highKey: 84 };
+    expect(endsOf(small)).toEqual({ low: 36, high: 84 });
+    expect(endsOf({ ...small, byEar: true })).toEqual({ low: 21, high: 108 });
+    expect(endsOf({ ...small, byEar: true, heardKeys: 61 })).toEqual({ low: 36, high: 96 });
+    expect(endsOf({ heardKeys: 61 })).toEqual({ low: 21, high: 108 });
+    // A number from an old or a damaged file leaves nobody without keys.
+    expect(endsOf({ byEar: true, heardKeys: 7 })).toEqual({ low: 21, high: 108 });
+    for (const keys of SIZES) expect(endsOfSize(keys).high - endsOfSize(keys).low + 1).toBe(keys);
   });
 
   it('says what a small keyboard can carry', () => {

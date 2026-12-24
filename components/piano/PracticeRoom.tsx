@@ -112,6 +112,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   // A piece that leans on lessons still ahead is not opened with a play through that could only show what is missing.
   // They play a part of it and the app the rest, or where the app is not to play along, it starts at its first phrase.
   const beyond = leansOn(pieceId).some((id) => !lessons[id]?.done);
+  const fitted = useMemo(() => isFitted(pieceId), [pieceId]);
   const alone = !usePlaysAlong();
   const parts = useMemo(() => sharedParts(info, full), [full, info]);
   const [state, setState] = useState<PieceState>(() => {
@@ -916,7 +917,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         alone={alone}
         touchTaught={feels && lessons['touch']?.done === true}
         own={free}
-        note={[piece.note, isFitted(piece.id) && 'It is fitted to your keyboard, so notes beyond its ends are moved by an octave.'].filter(Boolean).join(' ') || undefined}
+        note={[piece.note, fitted && 'It is fitted to your keyboard, so notes beyond its ends are moved by an octave.'].filter(Boolean).join(' ') || undefined}
         strings={canJoin ? { on: playersOn, set: (on) => setSettings({ players: on }) } : null}
         onCoach={() => play({})}
         onPart={(part) => play({ part })}

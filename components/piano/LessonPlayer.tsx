@@ -10,6 +10,7 @@ import { noteBus } from '@/lib/piano/input/bus';
 import { ANSWER_KEYS, answerKeys } from '@/lib/piano/learn/answers';
 import { diagnose, inWords, waitSummary } from '@/lib/piano/learn/coach';
 import { judgeShape, judgeVoice, modelStrength, type Picture } from '@/lib/piano/learn/music';
+import { endsOf } from '@/lib/piano/input/ends';
 import { input, isRemoteKey } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
 import { usePiano } from '@/lib/piano/learn/store';
@@ -566,11 +567,14 @@ function FindStep({ step, onNext, onAuto }: { step: StepOf<'find'>; onNext: () =
   // Where one very key is asked for, what to say to another of the same name.
   const [said, setSaid] = useState<string | null>(null);
   const mode = useInputMode();
-  const lowest = usePiano((s) => s.settings.lowKey);
+  const settings = usePiano((s) => s.settings);
+  const ends = endsOf(settings);
+  // Once the size of their piano is known, it can be said which one of its name a key is.
+  const lowest = (settings.byEar ? settings.heardKeys : settings.lowKey) === undefined ? undefined : ends.low;
   // One very key is shown where it lies on the whole of their piano. On the screen there are only the keys that fit.
   const whole = step.key !== undefined && mode !== 'touch';
-  const low = whole ? input.lowKey : (step.low ?? 48);
-  const high = whole ? input.highKey : (step.high ?? 83);
+  const low = whole ? ends.low : (step.low ?? 48);
+  const high = whole ? ends.high : (step.high ?? 83);
   const text = useMemo(() => {
     if (step.key === undefined) return step.text;
     const where =

@@ -47,10 +47,10 @@ Any piano with a socket for a computer, often marked USB TO HOST, or with Blueto
 
 What the app has to know about them, and where it is dealt with:
 
-- **Channels.** Keys may come on any of the first eight, since a split or a second voice uses more than one, and a key that arrives on two of them counts once. Drums on channel 10 are never the learner's. Neither is anything on channels 9 to 16 from an instrument whose keys come on the lower ones, since that is its own accompaniment. (`lib/piano/input/midi.ts`)
+- **Channels.** Keys may come on any of the first eight, since a split or a second voice uses more than one, and a key that arrives on two of them counts once. Drums on channel 10 are not the learner's, and neither is what an instrument sends on channels 9 to 16 when its keys come on the lower ones, since that is its own accompaniment. Keyboards that give every key a channel of its own (MPE) go through all sixteen. They are told by setting a channel up just before its note, and every note of theirs is heard. (`lib/piano/input/channels.ts`)
 - **Its own notes sent back.** Some pianos and interfaces return what they are sent. A note that comes back with the same key and strength within a quarter of a second is ignored.
 - **Size.** On a keyboard with fewer than 88 keys the music is fitted while it is read. A note beyond the ends moves by octaves to the nearest key of its name, or is left out where the hand has that key down already, as with the lower note of an octave. 61 keys need this in six pieces and in no lesson, 49 keys in nine. The sheet of such a piece says that it was fitted. (`lib/piano/music/reach.ts`)
-- **Transpose.** Pianos end on white keys, and those of a common size begin on the same one. Two end keys that do not fit mean that the piano is transposed, and setup says so. (`lib/piano/input/ends.ts`)
+- **Transpose.** Pianos end on white keys, and those of a common size begin on the same one. Two end keys that do not fit mean that the piano is transposed, and setup says so. A keyboard that is only heard cannot be measured like that, so the sound check has a line where the learner says how many keys it has. (`lib/piano/input/ends.ts`)
 - **No touch.** When every key arrives at the same strength, soft and firm playing are not judged, and the lesson on touch says why and goes on. The lesson on the pedal lets a keyboard without one move on.
 - **No sound.** A keyboard that makes no sound of its own can be sounded by the iPad, with its pedal. (`lib/piano/audio/keys.ts`)
 
