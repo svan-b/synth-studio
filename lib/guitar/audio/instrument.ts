@@ -147,11 +147,30 @@ export const instrument = {
   },
 };
 
+/** What an example tells of as it plays. */
+interface Example {
+  bpm?: number;
+  /** As each step sounds. */
+  onStep?: (index: number) => void;
+  /** The place in the bar, in eighth notes: on each strum, each stopped one, and each count between them. */
+  onSlot?: (slot: number) => void;
+  onDone?: () => void;
+  lead?: number;
+}
+
+/** The places in its bars a strummed score has something at, or a count. */
+function slotEvents(score: Score, tell: (slot: number, when: number) => void): TimedEvent[] {
+  const starts = measureStartFor(score);
+  const beats = new Set<number>([...score.steps.map((s) => s.start), ...(score.chucks ?? []).map((c) => c.start)]);
+  for (let b = 0; b < score.totalBeats - 1e-6; b += pulseBeats(score.time)) beats.add(b);
+  return Array.from(beats).map((beat) => ({ beat, run: (when: number) => tell(Math.round((beat - starts(beat)) * 2), when) }));
+}
+
 /**
  * Play a score through once, for the learner to hear. Calls `onStep` as each
  * step sounds and `onDone` at the end. Returns a function that stops it.
  */
-export function playScore(score: Score, opts: { bpm?: number; onStep?: (index: number) => void; onDone?: () => void; lead?: number } = {}): () => void {
+export function playScore(score: Score, opts: Example = {}): () => void {
   const bpm = opts.bpm ?? score.tempo;
   const spb = 60 / bpm;
   const transport = new Transport();
@@ -165,6 +184,7 @@ export function playScore(score: Score, opts: { bpm?: number; onStep?: (index: n
       }
     },
   });
+  if (opts.onSlot) events.push(...slotEvents(score, (slot, when) => timers.push(setTimeout(() => opts.onSlot?.(slot), Math.max(0, (when - guitar.now()) * 1000)))));
   const give = example((finished) => {
     // Let the last chord ring a moment before saying it is done.
     transport.start(events, score.totalBeats + 0.5, {
@@ -190,7 +210,7 @@ export function playScore(score: Score, opts: { bpm?: number; onStep?: (index: n
  * start before the chords, on its pickup. `onStep` follows the chords, which
  * is what the chart shows.
  */
-export function playSong(chords: Score, melody: Score | null, opts: { bpm?: number; onStep?: (index: number) => void; onDone?: () => void; lead?: number } = {}): () => void {
+export function playSong(chords: Score, melody: Score | null, opts: Example = {}): () => void {
   if (!melody) return playScore(chords, opts);
   const bpm = opts.bpm ?? chords.tempo;
   const spb = 60 / bpm;
@@ -214,6 +234,8 @@ export function playSong(chords: Score, melody: Score | null, opts: { bpm?: numb
       },
     })),
   ];
+  if (opts.onSlot)
+    events.push(...slotEvents(chords, (slot, when) => timers.push(setTimeout(() => opts.onSlot?.(slot), Math.max(0, (when - guitar.now()) * 1000)))).map((e) => ({ ...e, beat: e.beat + offset })));
   const give = example((finished) => {
     transport.start(events, Math.max(chords.totalBeats + offset, melody.totalBeats) + 0.5, {
       bpm,

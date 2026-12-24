@@ -70,6 +70,8 @@ export function ChartView({
   const nowMeasure = current !== null ? (score.steps[current]?.measure ?? null) : null;
   const beats = measureBeats(score.time);
   const box = useRef<HTMLDivElement>(null);
+  // The width a bar needs, in rem, for the names in it. The second of two chords stands at its beat, and its whole name has to fit after that.
+  const wide = useMemo(() => Math.max(6, ...byMeasure.filter((b) => b.length > 1).map((b) => (b[b.length - 1].symbol.length * 0.62 * 1.3 + 1.3) / (1 - (b[b.length - 1].at / beats) * 0.88))), [beats, byMeasure]);
   // Where the chart has little room, beside a chord picture at a large text size, it goes two to a row so no chord name is cut short.
   const [cols, setCols] = useState(perRow);
   useEffect(() => {
@@ -77,13 +79,13 @@ export function ChartView({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const fit = () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setCols(el.clientWidth / rem < perRow * 6 ? Math.max(1, Math.round(perRow / 2)) : perRow);
+      setCols(el.clientWidth / rem < perRow * wide ? Math.max(1, Math.round(perRow / 2)) : perRow);
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [perRow]);
+  }, [perRow, wide]);
 
   useKeepInView(box, nowMeasure === null ? null : `[data-measure="${nowMeasure}"]`, 'nearest');
 
@@ -203,7 +205,7 @@ export function WordsView({ lyrics, measure = null, score, beat = null }: { lyri
                 return words.map((w, j) => (
                   <span key={`${k}-${j}`} className="inline-flex flex-col">
                     {j === 0 && p.chord !== null && (
-                      <span className={`os-title font-bold ${now ? 'h-10 text-[1.75rem] leading-10' : 'h-8 text-[1.4rem] leading-8'}`}>
+                      <span className={`os-title whitespace-nowrap font-bold ${p.text.trim().length >= p.chord.length + 3 ? 'w-0' : ''} ${now ? 'h-10 text-[1.75rem] leading-10' : 'h-8 text-[1.4rem] leading-8'}`}>
                         <span className={`mr-2 rounded-lg px-1.5 ${isLive ? 'bg-os-ink text-os-bg' : 'text-os-accent'}`}>{p.chord}</span>
                       </span>
                     )}
@@ -217,6 +219,32 @@ export function WordsView({ lyrics, measure = null, score, beat = null }: { lyri
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The words of a song under its tab: the line being sung, and the one after
+ * it. The chord to hold has its own picture beside the tab, so no chord names
+ * are written here.
+ */
+export function WordsLine({ lyrics, measure = null }: { lyrics: Array<[number, string]>; measure?: number | null }) {
+  const lines = useMemo(() => {
+    let at = 0;
+    return lyrics.map(([bars, text]) => {
+      const from = at;
+      at += bars;
+      return { from, to: at - 1, text: parseChordPro(text).map((p) => p.text).join('').trim() };
+    });
+  }, [lyrics]);
+  const now = measure === null ? 0 : lines.findIndex((l) => measure >= l.from && measure <= l.to);
+  if (now < 0) return null;
+  return (
+    <div className="shrink-0 text-center" aria-live="off">
+      <div key={now} className="os-fade-up truncate text-[1.9rem] font-medium leading-tight">
+        {lines[now].text}
+      </div>
+      <div className="mt-0.5 min-h-[1.9rem] truncate text-[1.35rem] leading-snug text-os-muted">{lines[now + 1]?.text}</div>
     </div>
   );
 }

@@ -3,6 +3,8 @@
 import { useMemo } from 'react';
 import { resolveMusic } from '@/lib/guitar/content/catalog';
 import type { Figure } from '@/lib/guitar/content/types';
+import { shapeFor } from '@/lib/guitar/music/chords';
+import { bassStrings } from '@/lib/guitar/music/score';
 import { STRING_LETTER, STRING_NAME, isCompound, type StringNo, type TimeSig } from '@/lib/guitar/music/theory';
 import { ChordDiagram } from './ChordDiagram';
 import { HandChanges, HandChord } from './Hand';
@@ -257,7 +259,15 @@ export default function FigureView({ figure, large = false }: { figure: Figure; 
       break;
     case 'chords':
       body =
-        large && figure.chords.length > 1 && figure.chords.length <= 4 ? (
+        figure.bass ? (
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-6">
+            {figure.chords.map((c) => {
+              const shape = shapeFor(c, figure.variants?.[c]);
+              const { root, alt } = bassStrings(shape, c);
+              return <ChordDiagram key={c} shape={shape} width={large ? 172 : 140} strings={{ [root]: 'now', [alt]: 'now' }} />;
+            })}
+          </div>
+        ) : large && figure.chords.length > 1 && figure.chords.length <= 4 ? (
           <HandChanges chords={figure.chords} variants={figure.variants} />
         ) : (
           <div className="flex flex-wrap justify-center gap-6">

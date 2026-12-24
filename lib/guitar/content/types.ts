@@ -129,7 +129,15 @@ export type SongFeel = 'rock' | 'ballad' | 'shuffle' | 'folk' | 'country' | 'wal
 export type Figure =
   /** `reading` is for the page on how a chord picture is read: the picture stands beside the hand at the same size. */
   | { kind: 'chord'; chord: string; variant?: string; caption?: string; reading?: boolean; strings?: Partial<Record<StringNo, 'ok' | 'bad' | 'now'>> }
-  | { kind: 'chords'; chords: string[]; /** Shapes to use in place of the usual ones, such as { G: 'big' }. */ variants?: Record<string, string>; caption?: string }
+  | {
+      kind: 'chords';
+      chords: string[];
+      /** Shapes to use in place of the usual ones, such as { G: 'big' }. */
+      variants?: Record<string, string>;
+      /** Light the two bass strings of each chord, the ones the thumb goes between. */
+      bass?: boolean;
+      caption?: string;
+    }
   /** `from` is the fret at the left of the picture, 1 by the nut. Left out, it is wherever the marks are. */
   | { kind: 'neck'; marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; from?: number; caption?: string }
   | { kind: 'strings'; highlight?: StringNo[]; caption?: string }
@@ -166,6 +174,8 @@ export type Step =
       tempoPct?: number;
       /** How much of the strum is played with the beat. Left out, the strum as it is written. */
       way?: StrumWay;
+      /** The strum itself is what is being learned here. For slow hands it is slowed, with room left before each change, and never thinned out. */
+      keep?: boolean;
       /** Good runs needed in a row. */
       passes?: number;
       /** Any strum will do: only the timing is judged. */
@@ -198,6 +208,8 @@ export type Step =
     }
   /** The Jam, opened from the lesson: chords of the learner's own, round and round, and a band that joins in behind them. */
   | { kind: 'jam'; text: string; /** What is said when they come back from it. */ after?: string }
+  /** A concert put on from the lesson: three songs, an evening, and somebody to hear them. */
+  | { kind: 'concert'; text: string; /** What is said once it is set. */ after?: string }
   /** Pick each string of a chord, one at a time, and hear which ones ring. */
   | { kind: 'strings'; text: string; chord: string; variant?: string; why?: string }
   /** Play the strings asked for, by name. */

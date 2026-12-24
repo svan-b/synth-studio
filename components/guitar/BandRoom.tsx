@@ -35,7 +35,7 @@ import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { playRecord } from '@/lib/guitar/audio/record';
-import { getSong, plainStrum, simpleStrum, songBacking, songCapo, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { getSong, plainStrum, simpleStrum, songBacking, songCapo, songFit, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { capoWords } from '@/lib/guitar/learn/singing';
@@ -43,7 +43,6 @@ import { BAND_SOLID, BAND_STEPS, bandPlace, bandWords, grownIn, inSet, listOf, t
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore, sliceScore, type StrumWay } from '@/lib/guitar/music/score';
 import { useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
-import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
 import { Players, stageFor, useStage } from './Players';
@@ -164,8 +163,8 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
     // Each change is given the room these hands need for it, as it is with the coach.
     return strummed ? roomFor(cut, hands, (song.tempo * pct) / 100) : cut;
   }, [hands, inTab, part, pct, shapes, song, songId, strummed, way]);
-  // The song's tune, for the band to play over the chords, unless the learner would sooner sing it.
-  const melody = useMemo(() => (strummed ? songMelody(songId, score) : null), [score, songId, strummed]);
+  // The song's tune, for the band to play over the chords or the picking, unless the learner would sooner sing it.
+  const melody = useMemo(() => (tune ? null : songMelody(songId, score)), [score, songId, tune]);
   // Under a tune the band plays the chords written for it.
   const backing = useMemo(() => songBacking(song), [song]);
   const parts = useMemo(() => {

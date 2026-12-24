@@ -178,6 +178,46 @@ export const STAGE6: Lesson[] = [
         text: 'Now yours. Go round three or four chords of your own, an even count on each. Once a band has heard them twice, it joins in.',
         after: 'That was a song beginning. Hum something over it tomorrow, and it may have words by the weekend.',
       },
+    ],
+  },
+  {
+    id: 'play-for-someone',
+    stage: 6,
+    title: 'Play for somebody',
+    summary: 'Three songs are a concert, and you have three songs.',
+    minutes: 10,
+    steps: [
+      {
+        kind: 'say',
+        title: 'Three songs are a concert',
+        text: 'Open with one you could play **half asleep**, because your hands will be cold. Put a slow one in the **middle**. End on the one that **everybody knows**.\n\nTen minutes is plenty. Leave them wanting a fourth.',
+      },
+      {
+        kind: 'say',
+        title: 'When it goes wrong',
+        text: 'It will, a little, as it does for everyone who has ever stood on a stage. Nobody hears a **wrong chord** that comes in time. What people do notice is the music **stopping**.\n\nSo keep the hand going, leave the slip where it fell, and catch the next chord. And do not make a face. It is the face that gives it away.',
+      },
+      {
+        kind: 'band',
+        text: 'Try it now, as if somebody were sitting right there. Whatever happens, do not stop.',
+        music: { song: 'hillside' },
+      },
+      {
+        kind: 'check',
+        title: 'The last five minutes',
+        text: 'Nerves are only your body getting ready. Give it something to do.',
+        items: [
+          'Tune, and then tune once more. A cold room moves the strings.',
+          'Look at the first chord of the first song, and hold it without strumming.',
+          'Breathe out slowly, twice, longer than you breathe in.',
+          'Say the name of the song out loud. Then count yourself in.',
+        ],
+      },
+      {
+        kind: 'concert',
+        text: 'Now choose three songs, an evening, and somebody to hear them. One person at the kitchen table is an audience.',
+        after: 'It has a date now. From here on your sessions rehearse it, and the day before has nothing new in it.',
+      },
       {
         kind: 'say',
         title: 'Four roads from here',

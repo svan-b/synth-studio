@@ -36,6 +36,8 @@ export interface BandHints {
   fit?: Record<StrumWay, number>;
   /** A tune or a picked piece. There is no strum to thin out, so only its speed moves. */
   speedOnly?: boolean;
+  /** The strum to begin with, where a lesson has just taught it. */
+  way?: StrumWay;
 }
 
 const stepUnder = (pct: number): number => BAND_STEPS.filter((p) => p <= pct).pop() ?? BAND_STEPS[0];
@@ -67,10 +69,12 @@ export function bandWords(way: StrumWay, plain: boolean): string {
  * Where to start a song with the band. As much of the strum as these hands can
  * keep up with, at a speed that still sounds like the song. Less strum comes
  * before less speed: one strum a bar at three quarters is more of a song than
- * four at a crawl.
+ * four at a crawl. A strum asked for by name, fresh from its lesson, is kept,
+ * and only slowed.
  */
 export function bandStart(hints: BandHints): BandPlace {
-  const { plain, fit } = hints;
+  const { plain, fit, way } = hints;
+  if (way) return { way, pct: fit ? Math.min(75, stepUnder(fit[way])) : 75 };
   if (!fit) return { way: plain ? 'song' : 'beat', pct: 75 };
   const every: StrumWay = plain ? 'song' : 'beat';
   if (fit[every] >= 75) return { way: every, pct: 75 };

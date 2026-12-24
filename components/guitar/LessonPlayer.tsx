@@ -4,25 +4,29 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
-import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songBacking, songFit, songScore, songTune, strumShown } from '@/lib/guitar/content/catalog';
+import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songBacking, songFit, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import type { Music, Step } from '@/lib/guitar/content/types';
 import { Follower, notAttempted, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
 import { ACROSS, diagnose, slurWord, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
 import { roomFor } from '@/lib/guitar/learn/hands';
+import { CONCERT_SONGS, billChoices, billOf } from '@/lib/guitar/learn/concert';
 import { bandStart, bandWords } from '@/lib/guitar/learn/songbook';
 import { setTeaching, useGuitar } from '@/lib/guitar/learn/store';
 import { isSmall, playedStrings, sayChord, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
 import { chordsUsed, parseScore, type StrumWay } from '@/lib/guitar/music/score';
 import { OPEN_MIDI, STRING_NAME, noteLetter, noteName, sayLetter, type StringNo } from '@/lib/guitar/music/theory';
+import { dayWords } from './Bill';
 import { ChordDiagram, type StringMark } from './ChordDiagram';
 import FigureView, { StringsFigure } from './Figures';
 import { HandChanges, changeAdvice } from './Hand';
-import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
+import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, useToday, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
+import { ConcertPlan } from './Concert';
 import JamRoom from './JamRoom';
 import { Players, stageFor, useStage } from './Players';
 import { soloLook, SoloStep } from './Solo';
+import { Sleeve } from './Sleeve';
 import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
 import Tuner from './Tuner';
 import { Button, Icon, IconButton, Pill, Prose } from './ui';
@@ -159,6 +163,9 @@ function ListenStep({ step, onNext }: { step: StepOf<'listen'>; onNext: () => vo
   }, [shapes, step.music]);
   const song = 'song' in step.music ? getSong(step.music.song) : null;
   const melody = useMemo(() => (step.tune === false ? null : songMelody(song?.id ?? null, score)), [score, song, step.tune]);
+  // A strum worth seeing goes by above the chart as it sounds. One strum a beat needs no picture.
+  const strum = strumOf(step.music, 'song');
+  const pattern = strum && /[^D.]/.test(strum) ? strum : undefined;
   const [run, setRun] = useState(0);
   const [done, setDone] = useState(false);
   const again = useCallback(() => {
@@ -178,19 +185,13 @@ function ListenStep({ step, onNext }: { step: StepOf<'listen'>; onNext: () => vo
           onDone={() => setDone(true)}
           leadIn={run === 0 ? readingMs(step.text) : 350}
           lyrics={song?.lyrics}
+          pattern={pattern}
         />
       </div>
       {/* Once it has played, the lesson goes on by itself. Hands can stay on the guitar. */}
       <ActionBar back={back} extras={[{ label: 'Hear it', onClick: again, icon: <Icon.Ear size={20} /> }]} skip={done ? null : { label: 'Skip', onClick: onNext }} primary={done ? { label: 'My turn', onClick: onNext, auto: 3 } : null} />
     </div>
   );
-}
-
-/** The tune of a song, to play over its chords, when the passage played is the whole song. */
-export function songMelody(songId: string | null, score: ReturnType<typeof resolveMusic>) {
-  const song = songId ? getSong(songId) : null;
-  if (!song?.melody || score.measureOffset !== 0 || score.measureCount !== resolveMusic({ song: song.id }).measureCount) return null;
-  return songTune(song);
 }
 
 function describe(result: FollowResult): string {
@@ -226,7 +227,7 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
   const shapes = useShapes();
   const { score, way, pct } = useMemo(() => {
     void shapes;
-    return mode === 'tempo' && !step.anyStrike ? setToHands(step.music, step.tempoPct ?? 100, stand.hands, planned) : { score: resolveMusic(step.music), way: planned, pct: step.tempoPct ?? 100 };
+    return mode === 'tempo' && !step.anyStrike ? setToHands(step.music, step.tempoPct ?? 100, stand.hands, planned, step.keep) : { score: resolveMusic(step.music), way: planned, pct: step.tempoPct ?? 100 };
   }, [mode, planned, shapes, stand.hands, step]);
   const less = way !== planned;
   const slower = !less && pct < (step.tempoPct ?? 100);
@@ -353,15 +354,15 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
   const place = useMemo(() => {
     void shapes;
     if (!strummed) return { way: 'song' as StrumWay, pct: step.tempoPct ?? 75 };
-    const at = bandStart({ plain, fit: songFit(id, hands) });
-    return { way: step.way ?? at.way, pct: step.tempoPct ?? at.pct };
+    const at = bandStart({ plain, fit: songFit(id, hands), way: step.way });
+    return { way: at.way, pct: step.tempoPct ?? at.pct };
   }, [hands, id, plain, shapes, step.tempoPct, step.way, strummed]);
   const score = useMemo(() => {
     void shapes;
     const all = songScore(id, place.way);
     return strummed ? roomFor(all, hands, (song.tempo * place.pct) / 100) : all;
   }, [hands, id, place, shapes, song.tempo, strummed]);
-  const melody = useMemo(() => (strummed ? songMelody(id, score) : null), [id, score, strummed]);
+  const melody = useMemo(() => (song.kind === 'melody' ? null : songMelody(id, score)), [id, score, song.kind]);
   const backing = useMemo(() => songBacking(song), [song]);
   const part = strummed ? bandWords(place.way, plain) : song.kind === 'melody' ? 'The tune is yours, and the band plays the chords under it.' : 'The picking is yours, and the band plays along.';
   // While it waits to begin, the app listens, so a strum can start the band. It lets the microphone go before the band comes in.
@@ -448,6 +449,44 @@ function JamStep({ step, been, onOpen, onNext }: { step: StepOf<'jam'>; been: bo
         again={been ? { label: 'Another', onClick: onOpen } : null}
         skip={been ? null : { label: 'Skip', onClick: onNext }}
         primary={been ? { label: 'Continue', onClick: onNext } : { label: 'Open the Jam', onClick: onOpen, icon: <Icon.Play size={22} /> }}
+      />
+    </div>
+  );
+}
+
+/**
+ * A concert of their own, put on from the lesson. The plan opens over the
+ * lesson, and once it is set the bill is what there is to look at. Whoever
+ * has come here without three songs is told where to find it later on.
+ */
+function ConcertStep({ step, onOpen, onNext }: { step: StepOf<'concert'>; onOpen: () => void; onNext: () => void }) {
+  const back = useBack();
+  const today = useToday();
+  const concert = useGuitar((s) => s.concert);
+  const songs = useGuitar((s) => s.songs);
+  const plays = useGuitar((s) => s.plays);
+  const speeds = useGuitar((s) => s.speeds);
+  const set = concert !== null && concert.on >= today;
+  const theirs = useMemo(() => billChoices({ songs, plays, speeds }).slice(0, CONCERT_SONGS).map((s) => s.id), [plays, songs, speeds]);
+  const enough = theirs.length >= CONCERT_SONGS;
+  const bill = set ? billOf(concert) : enough ? theirs : ['hillside', 'amazing-grace', 'michael-row'];
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <StageMessage
+        text={set ? (step.after ?? 'It has a date now.') : step.text}
+        sub={set ? `${dayWords(concert.on, concert.at)}.` : enough ? undefined : 'Once there are three songs you are happy with, you will find this on the Today page.'}
+        tone={set ? 'ok' : undefined}
+      />
+      <div className="flex min-h-0 flex-1 items-center justify-center px-7">
+        {bill.map((id, i) => (
+          <Sleeve key={id} song={id} disc={false} className="w-[min(17rem,25vw)]" round="rounded-[1.4rem]" style={{ transform: `translate(${(1 - i) * 22}px, ${i === 1 ? -14 : 0}px) rotate(${(i - 1) * 6}deg)` }} />
+        ))}
+      </div>
+      <ActionBar
+        back={back}
+        again={set ? { label: 'Look at it', onClick: onOpen } : null}
+        skip={set || !enough ? null : { label: 'Not yet', onClick: onNext }}
+        primary={set || !enough ? { label: 'Continue', onClick: onNext } : { label: 'Put on a concert', onClick: onOpen }}
       />
     </div>
   );
@@ -938,6 +977,7 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
     }
   }, [addCards, completeLesson, goTo, index, lesson, lessonId, minutes]);
   const [jam, setJam] = useState<{ step: number; open: boolean } | null>(null);
+  const [planning, setPlanning] = useState(false);
   const known = progress?.skipped === true;
   const back = useMemo(() => (index > 0 && !finished ? () => goTo(index - 1) : null), [finished, goTo, index]);
 
@@ -952,6 +992,8 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
         }}
       />
     );
+
+  if (planning) return <ConcertPlan onClose={() => setPlanning(false)} />;
 
   let body: JSX.Element;
   if (paused) {
@@ -1013,6 +1055,9 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
         break;
       case 'jam':
         body = <JamStep key={index} step={step} been={jam?.step === index} onOpen={() => setJam({ step: index, open: true })} onNext={next} />;
+        break;
+      case 'concert':
+        body = <ConcertStep key={index} step={step} onOpen={() => setPlanning(true)} onNext={next} />;
         break;
       case 'strings':
         body = <StringsStep key={index} step={step} onNext={next} onPass={onPass} />;

@@ -447,6 +447,7 @@ export function LiveChord({
   name = false,
   words = true,
   pulse = null,
+  pluck,
   canHear = true,
   well = true,
   onNote,
@@ -466,6 +467,8 @@ export function LiveChord({
   words?: boolean;
   /** A strum sounding now, from the music. */
   pulse?: Sweep | null;
+  /** Strings plucked one at a time in the music now, such as a bass note between two strums. */
+  pluck?: StringNo[];
   /** Touching makes sound. Off while the learner plays in time, or the app is playing. */
   canHear?: boolean;
   /** Set the microphone aside for the sound, so it is heard at its best. Not while the app waits on the learner's playing. */
@@ -484,7 +487,8 @@ export function LiveChord({
   useShapes();
   const shape = given ?? shapeFor(chord as string, variant);
   const { lit, sweep: own, walking, hearString, walk } = useChordSound(shape, { capo, canHear, well, onNote });
-  const marks = lit !== null ? ({ [lit]: 'now' } as Partial<Record<StringNo, StringMark>>) : undefined;
+  const sounding = lit !== null ? [lit] : pluck;
+  const marks = sounding ? (Object.fromEntries(sounding.map((s) => [s, 'now'])) as Partial<Record<StringNo, StringMark>>) : undefined;
   return (
     <div className={stack ? 'flex flex-col items-center gap-1' : 'flex flex-row items-start gap-4'}>
       <ChordDiagram shape={shape} width={width} name={name} strum fretNumbers strings={marks} sweep={own ?? pulse} onString={canHear ? hearString : undefined} />

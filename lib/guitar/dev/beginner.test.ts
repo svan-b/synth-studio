@@ -174,7 +174,7 @@ function takeLesson(id: string, hands: Hands, d: Diary): void {
       if (r) state().noteHands(r.changes);
     } else if (step.kind === 'band') {
       const song = getSong(step.music.song);
-      const place = { ...bandStart({ plain: plainStrum(song), fit: songFit(song.id, state().hands) }), ...(step.way && { way: step.way }), ...(step.tempoPct && { pct: step.tempoPct }) };
+      const place = { ...bandStart({ plain: plainStrum(song), fit: songFit(song.id, state().hands), way: step.way }), ...(step.tempoPct && { pct: step.tempoPct }) };
       const bpm = (song.tempo * place.pct) / 100;
       const share = playAlong(roomFor(songScore(song.id, place.way), state().hands, bpm), hands, bpm);
       d.band.push(share);

@@ -1,3 +1,4 @@
+import { ROAD_SONGS } from './roads';
 import { SHELF_SONGS } from './shelves';
 import type { Song } from './types';
 
@@ -604,6 +605,8 @@ export const SONGS: Song[] = [
     study: true,
     note: 'Four bars of A7, two of D7, two of A7, then E7, D7, A7 and E7 to turn it round and start again.',
   },
+  // -------------------------------------------------- the four roads
+  ...ROAD_SONGS,
   // ------------------------------------------------- beyond the course
   ...SHELF_SONGS,
 ];

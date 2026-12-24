@@ -29,6 +29,17 @@ const FIRSTS: Record<string, string> = {
   'f-chord': 'Played a barre chord',
   blues: 'Played the blues',
   'your-song': 'Made up a song of your own',
+  'boom-chicka': 'Played the bass and the strum',
+  'quiet-strum': 'Put a drum in your strum',
+  'five-notes': 'Took your first solo',
+  'say-it-again': 'Played a blues solo',
+  'fifth-fret': 'Took a solo up the neck',
+  'steady-thumb': 'Kept a bass going with your thumb',
+  'tune-on-top': 'Played a tune over its own bass',
+  'a-piece-to-keep': 'Learned a piece to keep',
+  'power-chords': 'Played loud enough to be asked to stop',
+  'one-shape': 'Played four chords from one shape',
+  'any-key': 'Found three chords in any key',
 };
 
 /** Clean changes in a minute between two chords that are worth marking. */

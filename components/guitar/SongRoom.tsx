@@ -5,7 +5,7 @@ import { applaud } from '@/lib/guitar/audio/applause';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument } from '@/lib/guitar/audio/instrument';
-import { changeLoop, changeScore, getSong, songCapo, songChords, songInfoFor, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { changeLoop, changeScore, getSong, songCapo, songChords, songInfoFor, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import { notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
 import {
   applyResult,
@@ -32,7 +32,6 @@ import { deleteTake, exportTake, loadTake, playTake, saveTake } from '@/lib/guit
 import { sliceScore, type StrumWay } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import { readingMs, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
-import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { Yours } from './Poster';
 import { ActionBar, StageMessage, useFocus } from './Stage';

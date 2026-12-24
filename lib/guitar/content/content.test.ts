@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { chordPitchClasses, easyShape, fingerCount, fullShape, hasShape } from '../music/chords';
-import { changeRoom, parseChart, parseScore } from '../music/score';
+import { chordPitchClasses, easyShape, fingerCount, fullShape, hasShape, shapeFor } from '../music/chords';
+import { changeRoom, parseChart, parseScore, type ScoreSource } from '../music/score';
 import { changeSeconds, type HandLog } from '../learn/hands';
-import { allLessons, allSongs, allStages, changeLoop, changeScore, chordsKnown, getLesson, getSong, lessonForChord, lessonOrder, plainStrum, resolveMusic, setToHands, shelfOf, songChords, songInfo, songScore, strumShown } from './catalog';
+import { LAST_OF_COURSE, allLessons, allSongs, allStages, changeLoop, changeScore, chordsKnown, getLesson, getSong, lessonForChord, lessonOrder, lessonUnlocked, nextUp, plainStrum, resolveMusic, roads, setToHands, shelfOf, songBacking, songChords, songInfo, songScore, strumShown } from './catalog';
 import { NOT_USED, PRINCIPLES, TIPS } from './method';
 import type { Music, Step } from './types';
 
 const order = lessonOrder();
 const lessonIndex = (id: string) => order.indexOf(id);
+/**
+ * Has one lesson been done by the end of another? The course goes in order.
+ * The roads after it can be taken in any order, so a lesson on one of them can
+ * count on the course and on its own road, and on no other.
+ */
+const doneBy = (l: string, id: string) => lessonIndex(l) <= lessonIndex(id) && (getLesson(l).stage <= LAST_OF_COURSE || getLesson(l).stage === getLesson(id).stage);
 /** Chords known once a lesson is done. */
-const knownAfter = (id: string) => chordsKnown((l) => lessonIndex(l) <= lessonIndex(id));
+const knownAfter = (id: string) => chordsKnown((l) => doneBy(l, id));
 
 function chordsOfMusic(m: Music): string[] {
   const s = resolveMusic(m);
@@ -74,13 +80,41 @@ describe('the songbook', () => {
 
   it('keeps every melody of the course in the first position, with each finger on its own fret', () => {
     // Pieces on the other shelves may climb the neck, with the string written for each note that does.
-    for (const s of allSongs().filter((x) => x.kind === 'melody' && shelfOf(x) === 'course')) {
+    for (const s of allSongs().filter((x) => x.kind === 'melody' && shelfOf(x) === 'course' && x.stage <= LAST_OF_COURSE)) {
       for (const e of songScore(s.id).events) {
         if (e.kind !== 'note') continue;
         expect(e.place.fret, `${s.id} note ${e.midi}`).toBeLessThanOrEqual(4);
         if (e.finger !== undefined && e.place.fret > 0) expect(e.finger, `${s.id} note ${e.midi}`).toBe(e.place.fret);
         if (e.place.fret === 0) expect(e.finger ?? 0, `${s.id} open note ${e.midi}`).toBe(0);
       }
+    }
+  });
+
+  it('says which finger to use wherever a road goes above the fourth fret', () => {
+    for (const s of allSongs().filter((x) => x.kind === 'melody' && shelfOf(x) === 'course' && x.stage > LAST_OF_COURSE)) {
+      for (const e of songScore(s.id).events) {
+        if (e.kind !== 'note' || e.chord) continue;
+        expect(e.place.fret, `${s.id} note ${e.midi}`).toBeLessThanOrEqual(9);
+        if (e.place.fret > 4) expect(e.finger, `${s.id} note ${e.midi}`).toBeGreaterThan(0);
+        if (e.place.fret === 0) expect(e.finger ?? 0, `${s.id} open note ${e.midi}`).toBe(0);
+      }
+    }
+  });
+
+  it('gives the band the right number of bars under a tune, and chords that fit it', () => {
+    for (const s of allSongs().filter((x) => x.kind === 'melody' && x.backing)) {
+      const line = songScore(s.id);
+      const back = songBacking(s)!;
+      const pickup = line.pickup > 0 ? 1 : 0;
+      expect(back.measureCount, s.id).toBe(line.measureCount - pickup);
+      const from = pickup ? line.measureStarts[1] : 0;
+      const down = line.steps.filter((st) => st.notes.length > 0 && st.start >= from - 1e-6 && Math.abs(st.start - from - Math.round(st.start - from)) < 1e-6);
+      const fits = down.filter((st) => {
+        const c = back.chords.find((x) => st.start - from >= x.start - 1e-6 && st.start - from < x.start + x.beats - 1e-6);
+        return c && st.notes.some((n) => chordPitchClasses(c.symbol).includes(n.midi % 12));
+      });
+      // A dance from another shelf may lean on the note beside the chord's, bar after bar.
+      expect(fits.length / down.length, s.id).toBeGreaterThan(shelfOf(s) === 'course' ? 0.6 : 0.45);
     }
   });
 
@@ -194,6 +228,20 @@ describe('the course', () => {
         if (step.kind === 'quiz' && step.hear) expect(() => resolveMusic(step.hear!)).not.toThrow();
         if (step.kind === 'echo') for (const m of step.motifs) expect(() => parseScore({ line: m }), `${l.id}`).not.toThrow();
         if (step.kind === 'quiz') expect(step.answer).toBeLessThan(step.choices.length);
+        if (step.kind === 'solo') {
+          for (const c of step.round) expect(hasShape(c), `${l.id}, ${c}`).toBe(true);
+          expect(step.bpm, l.id).toBeGreaterThanOrEqual(60);
+        }
+        if (step.kind === 'changes') expect(changeScore(step.from, step.to, step.times, 60, { variants: step.variants }).steps, l.id).toHaveLength(step.times + 1);
+        if (step.kind === 'say' && step.figure?.kind === 'tab') expect(() => parseScore((step.figure as { music: ScoreSource }).music), `${l.id}, ${step.title}`).not.toThrow();
+        // A shape asked for by name is one there is.
+        const named: Array<[string, string]> = [];
+        if (step.kind === 'strings' && step.variant) named.push([step.chord, step.variant]);
+        if (step.kind === 'changes') named.push(...Object.entries(step.variants ?? {}));
+        if (step.kind === 'play' && !('song' in step.music)) named.push(...Object.entries(step.music.variants ?? {}));
+        if (step.kind === 'say' && step.figure?.kind === 'chord' && step.figure.variant) named.push([step.figure.chord, step.figure.variant]);
+        if (step.kind === 'say' && step.figure?.kind === 'chords') named.push(...Object.entries(step.figure.variants ?? {}));
+        for (const [chord, variant] of named) if (!['full', 'small', 'open'].includes(variant)) expect(shapeFor(chord, variant).variant, `${l.id}, ${chord} as ${variant}`).toBe(variant);
       }
     }
   });
@@ -239,9 +287,69 @@ describe('the course', () => {
         // The whole song, not a piece of it, and one that this lesson or an earlier one has brought.
         expect(s.music.from ?? s.music.to, `${l.id}, ${s.music.song}`).toBeUndefined();
         const from = allLessons().find((x) => x.songs?.includes(s.music.song));
-        expect(from && lessonIndex(from.id) <= lessonIndex(l.id), `${l.id} plays ${s.music.song}`).toBe(true);
+        expect(from && doneBy(from.id, l.id), `${l.id} plays ${s.music.song}`).toBe(true);
+        // The band has something to play under it.
+        const song = getSong(s.music.song);
+        expect(Boolean(song.chart ?? song.backing), `${l.id} plays ${s.music.song}`).toBe(true);
       }
     }
+  });
+
+  it('ends every road in music of the learner\'s own making', () => {
+    expect(roads().map((r) => r.id)).toEqual([7, 8, 9, 10]);
+    for (const road of roads()) {
+      for (const id of road.lessons) {
+        const kinds = getLesson(id).steps.map((s) => s.kind);
+        expect(kinds.some((k) => k === 'band' || k === 'solo' || k === 'jam' || k === 'play'), id).toBe(true);
+        // No lesson is a page after page of reading: something is played within three steps, and again within every three after it.
+        let reading = 0;
+        for (const k of kinds) {
+          reading = k === 'say' || k === 'check' || k === 'quiz' ? reading + 1 : 0;
+          expect(reading, id).toBeLessThanOrEqual(2);
+        }
+      }
+    }
+  });
+});
+
+describe('the four roads', () => {
+  const core = allStages()
+    .filter((s) => s.id <= LAST_OF_COURSE)
+    .flatMap((s) => s.lessons);
+  const last = core[core.length - 1];
+
+  it('open together once the course is done, and not before', () => {
+    const almost = new Set(core.slice(0, -1));
+    for (const r of roads()) expect(lessonUnlocked(r.lessons[0], (id) => almost.has(id)), r.title).toBe(false);
+    expect(lessonUnlocked(last, (id) => almost.has(id))).toBe(true);
+    const all = new Set(core);
+    for (const r of roads()) {
+      expect(lessonUnlocked(r.lessons[0], (id) => all.has(id)), r.title).toBe(true);
+      // And within a road, one lesson after another.
+      expect(lessonUnlocked(r.lessons[1], (id) => all.has(id)), r.title).toBe(false);
+    }
+  });
+
+  it('are taken one at a time: the plan stays on the one begun last', () => {
+    const [records, solo, alone] = roads();
+    const done = new Set(core);
+    expect(nextUp((id) => id !== last && done.has(id))).toBe(last);
+    // Nothing begun: the first of them.
+    expect(nextUp((id) => done.has(id))).toBe(records.lessons[0]);
+    done.add(solo.lessons[0]);
+    const days: Record<string, string> = { [solo.lessons[0]]: '2026-12-01' };
+    const touched = (id: string) => days[id] ?? '';
+    expect(nextUp((id) => done.has(id), touched)).toBe(solo.lessons[1]);
+    // Another begun after it is the one to go on with, even part way through its first lesson.
+    days[alone.lessons[0]] = '2026-12-05';
+    expect(nextUp((id) => done.has(id), touched)).toBe(alone.lessons[0]);
+    // A road walked to its end leads back to the one left waiting, and then to the ones not begun.
+    alone.lessons.forEach((id) => done.add(id));
+    expect(nextUp((id) => done.has(id), touched)).toBe(solo.lessons[1]);
+    solo.lessons.forEach((id) => done.add(id));
+    expect(nextUp((id) => done.has(id), touched)).toBe(records.lessons[0]);
+    roads().forEach((r) => r.lessons.forEach((id) => done.add(id)));
+    expect(nextUp((id) => done.has(id), touched)).toBeNull();
   });
 });
 
@@ -260,10 +368,12 @@ describe('music set to the hands that play it', () => {
       for (const step of l.steps as Step[]) {
         if (step.kind !== 'play' || (step.mode ?? 'tempo') !== 'tempo') continue;
         const pct = step.tempoPct ?? 100;
-        const set = setToHands(step.music, pct, slow, step.way);
+        const set = setToHands(step.music, pct, slow, step.way, step.keep);
         const at = `${l.id}, ${set.way} at ${set.pct}`;
         expect(set.pct, at).toBeLessThanOrEqual(pct);
         expect(set.pct, at).toBeGreaterThanOrEqual(Math.min(pct, 50));
+        // A strum that is what the lesson is about is never thinned out.
+        if (step.keep) expect(set.way, at).toBe(step.way ?? 'song');
         // Never more of the strum than the lesson asks for.
         if (step.way === 'bar') expect(set.way, at).toBe('bar');
         if (step.way === 'beat') expect(set.way, at).not.toBe('song');
@@ -272,8 +382,10 @@ describe('music set to the hands that play it', () => {
         // Most of its changes can be made in the time there is, by hands that have never made them. Where they cannot, it is as gentle as it goes.
         const beat = 60 / ((set.score.tempo * set.pct) / 100);
         const rooms = changeRoom(set.score);
-        const made = rooms.filter((c) => c.beats * beat >= changeSeconds(slow, c.from, c.to) * 0.94).length;
-        if (rooms.length > 0 && set.way !== 'bar') expect(made / rooms.length, at).toBeGreaterThanOrEqual(0.5);
+        const made = rooms.filter((c) => c.beats * beat >= changeSeconds(slow, c.from, c.to, c.held) * 0.94).length;
+        if (rooms.length > 0 && set.way !== 'bar' && !step.keep) expect(made / rooms.length, at).toBeGreaterThanOrEqual(0.5);
+        // Kept as it is, it still leaves the two beats before a change free.
+        if (step.keep && rooms.length > 0) expect(Math.min(...rooms.map((c) => c.beats)), at).toBeGreaterThanOrEqual(2);
       }
     }
   });

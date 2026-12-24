@@ -160,6 +160,9 @@ describe('how much to play with the band', () => {
     expect(bandStart({ fit: fit(95, 50) })).toEqual({ way: 'bar', pct: 90 });
     expect(bandStart({ fit: fit(80, 40) })).toEqual({ way: 'bar', pct: 75 });
     expect(bandStart({ fit: fit(40, 20) })).toEqual({ way: 'bar', pct: 60 });
+    // Fresh from the lesson that taught it, the song's own strum is kept, and slowed for hands that need it.
+    expect(bandStart({ fit: { ...fit(150, 80), song: 120 }, way: 'song' })).toEqual({ way: 'song', pct: 75 });
+    expect(bandStart({ fit: { ...fit(80, 40), song: 45 }, way: 'song' })).toEqual({ way: 'song', pct: 60 });
   });
 
   it('goes from one strum a bar to every beat to the song as it is strummed, and only then up in speed', () => {

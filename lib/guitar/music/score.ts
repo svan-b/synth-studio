@@ -679,7 +679,7 @@ export function changeSteps(score: Score): Step[] {
 }
 
 /** The chord a step belongs to: the one strummed, or the one a bass note was taken from. */
-function chordOf(step: Step): string | null {
+export function chordOf(step: Step): string | null {
   return step.strum?.chord ?? step.notes[0]?.chord ?? null;
 }
 

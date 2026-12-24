@@ -123,6 +123,13 @@ export function songTune(song: Song): Score | null {
   return raised(parseScore({ line: song.melody, time: song.time, tempo: song.tempo, pickup: song.pickup }), capos[song.id] ?? 0);
 }
 
+/** The tune of a song, to play over its chords, when the passage played is the whole song. */
+export function songMelody(songId: string | null, score: Score): Score | null {
+  const song = songId ? getSong(songId) : null;
+  if (!song?.melody || score.measureOffset !== 0 || score.measureCount !== resolveMusic({ song: song.id }).measureCount) return null;
+  return songTune(song);
+}
+
 /** The strum pattern for a way of strumming a song. */
 export function strumFor(song: Pick<Song, 'time' | 'strum'>, way: StrumWay): string | undefined {
   return way === 'bar' ? ONE_A_BAR : way === 'beat' ? simpleStrum(song.time) : song.strum;
@@ -246,21 +253,24 @@ export interface SetToHands {
  * A lesson's music with a beat, set to these hands. It is played as written
  * where they can keep up with it, and slower where they cannot. Where slower
  * is not enough, there is less of the strum: one on each beat, and then one a
- * bar, which leaves the rest of the bar to change chord.
+ * bar, which leaves the rest of the bar to change chord. A strum to `keep` is
+ * what the lesson is about, so it is only ever slowed.
  */
-export function setToHands(music: Music, pct: number, hands: HandLog, way: StrumWay = 'song'): SetToHands {
+export function setToHands(music: Music, pct: number, hands: HandLog, way: StrumWay = 'song', keep = false): SetToHands {
   const written = thinned(music, way);
   if (written.kind !== 'strum') return { score: written, way, pct };
   const pulse = written.tempo / pulseBeats(written.time);
   const least = Math.min(80, Math.max(50, Math.ceil((40 / pulse) * 20) * 5));
-  const ways: StrumWay[] = way === 'song' ? ['song', 'beat', 'bar'] : way === 'beat' ? ['beat', 'bar'] : ['bar'];
+  const ways: StrumWay[] = keep ? [way] : way === 'song' ? ['song', 'beat', 'bar'] : way === 'beat' ? ['beat', 'bar'] : ['bar'];
   for (const w of ways) {
     const score = thinned(music, w);
     const fit = (fitBpm(score, hands) / score.tempo) * 100;
     const at = fit >= pct * 0.95 ? pct : fit >= least ? Math.min(pct, Math.max(least, Math.floor(fit / 5) * 5)) : null;
     if (at !== null) return { score: roomFor(score, hands, (score.tempo * at) / 100), way: w, pct: at };
   }
-  return { score: thinned(music, 'bar'), way: 'bar', pct: Math.min(pct, least) };
+  const slowest = Math.min(pct, least);
+  if (keep) return { score: roomFor(written, hands, (written.tempo * slowest) / 100), way, pct: slowest };
+  return { score: thinned(music, 'bar'), way: 'bar', pct: slowest };
 }
 
 /** What a change taken out of a song keeps of it: the shapes its chords are played with, and the capo they sound above. */
