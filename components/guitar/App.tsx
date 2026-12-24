@@ -18,6 +18,7 @@ import LessonPlayer from './LessonPlayer';
 import Onboarding, { PlanAhead } from './Onboarding';
 import { TodayScreen, headline } from './Home';
 import { JamScreen } from './Jam';
+import JamRoom from './JamRoom';
 import { LearnScreen } from './Learn';
 import { CreditsScreen, MethodScreen, SettingsScreen, type Activity, type View } from './Screens';
 import { Poster, PosterTitle } from './Poster';
@@ -440,6 +441,7 @@ export default function App() {
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} opened={activity.opened} onClose={close} />}
       {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
       {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} set={activity.set} onClose={close} />}
+      {activity?.kind === 'jam' && <JamRoom key={activity.start} start={activity.start} onClose={close} />}
       {activity?.kind === 'bring' && <BringSong onClose={close} onKept={(id) => setActivity({ kind: 'band', id })} />}
       {activity?.kind === 'edit' && (
         <SongEditor

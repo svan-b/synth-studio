@@ -34,6 +34,8 @@ export type Activity =
   | { kind: 'drill'; id: DrillKind }
   /** A song played along with the band, with nobody listening, or a set of them. */
   | { kind: 'band'; id: string; set?: string[] }
+  /** A band that joins in: on what it hears, on chords chosen by touch, or on the round of a song, by its id. */
+  | { kind: 'jam'; start: string }
   /** A piece played round and round, a little faster each clean time. */
   | { kind: 'loop'; id: string }
   /** Writing in a song of the learner's own, or changing one. */

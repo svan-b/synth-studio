@@ -11,6 +11,7 @@
 import { CHORD_CLASSES, earWeights, hearChords, type Weights } from '../ear/net';
 import { chromaOf, toEarRate, type Pace } from '../ear/chroma';
 import { guitar } from '../audio/engine';
+import { speaking } from '../audio/speech';
 import { strikeBus, type StrikeInput } from '../input/bus';
 import { listener } from '../input/listen';
 import { CHORDS, chordSpans, findRound, type HeardRound, type Prior, type Span, type Struck } from './round';
@@ -121,7 +122,8 @@ export class JamEar {
   }
 
   private take(s: StrikeInput): void {
-    if (!this.running || s.strength < SOFT || s.chroma.length !== 12) return;
+    // The app's own voice is not somebody playing.
+    if (!this.running || s.strength < SOFT || s.chroma.length !== 12 || speaking()) return;
     const last = this.strums[this.strums.length - 1];
     if (last && s.time - last.time < SAME) return;
     // After a long silence it is a new try.

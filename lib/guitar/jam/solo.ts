@@ -64,7 +64,7 @@ export function restOn(notes: SafeNote[], chord: string): SafeNote[] {
 
 // --------------------------------------------------------------- phrases
 
-/** Rhythms two bars long, one character for each half beat: x a note, - the note held, . a rest. Each leaves room at the end to breathe. */
+/** Rhythms two bars long, by quarter notes to the bar, one character for each half of one: x a note, - the note held, . a rest. Each leaves room at the end to breathe. */
 const RHYTHMS: Record<3 | 4, string[]> = {
   4: [
     'x-x-x---x---....',

@@ -5,20 +5,36 @@
  * bar, but nearly every round is a chord to a bar and is shown that way.
  */
 
+import type { Song } from '../content/types';
+import { barsOf } from '../learn/mysongs';
 import { isSmall } from '../music/chords';
 import { keyOfChords, keyPlace, nameAt, pitchOf, spell } from '../music/keys';
+import type { TimeSig } from '../music/theory';
 import type { Feel } from '../audio/band';
 
 export interface Round {
   /** The chord on each beat of one time round. */
   chords: string[];
-  /** Beats to a bar. */
-  per: 3 | 4;
+  /** Beats to a bar. Six are the quick ones of six eight, two to a quarter note. */
+  per: 3 | 4 | 6;
+  /** Quarter notes a minute. */
   bpm: number;
 }
 
 /** The longest a round can be, in bars. */
 export const LONGEST_ROUND = 16;
+
+export function timeOf(round: Round): TimeSig {
+  return round.per === 6 ? [6, 8] : [round.per, 4];
+}
+
+/** Quarter notes to one beat of the round, and to a bar of it. */
+export function beatOf(round: Round): number {
+  return round.per === 6 ? 0.5 : 1;
+}
+export function barOf(round: Round): number {
+  return round.per * beatOf(round);
+}
 
 /** A chord as the ear counts it, majors from A and then minors, from its name. Sevenths and the rest count as the plain chord they are built on. */
 export function earOf(chord: string): number {
@@ -35,6 +51,27 @@ export function namesOf(heard: number[]): string[] {
   return heard.map((c) => spell((c % 12) + 9, c >= 12, place) + (c >= 12 ? 'm' : ''));
 }
 
+/**
+ * The chords somebody has played so far, in rows, so that the second time
+ * round comes to stand under the first. `whole` says the first chord has come
+ * back and everything since has followed the first time round. Only the last
+ * two rows are given.
+ */
+export function rowsOf(chords: string[]): { rows: string[][]; whole: boolean } {
+  const n = chords.length;
+  let long = 0;
+  for (let p = 2; p < n; p++) {
+    if (chords.every((c, i) => i < p || c === chords[i - p])) {
+      long = p;
+      break;
+    }
+  }
+  const across = long || 6;
+  const rows: string[][] = [];
+  for (let i = 0; i < n; i += across) rows.push(chords.slice(i, i + across));
+  return { rows: rows.slice(-2), whole: long > 0 };
+}
+
 export function barsIn(round: Round): string[][] {
   const out: string[][] = [];
   for (let i = 0; i < round.chords.length; i += round.per) out.push(round.chords.slice(i, i + round.per));
@@ -46,10 +83,15 @@ export function saidOnce(bar: string[]): string[] {
   return bar.filter((c, i) => i === 0 || c !== bar[i - 1]);
 }
 
-/** A round as a chart: a chord to a bar, or one for each beat where a bar has more. */
+/** A round as a chart: a chord to a bar, or one for each counted beat where a bar has more. */
 export function chartOfRound(round: Round): string {
   return barsIn(round)
-    .map((bar) => (saidOnce(bar).length === 1 ? bar[0] : bar.map((c, i) => (i > 0 && c === bar[i - 1] ? '.' : c)).join(' ')))
+    .map((bar) => {
+      if (saidOnce(bar).length === 1) return bar[0];
+      // Six eight is counted in two.
+      const counted = round.per === 6 ? [bar[0], bar[3]] : bar;
+      return counted.map((c, i) => (i > 0 && c === counted[i - 1] ? '.' : c)).join(' ');
+    })
     .join(' | ');
 }
 
@@ -59,8 +101,38 @@ export function chordsIn(round: Round): string[] {
 }
 
 /** A round of a chord to a bar. */
-export function roundOf(bars: string[], per: 3 | 4, bpm: number): Round {
+export function roundOf(bars: string[], per: Round['per'], bpm: number): Round {
   return { chords: bars.flatMap((c) => new Array<string>(per).fill(c)), per, bpm };
+}
+
+/**
+ * The round a song goes round in, for a song that is one, or null for one that
+ * is a tune or in a time the band has no round for. A jam is written out a few
+ * times over with an ending, so this finds what comes back, and lets the last
+ * bars go another way.
+ */
+export function roundOfSong(song: Song): Round | null {
+  if (song.kind !== 'strum' || !song.chart) return null;
+  const [top, under] = song.time;
+  const per = top === 6 && under === 8 ? 6 : under === 4 && (top === 3 || top === 4) ? top : null;
+  if (per === null) return null;
+  let last = '';
+  const bars = barsOf(song.chart, song.time).map((bar) => {
+    const full = bar.map((c) => (last = c === '.' || c === '' ? last : c));
+    return per === 6 ? full.flatMap((c) => [c, c, c]) : full;
+  });
+  if (bars.length === 0 || bars.some((b) => b.length !== per || b.includes(''))) return null;
+  const said = bars.map((b) => b.join(' '));
+  const n = bars.length;
+  let round = n;
+  for (let p = 1; p * 2 <= n; p++) {
+    if (said.every((b, i) => i >= n - Math.floor(p / 2) || b === said[i % p])) {
+      round = p;
+      break;
+    }
+  }
+  if (round > LONGEST_ROUND) return null;
+  return { chords: bars.slice(0, round).flat(), per, bpm: song.tempo };
 }
 
 /** The same round with one bar's chord changed, for one that was heard wrong. Where the same chord was heard in other bars it stays. */
@@ -74,6 +146,12 @@ export interface JamKey {
   minor: boolean;
   /** Where the major key with these notes lies on the line of fifths. */
   place: number;
+}
+
+/** The chord sounding so many quarter notes after the start of a bar of the round. */
+export function chordAt(round: Round, place: number, quarters: number): string {
+  const n = round.chords.length;
+  return round.chords[(((place * round.per + Math.floor(quarters / beatOf(round) + 1e-6)) % n) + n) % n];
 }
 
 /** The key a round is at home in. A round that starts on the minor chord of the family is taken to live there. */
@@ -104,6 +182,7 @@ export function isBlues(round: Round): boolean {
 
 /** A way of playing for the band to start with, from how the round goes and how fast. The player can change it with a tap. */
 export function feelOf(round: Round): Feel {
+  if (round.per === 6) return 'sixeight';
   if (round.per === 3) return 'waltz';
   if (isBlues(round)) return round.bpm > 118 ? 'rocknroll' : 'shuffle';
   if (round.bpm < 76) return 'ballad';
@@ -153,29 +232,3 @@ export function newIn(chords: string[], known: string[]): string[] {
 export function smallIn(chords: string[]): string[] {
   return Array.from(new Set(chords)).filter((c) => isSmall(c));
 }
-
-export interface ReadyRound {
-  id: string;
-  /** Said under the chords. */
-  about: string;
-  bars: string[];
-  per: 3 | 4;
-  bpm: number;
-  feel: Feel;
-}
-
-/** Rounds that belong to everyone. Each has been under more songs than anyone could count. */
-export const READY: ReadyRound[] = [
-  { id: 'em-d', about: 'Two chords, back and forth', bars: ['Em', 'D'], per: 4, bpm: 92, feel: 'folk' },
-  { id: 'g-c', about: 'Two chords, wide open', bars: ['G', 'G', 'C', 'C'], per: 4, bpm: 88, feel: 'rock' },
-  { id: 'g-d-em-c', about: 'The four chords of pop', bars: ['G', 'D', 'Em', 'C'], per: 4, bpm: 96, feel: 'ballad' },
-  { id: 'em-c-g-d', about: 'The same four, from the dark side', bars: ['Em', 'C', 'G', 'D'], per: 4, bpm: 108, feel: 'rock' },
-  { id: 'g-em-c-d', about: 'The fifties', bars: ['G', 'Em', 'C', 'D'], per: 4, bpm: 104, feel: 'motown' },
-  { id: 'd-c-g', about: 'Rock, three chords', bars: ['D', 'C', 'G', 'G'], per: 4, bpm: 104, feel: 'rock' },
-  { id: 'a-d-e', about: 'Rock and roll', bars: ['A', 'D', 'E', 'E'], per: 4, bpm: 126, feel: 'rocknroll' },
-  { id: 'blues-a', about: 'Twelve bar blues in A', bars: ['A7', 'A7', 'A7', 'A7', 'D7', 'D7', 'A7', 'A7', 'E7', 'D7', 'A7', 'A7'], per: 4, bpm: 92, feel: 'shuffle' },
-  { id: 'c-am-f-g', about: 'A slow waltz', bars: ['C', 'Am', 'F', 'G'], per: 3, bpm: 96, feel: 'waltz' },
-  { id: 'am-g-f-e', about: 'The road to Spain', bars: ['Am', 'G', 'F', 'E'], per: 4, bpm: 104, feel: 'latin' },
-  { id: 'g-c-reggae', about: 'Sun and sand', bars: ['G', 'C', 'D', 'C'], per: 4, bpm: 78, feel: 'reggae' },
-  { id: 'dm-g-c-a', about: 'Round in fifths', bars: ['Dm', 'G', 'C', 'Am'], per: 4, bpm: 84, feel: 'ballad' },
-];

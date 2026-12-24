@@ -10,12 +10,12 @@
  * all land together on the first chord of the round.
  */
 
-import { arrange, band, bandEvents, feelsFor, swung, type Feel } from '../audio/band';
+import { arrange, band, bandBus, bandEvents, feelsFor, swung, type BandVoice, type Feel } from '../audio/band';
 import { guitar } from '../audio/engine';
 import { playStep, type TimedEvent } from '../audio/transport';
 import { parseScore, type Score } from '../music/score';
-import type { StringNo } from '../music/theory';
-import { chartOfRound, type Round } from './chords';
+import { pulseBeats, type StringNo } from '../music/theory';
+import { barOf, beatOf, chartOfRound, timeOf, type Round } from './chords';
 
 /** How far ahead sounds are handed over, in seconds, and how often that is looked to. */
 const AHEAD = 0.16;
@@ -37,14 +37,14 @@ export interface Now {
   bar: number;
   /** Which bar of the round this is, from 0. */
   place: number;
-  /** Beats into the bar, with the part of the beat gone by. */
+  /** Beats into the bar, as the round counts them, with the part of the beat gone by. */
   beat: number;
   chord: string;
   /** The next different chord, and the beats until it comes. */
   next: { chord: string; beats: number } | null;
 }
 
-/** What the guitar in the band strums, for each way of playing, where the player has asked for one. */
+/** What the guitar in the band strums, for each way of playing. */
 const STRUMS: Partial<Record<Feel, string>> = {
   rock: 'D.DUD.DU',
   ballad: 'D...D.DU',
@@ -55,15 +55,44 @@ const STRUMS: Partial<Record<Feel, string>> = {
   reggae: '..U...U.',
   rocknroll: 'D.DUD.DU',
   motown: '..D...D.',
+  waltz: 'B.D.D.',
+  sixeight: 'D.DD.D',
 };
 
+/** One sound of the band, by the beat it falls on in a cycle. */
+interface Sound extends TimedEvent {
+  voice: BandVoice | 'guitar';
+}
+
+/** The voices of a drummer who is only keeping time until everyone is ready. */
+const TIME: Array<BandVoice | 'guitar'> = ['hat', 'openhat', 'shaker', 'ride', 'rim', 'guitar'];
+
+/** Beats of clicking before the drummer starts, at the least, for the player to find the beat in. */
+const FIND_IT = 2;
+
+/**
+ * How to come in on somebody who is already playing. `bar` is the audio time
+ * and the place in the round of a bar of theirs, and `now` is when the band is
+ * free to make a sound. The drummer starts at the next bar line that leaves
+ * room to find the beat, and everybody else at the top of the round, or at the
+ * next line of four where a round is long.
+ */
+export function wayIn(round: Round, bar: { time: number; place: number }, now: number): { at: number; place: number; sticks: number; full: number } {
+  const spb = 60 / round.bpm;
+  const long = barOf(round) * spb;
+  const bars = round.chords.length / round.per;
+  const k = Math.ceil((now + FIND_IT * spb - bar.time) / long - 1e-6);
+  const place = (((bar.place + k) % bars) + bars) % bars;
+  const line = bars >= 8 && bars % 4 === 0 ? 4 : bars;
+  return { at: bar.time + k * long, place, sticks: now, full: (line - (place % line)) % line };
+}
+
 interface BarPlan {
-  /** Counted from the bar the band came in on. */
+  /** Counted from the bar the drummer came in on. */
   bar: number;
   place: number;
   at: number;
   spb: number;
-  chords: string[];
 }
 
 export interface JamBandOptions {
@@ -87,18 +116,25 @@ export class JamBand {
   private nextAt = 0;
   private nextBar = 0;
   private first = 0;
+  /** The bar at which all of them are in, counted from the first. The drummer keeps time until then. */
+  private full = 0;
   private spb: number;
-  private made = new Map<string, TimedEvent[]>();
+  private made = new Map<string, Sound[]>();
   private score: Score | null = null;
   private ending = false;
   private landed = Infinity;
-  private later: Array<ReturnType<typeof setTimeout>> = [];
+  private later = new Set<ReturnType<typeof setTimeout>>();
   running = false;
 
   constructor(round: Round, opts: JamBandOptions) {
     this.round = round;
     this.opts = { ...opts };
     this.spb = 60 / round.bpm;
+  }
+
+  /** Quarter notes to a bar. */
+  private get bar(): number {
+    return barOf(this.round);
   }
 
   get bars(): number {
@@ -117,28 +153,31 @@ export class JamBand {
    * Come in. `at` is the audio time of the first bar, `place` the bar of the
    * round it is, and the sticks click every beat from `sticks` until then.
    * Left out, the sticks count one bar and the round starts from the top.
+   * With `full`, only the drummer keeps time for that many bars, lightly, and
+   * then everybody comes in at once.
    */
-  start(o: { at?: number; place?: number; sticks?: number } = {}): void {
+  start(o: { at?: number; place?: number; sticks?: number; full?: number } = {}): void {
     this.stop();
     this.running = true;
     this.ending = false;
     this.landed = Infinity;
-    const { per } = this.round;
     this.spb = 60 / this.round.bpm;
-    const at = o.at ?? guitar.now() + 0.2 + per * this.spb;
-    const from = Math.max(guitar.now() + 0.03, o.sticks ?? at - per * this.spb - 0.01);
+    const long = this.bar * this.spb;
+    const at = o.at ?? guitar.now() + 0.2 + long;
+    const from = Math.max(guitar.now() + 0.03, o.sticks ?? at - long - 0.01);
     this.first = o.place ?? 0;
+    this.full = o.full ?? 0;
     this.nextAt = at;
     this.nextBar = 0;
+    const click = pulseBeats(timeOf(this.round));
+    const clicks = Math.round(this.bar / click);
     for (let k = 1; k <= 64; k++) {
-      const when = at - k * this.spb;
+      const when = at - k * click * this.spb;
       if (when < from) break;
-      this.put(when, (t) => band.play('stick', t, k % per === 0 ? 0.9 : 0.72));
+      this.put(when, (t) => band.play('stick', t, k % clicks === 0 ? 0.9 : 0.72));
     }
     // The bars counted in are known too, so the screen can count with them.
-    for (let b = -1; b >= -8 && at + b * per * this.spb > from - per * this.spb; b--) this.plans.unshift({ bar: b, place: -1, at: at + b * per * this.spb, spb: this.spb, chords: this.barOf(this.first) });
-    // A crash to say they are here, wherever in the round it is.
-    if (this.first > 0) this.put(at, (t) => band.play('crash', t, 0.8));
+    for (let b = -1; b >= -8 && at + b * long > from - long; b--) this.plans.unshift({ bar: b, place: -1, at: at + b * long, spb: this.spb });
     this.tick();
     this.timer = setInterval(() => this.tick(), EVERY_MS);
   }
@@ -174,7 +213,7 @@ export class JamBand {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.later.forEach((t) => clearTimeout(t));
-    this.later = [];
+    this.later.clear();
     if (this.running) {
       band.stop();
       guitar.stopAll();
@@ -185,12 +224,17 @@ export class JamBand {
     this.made.clear();
   }
 
+  /** Bars gone by since everybody came in, or less than 0 while the drummer is still alone. */
+  private get into(): number {
+    return this.nextBar - this.full;
+  }
+
   /** Where the music is. */
   where(time: number = guitar.now()): Now | null {
     const plan = this.plans.filter((p) => p.at <= time + 0.01).pop() ?? this.plans[0];
     if (!plan || time >= this.landed) return null;
     const { per, chords } = this.round;
-    const beat = Math.min(per - 0.001, Math.max(0, (time - plan.at) / plan.spb));
+    const beat = Math.min(per - 0.001, Math.max(0, (time - plan.at) / (plan.spb * beatOf(this.round))));
     const n = chords.length;
     // While the sticks count, the chord shown is the one they come in on, still to come.
     if (plan.bar < 0) return { bar: plan.bar, place: this.first, beat, chord: chords[(this.first * per) % n], next: null };
@@ -207,11 +251,6 @@ export class JamBand {
 
   // ----------------------------------------------------------- bar by bar
 
-  private barOf(place: number): string[] {
-    const { per, chords } = this.round;
-    return chords.slice(place * per, (place + 1) * per);
-  }
-
   private put(when: number, run: (when: number) => void): void {
     this.waiting.push({ when, run });
   }
@@ -221,62 +260,77 @@ export class JamBand {
     return this.bars * Math.max(1, Math.round(PHRASE / this.bars));
   }
 
-  /** What the band plays over one phrase, in beats, for a way of playing. Kept, since it is asked for once a bar. */
-  private events(feel: Feel, pass: number): TimedEvent[] {
-    const { per } = this.round;
-    const key = `${feel}|${pass % 4}`;
+  /**
+   * What the band plays over one cycle, in beats, for a way of playing: a
+   * phrase with everything in it and then a lighter one, so that a long jam
+   * breathes. Kept, since it is asked for once a bar.
+   */
+  private sounds(feel: Feel, cycle: number): Sound[] {
+    const time = timeOf(this.round);
+    const key = `${feel}|${cycle % 4}`;
     const kept = this.made.get(key);
     if (kept) return kept;
-    if (!this.score) {
-      // One bar over, so that the bass knows where the last bar is going.
-      const line = chartOfRound(this.round);
-      const times = Math.round(this.phrase / this.bars);
-      this.score = parseScore({ time: [per, 4], tempo: this.round.bpm, chart: `${new Array<string>(times).fill(line).join(' | ')} | ${line.split(' | ')[0]}`, strum: per === 3 ? 'D.D.D.' : 'D.D.D.D.' });
+    const bars = 2 * this.phrase;
+    // One bar over, so that the bass knows where the last bar is going.
+    const line = chartOfRound(this.round);
+    const times = Math.round(bars / this.bars);
+    const chart = new Array<string>(times).fill(line).join(' | ');
+    this.score ??= parseScore({ time, tempo: this.round.bpm, chart: `${chart} | ${line.split(' | ')[0]}`, strum: STRUMS[feel] ?? 'D.DUD.DU' });
+    const parts = [
+      { name: 'Chorus', from: 1, to: this.phrase },
+      { name: 'Verse', from: this.phrase + 1, to: bars },
+    ];
+    const arr = arrange(this.score, { feel, parts, seed: cycle + 1 });
+    const out: Sound[] = bandEvents(arr, this.spb).map((e, i) => ({ ...e, voice: arr.hits[i].voice }));
+    const strummed = parseScore({ time, tempo: this.round.bpm, chart, strum: STRUMS[feel] ?? 'D.DUD.DU' });
+    for (const step of strummed.steps) {
+      out.push({
+        beat: arr.swing > 0 ? swung(step.start, arr.swing) : step.start,
+        voice: 'guitar',
+        run: (when) => {
+          if (this.opts.guitar) void playStep(step, when, this.spb, 0.5);
+          // The player at the end of the stage moves with it, whoever is holding the guitar.
+          bandBus.emit({ voice: 'guitar', when, velocity: 0.7 });
+        },
+      });
     }
-    const { score } = this;
-    const arr = arrange(score, { feel, parts: [{ name: 'Round', from: 1, to: this.phrase }], seed: pass + 1 });
-    const out = bandEvents(arr, this.spb);
-    if (this.opts.guitar) {
-      const strummed = parseScore({ time: [per, 4], tempo: this.round.bpm, chart: chartOfRound({ ...this.round, chords: this.spread() }), strum: per === 3 ? 'B.D.D.' : (STRUMS[feel] ?? 'D.DUD.DU') });
-      for (const step of strummed.steps) {
-        const lean = arr.swing > 0 ? swung(step.start, arr.swing) : step.start;
-        out.push({ beat: lean, run: (when) => void playStep(step, when, this.spb, 0.5) });
-      }
-    }
-    out.sort((a, b) => a.beat - b.beat);
+    out.sort((x, y) => x.beat - y.beat);
     this.made.set(key, out);
     return out;
   }
 
-  /** The chords of a whole phrase, a beat at a time. */
-  private spread(): string[] {
-    const times = Math.round(this.phrase / this.bars);
-    return new Array<string[]>(times).fill(this.round.chords).flat();
-  }
-
   private plan(): void {
-    const { per } = this.round;
+    const { bar: long } = this;
     const at = this.nextAt;
-    const count = this.first + this.nextBar;
-    const place = count % this.bars;
+    const place = (this.first + this.nextBar) % this.bars;
     // They land at the end of the round. In a long one, at the end of a line of four.
     const line = this.bars > 8 ? 4 : this.bars;
     if (this.ending && this.nextBar > 0 && place % line === 0) {
       this.land(at);
       return;
     }
-    const feels = feelsFor([per, 4]);
+    const feels = feelsFor(timeOf(this.round));
     const feel = feels.includes(this.opts.feel) ? this.opts.feel : feels[0];
-    const inPhrase = count % this.phrase;
-    const events = this.events(feel, Math.floor(count / this.phrase));
-    const closing = this.ending && (place + 1) % line === 0;
-    const from = inPhrase * per;
     const spb = this.spb;
-    for (const e of events) {
-      if (e.beat < from - 1e-6 || e.beat >= from + per - 1e-6) continue;
+    const alone = this.into < 0;
+    const cycle = 2 * this.phrase;
+    // Phrases are counted from the top of the round everybody came in on. Until then the drummer plays from the lighter one.
+    const since = this.into + ((this.first + this.full) % this.bars);
+    const sounds = this.sounds(feel, alone ? 0 : Math.floor(since / cycle));
+    const from = (alone ? this.phrase + place : since % cycle) * long;
+    const leads = alone && this.into === -1;
+    const closes = this.ending && (place + 1) % line === 0;
+    for (const e of sounds) {
+      if (e.beat < from - 1e-6 || e.beat >= from + long - 1e-6) continue;
+      const drum = e.voice !== 'bass' && e.voice !== 'guitar';
+      if (alone && !TIME.includes(e.voice)) continue;
+      // The drummer's hands are busy with the fill.
+      if ((leads || closes) && drum && e.voice !== 'kick' && e.beat - from >= long - FILL_BEATS - 1e-6) continue;
       this.put(at + (e.beat - from) * spb, e.run);
     }
-    if (closing) for (const [beat, voice, v] of FILL) if (beat < per) this.put(at + beat * spb, (t) => band.play(voice, t, v));
+    if (leads || closes) for (const [beat, voice, v] of FILL) this.put(at + (long - FILL_BEATS + beat) * spb, (t) => band.play(voice, t, v));
+    // A crash to say they are here, where the arrangement has none of its own.
+    if (this.into === 0 && since % this.phrase !== 0) this.put(at, (t) => band.play('crash', t, 0.8));
     const lead = this.opts.lead?.(this.nextBar, place) ?? [];
     for (const n of lead) {
       this.put(at + n.beat * spb, (t) => {
@@ -286,29 +340,36 @@ export class JamBand {
     }
     const bar = this.nextBar;
     this.put(at, (t) => this.tell(t, () => this.opts.onBar?.(bar, place)));
-    this.plans.push({ bar, place, at, spb, chords: this.barOf(place) });
+    this.plans.push({ bar, place, at, spb });
     if (this.plans.length > 24) this.plans.shift();
-    this.nextAt = at + per * spb;
+    this.nextAt = at + long * spb;
     this.nextBar++;
   }
 
   private tell(when: number, fn: () => void): void {
-    this.later.push(setTimeout(fn, Math.max(0, (when - guitar.now()) * 1000)));
-    if (this.later.length > 80) this.later.splice(0, 40);
+    const t = setTimeout(
+      () => {
+        this.later.delete(t);
+        fn();
+      },
+      Math.max(0, (when - guitar.now()) * 1000),
+    );
+    this.later.add(t);
   }
 
   private land(at: number): void {
     const chord = this.round.chords[0];
-    const { per } = this.round;
+    const time = timeOf(this.round);
+    const once = this.round.per === 4 ? 'D.......' : 'D.....';
     this.landed = at;
     // The bass lands on the note it has started every round from.
-    const home = arrange(parseScore({ time: [per, 4], tempo: this.round.bpm, chart: `${chord} | ${chord}`, strum: per === 3 ? 'D.....' : 'D.......' }), { feel: per === 3 ? 'waltz' : 'rock' }).hits.find((h) => h.voice === 'bass');
+    const home = arrange(parseScore({ time, tempo: this.round.bpm, chart: `${chord} | ${chord}`, strum: once }), { feel: feelsFor(time)[0] }).hits.find((h) => h.voice === 'bass');
     this.put(at, (t) => {
       band.play('kick', t, 1);
       band.play('crash', t, 0.95);
       if (home?.midi !== undefined) band.play('bass', t, 0.95, home.midi, 4 * this.spb);
       if (this.opts.guitar) {
-        const s = parseScore({ time: [per, 4], tempo: this.round.bpm, chart: chord, strum: per === 3 ? 'D.....' : 'D.......' });
+        const s = parseScore({ time, tempo: this.round.bpm, chart: chord, strum: once });
         void playStep(s.steps[0], t, this.spb, 0.7);
       }
       const ring = Math.max(2.4, 3 * this.spb);
@@ -342,10 +403,11 @@ export class JamBand {
   }
 }
 
-/** The drummer's way of saying that this is the last bar. */
+/** The drummer's way of saying that something is coming: the last beats of a bar, counted from where they start. */
+const FILL_BEATS = 2;
 const FILL: Array<[number, 'snare' | 'tom', number]> = [
-  [2, 'snare', 0.62],
-  [2.5, 'tom', 0.7],
-  [3, 'tom', 0.78],
-  [3.5, 'snare', 0.86],
+  [0, 'snare', 0.62],
+  [0.5, 'snare', 0.56],
+  [1, 'tom', 0.76],
+  [1.5, 'tom', 0.84],
 ];

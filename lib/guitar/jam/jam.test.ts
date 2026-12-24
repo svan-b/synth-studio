@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { band, type BandVoice } from '../audio/band';
 import { guitar } from '../audio/engine';
+import { JAMS } from '../content/shelves/jams';
 import { chordPitchClasses, hasShape } from '../music/chords';
-import { JamBand } from './band';
-import { HOMES, READY, barsIn, chartOfRound, chordsIn, earOf, familyOf, feelOf, isBlues, keyOf, namesOf, newIn, roundOf, saidOnce, sayKey, withBar } from './chords';
+import { JamBand, wayIn } from './band';
+import { HOMES, barsIn, chartOfRound, chordsIn, earOf, familyOf, feelOf, isBlues, keyOf, namesOf, chordAt, newIn, roundOf, roundOfSong, rowsOf, saidOnce, sayKey, withBar } from './chords';
+import { isOwnJam, jamTitle, songOfRound } from './keep';
 import { CHORDS, chordSpans, findRound, priorFor, type Struck } from './round';
 import { fiveNotes, phrase, restOn, safeNotes, turnOf } from './solo';
 
@@ -185,14 +187,51 @@ describe('rounds as a player reads them', () => {
     expect(newIn(['G', 'Bm', 'C'], ['G', 'C7'])).toEqual(['Bm']);
   });
 
-  it('has ready made rounds that can be played', () => {
-    for (const r of READY) {
-      const round = roundOf(r.bars, r.per, r.bpm);
-      expect(round.chords.length).toBe(r.bars.length * r.per);
-      for (const c of r.bars) expect(hasShape(c), c).toBe(true);
+  it('lays the second time round under the first', () => {
+    expect(rowsOf(['G'])).toEqual({ rows: [['G']], whole: false });
+    expect(rowsOf(['G', 'D', 'Em', 'C'])).toEqual({ rows: [['G', 'D', 'Em', 'C']], whole: false });
+    expect(rowsOf(['G', 'D', 'Em', 'C', 'G', 'D'])).toEqual({ rows: [['G', 'D', 'Em', 'C'], ['G', 'D']], whole: true });
+    expect(rowsOf(['G', 'C', 'G', 'C', 'G', 'C', 'G']).rows).toEqual([['G', 'C'], ['G']]);
+    // A song whose first line comes back with another ending is not round yet.
+    expect(rowsOf(['G', 'D', 'G', 'C', 'G', 'D', 'A']).whole).toBe(false);
+  });
+
+  it('knows the chord at any moment of a round', () => {
+    const r = roundOf(['G', 'D'], 4, 90);
+    expect([0, 3.9, 4, 7.9, 8].map((q) => chordAt(r, 0, q))).toEqual(['G', 'G', 'D', 'D', 'G']);
+    expect(chordAt(roundOf(['C', 'Am'], 6, 90), 1, 2.9)).toBe('Am');
+    expect(chordAt(roundOf(['C', 'Am'], 6, 90), 1, 3)).toBe('C');
+  });
+
+  it('keeps a round as a song that goes round again when it is opened', () => {
+    for (const r of [roundOf(['G', 'D', 'Em', 'C'], 4, 96), roundOf(['C', 'Am', 'F'], 3, 104), roundOf(['C', 'Am', 'F', 'G'], 6, 88), { chords: ['G', 'G', 'G', 'G', 'C', 'C', 'D', 'D'], per: 4 as const, bpm: 90 }]) {
+      const song = songOfRound(r, feelOf(r), 'Jam in G', 'my-1');
+      expect(isOwnJam(song)).toBe(true);
+      expect(roundOfSong(song)).toEqual(r);
+      expect(song).toMatchObject({ id: 'my-1', shelf: 'mine', rights: 'own', loop: true, kind: 'strum' });
     }
-    expect(new Set(READY.map((r) => r.id)).size).toBe(READY.length);
-    expect(isBlues(roundOf(READY.find((r) => r.id === 'blues-a')!.bars, 4, 92))).toBe(true);
+    expect(jamTitle(roundOf(['Em', 'C'], 4, 90), ['Jam in E minor'])).toBe('Jam in E minor, number 2');
+    expect(jamTitle(roundOf(['G', 'C'], 4, 90), [])).toBe('Jam in G');
+  });
+
+  it('finds the round in every jam of the songbook, whatever its last bars do', () => {
+    const round = (id: string) => barsIn(roundOfSong(JAMS.find((j) => j.id === id)!)!).map((b) => saidOnce(b).join(' '));
+    expect(round('four-chords')).toEqual(['G', 'D', 'Em', 'C']);
+    expect(round('fifties-loop')).toEqual(['G', 'Em', 'C', 'D']);
+    expect(round('two-chord-soul')).toEqual(['E', 'A']);
+    expect(round('rolling-rock')).toEqual(['D', 'C', 'G', 'D']);
+    expect(round('country-three')).toEqual(['G', 'G', 'C', 'G', 'G', 'G', 'D7', 'D7']);
+    expect(round('canon-loop')).toHaveLength(8);
+    expect(round('blues-in-e')).toHaveLength(12);
+    expect(round('slow-dance')).toEqual(['C', 'Am', 'Fmaj7', 'G']);
+    for (const j of JAMS) {
+      const r = roundOfSong(j)!;
+      expect(r, j.id).not.toBeNull();
+      expect(r.chords.length % r.per).toBe(0);
+      for (const c of r.chords) expect(hasShape(c), `${c} in ${j.id}`).toBe(true);
+      expect(feelOf(r)).toBeTruthy();
+    }
+    expect(isBlues(roundOfSong(JAMS.find((j) => j.id === 'blues-in-e')!)!)).toBe(true);
     expect(feelOf(roundOf(['C', 'Am', 'F', 'G'], 3, 96))).toBe('waltz');
   });
 });
@@ -304,6 +343,36 @@ describe('a band that goes round and round', () => {
     b.stop();
   });
 
+  it('finds its way in on somebody who is already playing', () => {
+    // Two seconds a bar. The player is in the last bar of four, begun at 100.
+    const at = (now: number, bars = ['G', 'D', 'Em', 'C'], place = 3) => wayIn(roundOf(bars, 4, 120), { time: 100, place }, now);
+    // Free in good time: straight in at the top.
+    expect(at(100.9)).toEqual({ at: 102, place: 0, sticks: 100.9, full: 0 });
+    // A little late: the drummer starts at the second bar, and the rest wait for the top.
+    expect(at(101.4)).toEqual({ at: 104, place: 1, sticks: 101.4, full: 3 });
+    // In a blues nobody waits a whole time round.
+    const blues = ['A', 'A', 'A', 'A', 'D', 'D', 'A', 'A', 'E', 'D', 'A', 'A'];
+    expect(at(102.6, blues, 8)).toEqual({ at: 104, place: 10, sticks: 102.6, full: 2 });
+    // One chord has no top but the next bar.
+    expect(at(105.2, ['E'], 0)).toMatchObject({ at: 108, place: 0, full: 0 });
+  });
+
+  it('has the drummer keep time alone until they all come in at the top', () => {
+    const b = new JamBand(round, { feel: 'rock' });
+    // Two bars of the round are left when the band is ready, at two seconds a bar.
+    b.start({ at: 101, place: 2, sticks: 100, full: 2 });
+    run(7);
+    const before = hits.filter((h) => h.when < 104.99);
+    expect(before.some((h) => h.voice === 'hat')).toBe(true);
+    expect(before.some((h) => h.voice === 'bass' || h.voice === 'kick' || h.voice === 'crash')).toBe(false);
+    // A fill leads in, and then everybody at once.
+    expect(before.filter((h) => h.voice === 'tom').map((h) => +h.when.toFixed(2))).toEqual([104.5, 104.75]);
+    const top = hits.filter((h) => Math.abs(h.when - 105) < 0.02).map((h) => h.voice);
+    expect(top).toEqual(expect.arrayContaining(['crash', 'kick', 'bass']));
+    expect(b.where(105.1)).toMatchObject({ bar: 2, place: 0, chord: 'G' });
+    b.stop();
+  });
+
   it('keeps on for as long as it is wanted, and never misses a bar', () => {
     const b = new JamBand(roundOf(['A', 'D', 'E'], 4, 140), { feel: 'rocknroll' });
     b.start({ at: 100.5 });
@@ -333,6 +402,21 @@ describe('a band that goes round and round', () => {
     const now = b.where(105 + 1.5)!;
     expect(now.chord).toBe('Am');
     expect(hits.some((h) => h.voice === 'rim')).toBe(true);
+    b.stop();
+  });
+
+  it('plays a slow dance in six eight', () => {
+    const dance = roundOfSong(JAMS.find((j) => j.id === 'slow-dance')!)!;
+    expect(dance.per).toBe(6);
+    const b = new JamBand({ ...dance, bpm: 90 }, { feel: 'sixeight' });
+    // Three quarter notes to a bar, two seconds.
+    b.start();
+    run(2.2 + 8 * 2 + 1);
+    expect(hits.filter((h) => h.voice === 'stick')).toHaveLength(2);
+    const first = hits.find((h) => h.voice === 'kick')!.when;
+    for (let bar = 0; bar < 8; bar++) expect(hits.some((h) => h.voice === 'bass' && Math.abs(h.when - first - bar * 2) < 0.02), `bar ${bar}`).toBe(true);
+    expect(b.where(first + 2 + 1)).toMatchObject({ bar: 1, place: 1, chord: 'Am', next: { chord: 'Fmaj7' } });
+    expect(Math.floor(b.where(first + 2 + 1.05)!.beat)).toBe(3);
     b.stop();
   });
 
