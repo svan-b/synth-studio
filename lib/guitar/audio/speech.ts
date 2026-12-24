@@ -387,12 +387,12 @@ export function readyWords(words: string[]): void {
 
 /**
  * Say a word so that it sounds at `when`, over whatever else is playing: a
- * chord called out ahead of its change. Nothing waits for it, and nothing
- * gives way to it. Returns a function that takes it back.
+ * chord called out ahead of its change. Nothing waits for it, and the music
+ * makes room for as long as it lasts. Returns a function that takes it back.
  */
 export function call(word: string, when: number): () => void {
   const ctx = guitar.ctx;
-  const into = guitar.voiceInput;
+  const into = guitar.callInput;
   const had = open.get(clipName(word));
   if (!ctx || !into || !had || had.ctx !== ctx) {
     readyWords([word]);
@@ -401,8 +401,12 @@ export function call(word: string, when: number): () => void {
   const s = ctx.createBufferSource();
   s.buffer = had.clip.buffer;
   s.connect(into);
-  s.start(Math.max(ctx.currentTime, when), had.clip.from, had.clip.to - had.clip.from);
+  const at = Math.max(ctx.currentTime, when);
+  const long = had.clip.to - had.clip.from;
+  s.start(at, had.clip.from, long);
+  const close = guitar.makeRoom(at, at + long);
   return () => {
+    close();
     try {
       s.stop();
     } catch {

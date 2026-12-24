@@ -71,6 +71,15 @@ const recordLevel = (volume: number): number => Math.min(1.5, (volume * volume) 
  * not much under the band that comes in after it.
  */
 const VOICE_LEVEL = 1.4;
+/**
+ * A chord called out over the band. Words are told apart between a few
+ * hundred and a few thousand hertz, just where guitars and keys are busy. So
+ * for as long as the word lasts the music gives way there, by this many dB,
+ * while its drums and bass go on as they were and the beat does not flinch.
+ */
+const ROOM_HZ = 1300;
+const ROOM_WIDTH = 0.38;
+const ROOM_DB = -13;
 /** After the last click, how long the listener still allows for one, in seconds: longer than a beat at the slowest speed. */
 const CLICK_HOLD_S = 2;
 
@@ -102,6 +111,8 @@ class GuitarEngine {
   private bandBus: GainNode | null = null;
   private recordBus: GainNode | null = null;
   private voiceBus: GainNode | null = null;
+  private callBus: AudioNode | null = null;
+  private room: BiquadFilterNode | null = null;
   private mix: GainNode | null = null;
   private meter: AnalyserNode | null = null;
   private meterBuf: Float32Array | null = null;
@@ -311,7 +322,16 @@ class GuitarEngine {
     round.oversample = '4x';
     even.connect(round);
     this.mix = ctx.createGain();
-    round.connect(this.mix);
+    // All of the music, which can make room for a word.
+    const music = ctx.createGain();
+    this.room = ctx.createBiquadFilter();
+    this.room.type = 'peaking';
+    this.room.frequency.value = ROOM_HZ;
+    this.room.Q.value = ROOM_WIDTH;
+    this.room.gain.value = 0;
+    music.connect(this.room);
+    this.room.connect(this.mix);
+    round.connect(music);
     this.clickBus = ctx.createGain();
     this.clickBus.gain.value = Math.sqrt(this.clickVolume);
     this.clickBus.connect(this.mix);
@@ -323,7 +343,7 @@ class GuitarEngine {
     floor.frequency.value = BAND_FLOOR_HZ;
     floor.Q.value = 0.7;
     this.bandBus.connect(floor);
-    floor.connect(this.mix);
+    floor.connect(music);
     // A record being played along to. It was mixed and shaped by its makers, so all it is given is its place beside the guitar.
     this.recordBus = ctx.createGain();
     this.recordBus.gain.value = recordLevel(this.bandVolume);
@@ -332,11 +352,23 @@ class GuitarEngine {
     under.frequency.value = BAND_FLOOR_HZ;
     under.Q.value = 0.7;
     this.recordBus.connect(under);
-    under.connect(this.mix);
+    under.connect(music);
     // The teacher's voice, as it was recorded.
     this.voiceBus = ctx.createGain();
     this.voiceBus.gain.value = VOICE_LEVEL;
     this.voiceBus.connect(this.mix);
+    // The same voice over the band: without the depth that would be lost there anyway, and with more of what makes a word clear.
+    const lean = ctx.createBiquadFilter();
+    lean.type = 'highpass';
+    lean.frequency.value = 200;
+    const clear = ctx.createBiquadFilter();
+    clear.type = 'peaking';
+    clear.frequency.value = 2600;
+    clear.Q.value = 0.7;
+    clear.gain.value = 5;
+    lean.connect(clear);
+    clear.connect(this.voiceBus);
+    this.callBus = lean;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2;
     limiter.knee.value = 0;
@@ -382,6 +414,24 @@ class GuitarEngine {
   /** Where the teacher's voice is played into, or null before sound has started. */
   get voiceInput(): AudioNode | null {
     return this.voiceBus;
+  }
+
+  /** Where a word said over the band is played into, or null before sound has started. */
+  get callInput(): AudioNode | null {
+    return this.callBus;
+  }
+
+  /** Have the music make room for a word from one time to another. Returns a function that ends it at once. */
+  makeRoom(from: number, to: number): () => void {
+    const ctx = this.ctx;
+    const gain = this.room?.gain;
+    if (!ctx || !gain) return () => undefined;
+    gain.setTargetAtTime(ROOM_DB, Math.max(ctx.currentTime, from - 0.05), 0.02);
+    gain.setTargetAtTime(0, Math.max(ctx.currentTime, to), 0.08);
+    return () => {
+      gain.cancelScheduledValues(ctx.currentTime);
+      gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    };
   }
 
   setBandVolume(v: number): void {
