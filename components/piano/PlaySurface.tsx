@@ -512,7 +512,7 @@ export default function PlaySurface({
     <div className={`relative flex h-full min-h-0 flex-col overflow-hidden ${veil ? 'mc-veil' : ''}`}>
       <div className="relative min-h-0 flex-1 px-5" onClick={() => skipRef.current?.()}>
         {showStaff && (
-          <ScoreView ref={viewRef} score={score} steps={steps} showFingering={fingering} showNames={names} focusHand={focusHand} focusNotes={only} showChords={chordsTaught} minZoom={clear && !drawer && !touch ? 0.9 : undefined} />
+          <ScoreView ref={viewRef} score={score} steps={steps} showFingering={fingering} showNames={names} focusHand={focusHand} focusNotes={only} showChords={chordsTaught} minZoom={clear && !drawer && !touch ? 0.9 : undefined} covered={drawer && showing ? KEYS_HEIGHT : 0} />
         )}
         {display === 'contour' && <ContourView ref={viewRef} score={score} steps={steps} label={contourLabel} focusNotes={only} />}
         {display === 'chart' && <ChordChart ref={viewRef} score={score} steps={steps} />}
@@ -604,7 +604,7 @@ export default function PlaySurface({
           <Keyboard
             low={range.low}
             high={range.high}
-            height={touch ? 188 : 116}
+            height={touch ? 188 : KEYS_HEIGHT}
             marks={marks}
             labels="c"
             interactive={touch}
@@ -616,6 +616,9 @@ export default function PlaySurface({
     </div>
   );
 }
+
+/** How tall the row of keys is that mirrors a connected piano. */
+const KEYS_HEIGHT = 116;
 
 /** The lowest and highest keys the learner plays. */
 function rangeOf(steps: Step[]): { low: number; high: number } {

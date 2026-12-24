@@ -56,12 +56,18 @@ export const COSTS = {
   /** Moving the hand, for each white key, and at all. */
   move: 0.5,
   moveAtAll: 0.33,
+  /**
+   * The most that going from one key to the next costs by itself. Where two fingers cannot span it the hand
+   * does not stretch, it jumps, and then it matters how far it has to travel: a low bass note before a chord
+   * is for the little finger, which lies nearest to it.
+   */
+  jump: 8,
   /** One finger going from key to key, and one key going from finger to finger. */
   slide: 3.4,
   change: 0.95,
   weak: 0.55,
   thumbOnBlack: 4,
-  littleOnBlack: 0.5,
+  littleOnBlack: 0.4,
   /** Changing the finger on a key that is held down. */
   swap: 14,
   /** Playing a pattern with other fingers than the last time. */
@@ -136,8 +142,8 @@ function shape(m: Moment, fingers: number[], usual: Map<string, number> | null, 
 /** The cost of going from one key to another. */
 function step(fromKey: number, from: number, toKey: number, to: number, c: Costs): number {
   if (fromKey === toKey) return from === to ? 0 : c.change;
-  if (from === to) return c.slide + Math.min(6, Math.abs(toKey - fromKey) * 0.35);
-  const cost = from < to ? span(from, to, toKey - fromKey, c) : span(to, from, fromKey - toKey, c);
+  if (from === to) return Math.min(c.jump, c.slide + Math.min(6, Math.abs(toKey - fromKey) * 0.35));
+  const cost = Math.min(c.jump, from < to ? span(from, to, toKey - fromKey, c) : span(to, from, fromKey - toKey, c));
   // The thumb goes under, or a finger over it.
   const passes = (from === 1 || to === 1) && (from < to ? toKey < fromKey : toKey > fromKey);
   if (!passes) return cost;
@@ -170,7 +176,7 @@ function turn(a: Moment, af: number[], b: Moment, bf: number[], c: Costs): numbe
     });
   }
   const moved = Math.abs(lies(b.keys, bf) - lies(a.keys, af));
-  way += Math.min(6, moved) * c.move + (moved > 0.75 ? c.moveAtAll : 0);
+  way += moved * c.move + (moved > 0.75 ? c.moveAtAll : 0);
   // With time to lift the hand and set it down again, almost any move is easy.
   const ease = b.gap <= 0.05 ? 1 : b.gap >= 0.6 ? 0.35 : 1 - ((b.gap - 0.05) / 0.55) * 0.65;
   return cost + way * ease;

@@ -49,6 +49,8 @@ export interface ScoreViewProps {
   zoom?: number;
   maxZoom?: number;
   minZoom?: number;
+  /** How much of the foot of the page is covered just now, in pixels, by the keys that come up over it. */
+  covered?: number;
   showMeasureNumbers?: boolean;
   /** Draw the time signature. Off for single notes shown as flash cards. */
   showTime?: boolean;
@@ -79,6 +81,8 @@ interface SystemBox {
   page: number;
   /** Bottom of its lowest notes. The finger numbers under them are not counted. */
   foot: number;
+  /** Bottom of all of it, with the finger numbers. */
+  end: number;
 }
 
 interface SystemPlan {
@@ -364,6 +368,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     zoom,
     maxZoom = 1.9,
     minZoom = 1.05,
+    covered = 0,
     showMeasureNumbers = true,
     showTime = true,
     showChords = true,
@@ -380,6 +385,10 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
   const systemBoxes = useRef<SystemBox[]>([]);
   const zoomRef = useRef(1);
   const cursorStep = useRef<number | null>(null);
+  const coveredNow = useRef(covered);
+  coveredNow.current = covered;
+  /** How tall the music itself is on the page. */
+  const tallRef = useRef(0);
   const marks = useRef(new Map<string, NoteMark>());
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [themeKey, setThemeKey] = useState(0);
@@ -412,7 +421,8 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     const wrap = wrapRef.current;
     if (!wrap) return;
     wrap.toggleAttribute('data-above', wrap.scrollTop > 2);
-    wrap.toggleAttribute('data-more', wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight > 12);
+    const end = parseFloat(innerRef.current?.style.marginTop || '0') + tallRef.current;
+    wrap.toggleAttribute('data-more', end - wrap.scrollTop - wrap.clientHeight > 12);
   };
 
   /** The music last drawn, so that new music can be told from the same music drawn again at a new size. */
@@ -464,18 +474,30 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     const lift = innerRef.current ? parseFloat(innerRef.current.style.marginTop || '0') : 0;
     const sysTop = box.page * z + lift;
     const next = systemBoxes.current[system + 1];
-    // Down to the lowest notes of the next line.
-    const wantBottom = (next ? next.foot : box.foot) * z + lift + 4;
+    // Down to the lowest notes of the next line, and at the last line to the end of the page.
+    const wantBottom = (next ? next.foot : box.end) * z + lift + (next ? 4 : 0);
+    let to = viewTop;
     if (sysTop < viewTop || wantBottom > viewBottom) {
       // Clear of the edge, where what is left of the line before fades out.
-      let to = sysTop - 8;
+      to = sysTop - 8;
       // Where the two lines are taller than the stand, the room above this line's upper staff gives way first,
       // so that the left hand of the next line can still be read ahead. The staff itself always stays in view.
       // It gives way only as far as brings the lower staff of the next line into view, not the numbers under it.
       const over = (next ? next.bottom : box.bottom) * z + lift + 4 - (to + wrap.clientHeight);
       if (over > 0) to = Math.min(to + over, box.top * z + lift - 8);
-      wrap.scrollTo({ top: Math.max(0, to), behavior: smooth ? 'smooth' : 'auto' });
+      to = Math.max(0, to);
     }
+    // The keys come up when a learner hesitates, and they must not lie over the very line that is played. It moves
+    // clear of them, and stays there when they go, so that the page is not up and down with them.
+    const under = box.end * z + lift - (to + wrap.clientHeight - coveredNow.current);
+    if (coveredNow.current > 0 && under > 0) {
+      to = Math.max(to, Math.min(to + under, box.top * z + lift - 8));
+      // At the end of the music there is room to be made for it first.
+      const inner = innerRef.current;
+      const short = inner ? to + wrap.clientHeight - (lift + inner.offsetHeight) : 0;
+      if (inner && short > 0) inner.style.paddingBottom = `${parseFloat(inner.style.paddingBottom || '0') + Math.ceil(short)}px`;
+    }
+    if (Math.abs(to - viewTop) > 0.5) wrap.scrollTo({ top: to, behavior: smooth ? 'smooth' : 'auto' });
   };
 
   /**
@@ -613,6 +635,9 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
       byMeasure[hand] = groups;
     }
 
+    /** The finger numbers as they come onto the page, and how many of them have been looked at. */
+    const fingers = host.getElementsByClassName('vf-annotation');
+    let looked = 0;
     plan.systems.forEach((sys, si) => {
       const sysY = sys.y;
       const yTop = sysY + sys.staffTop - 40;
@@ -804,7 +829,10 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
       }
       const topStave = lastStaves[0];
       const bottomStave = lastStaves[lastStaves.length - 1];
-      systemBoxes.current.push({ top: topStave.getYForLine(0) - 16, bottom: bottomStave.getYForLine(4) + 16, page: sysY, foot: sysY + sys.foot });
+      // Under a beam or a long stem the numbers reach lower than was planned for, so the line ends where the last of them stands.
+      let end = sysY + sys.height - LINE_GAP;
+      for (; looked < fingers.length; looked++) end = Math.max(end, Number(fingers[looked].querySelector('text')?.getAttribute('y') ?? 0) + 2);
+      systemBoxes.current.push({ top: topStave.getYForLine(0) - 16, bottom: bottomStave.getYForLine(4) + 16, page: sysY, foot: sysY + sys.foot, end });
     });
 
     // Ties, including ties that cross from one system to the next.
@@ -919,8 +947,9 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
       svg.setAttribute('aria-label', 'Sheet music');
     }
     void logicalW;
+    const tall = plan.height * z;
+    tallRef.current = tall;
     if (innerRef.current) {
-      const tall = plan.height * z;
       // A short score sits a little above the middle of the stand, not pressed against the top.
       innerRef.current.style.marginTop = `${Math.max(0, Math.round((size.h - tall) * 0.3))}px`;
       // The last page starts at the top of a line as every other does, with room under the end of the music. Without it the
@@ -936,7 +965,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     }
     applyCursor(cursorStep.current, false);
     showMore();
-    onHeight?.(Math.ceil(plan.height * z));
+    onHeight?.(Math.ceil(tall));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [score, size.w, size.h, showFingering, showNames, focusHand, focusNotes, zoom, maxZoom, minZoom, showMeasureNumbers, showTime, showChords, themeKey]);
 
@@ -945,6 +974,11 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     applyCursor(cursorStep.current, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSteps]);
+  // The page makes way as the keys come up over it.
+  useEffect(() => {
+    if (covered > 0) applyCursor(cursorStep.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered]);
 
   return (
     <div ref={wrapRef} onScroll={showMore} className={`mc-score mc-scroll h-full w-full ${className ?? ''}`}>

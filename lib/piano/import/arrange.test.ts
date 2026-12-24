@@ -41,6 +41,13 @@ describe('working out the fingers', () => {
     expect(fingers('C3+C4w', 'L')).toBe('51');
   });
 
+  it('jumps with the finger that lies nearest, and does not stretch for it', () => {
+    // The bass of a waltz and of a rag is for the little finger.
+    expect(fingers('G2q B3+D4q B3+D4q D3q | A3+C4q A3+C4q G2q B3+D4q', 'L')).toBe('5212152121521');
+    expect(fingers('C2q E3+G3+C4q G2q E3+G3+C4q', 'L')).toBe('55315531');
+    expect(fingers('C4q E5q C4q G5q')).toBe('1515');
+  });
+
   it('never asks for one finger in two places, nor for a hand turned inside out', () => {
     for (const id of ['moonlight', 'gymnopedie', 'clair-de-lune', 'fur-elise', 'canon-in-d', 'the-entertainer']) {
       let score: Score;
