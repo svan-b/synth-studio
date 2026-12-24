@@ -1041,7 +1041,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
       </Sheet>
 
       <Sheet open={ends} onClose={() => setEnds(false)} title="The two ends of your piano">
-        <EndKeys onDone={() => setTimeout(() => setEnds(false), 2200)} last="The top key goes on, and the bottom key goes again or back." />
+        <EndKeys onDone={(ms) => setTimeout(() => setEnds(false), ms + 300)} last="The top key goes on, and the bottom key goes again or back." />
       </Sheet>
 
       <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="Start over?">

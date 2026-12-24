@@ -35,6 +35,8 @@ export interface Settings {
   demoChosen?: boolean;
   /** How firmly the learner tends to play, 0 to 1, so that the app can play as loudly on their piano. */
   touchLevel?: number;
+  /** The keyboard has no sound of its own, so the iPad sounds its keys. */
+  keysOnIpad?: boolean;
   remoteKeys: boolean;
   remotePedals: boolean;
   /** The two end keys of a piano with fewer than 88, as the learner pressed them. */
@@ -410,7 +412,7 @@ export const usePiano = create<State>()(
         set({
           profile: { ...defaultProfile, ...backup.profile },
           // Settings that belong to this iPad and this piano stay as they are: the timing check, how firmly the learner plays here,
-          // how the piano is heard and tuned, and its two end keys once they were found.
+          // how the piano is heard, tuned and sounded, and its two end keys once they were found.
           settings: {
             ...defaultSettings,
             ...backup.settings,
@@ -420,6 +422,7 @@ export const usePiano = create<State>()(
             byEar: s.settings.byEar,
             alongByEar: s.settings.alongByEar,
             pianoTuning: s.settings.pianoTuning,
+            keysOnIpad: s.settings.keysOnIpad,
             ...(s.settings.highKey || s.settings.lowKey ? { highKey: s.settings.highKey, lowKey: s.settings.lowKey } : {}),
           },
           lessons,

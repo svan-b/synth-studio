@@ -213,7 +213,16 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
         </div>
       )}
 
-      {mode === 'midi' && midi.hasOutput && (
+      {mode === 'midi' && (
+        <div className="flex items-center justify-between gap-6 rounded-2xl border border-mc-line bg-mc-surface px-5 py-4">
+          <div className="min-w-0">
+            <div className="font-semibold">Sound my keys on the iPad</div>
+            <div className="text-[1.1rem] text-mc-muted">For a keyboard that makes no sound of its own.</div>
+          </div>
+          <Toggle value={settings.keysOnIpad === true} onChange={(v) => setSettings({ keysOnIpad: v })} label="Sound my keys on the iPad" />
+        </div>
+      )}
+      {mode === 'midi' && midi.hasOutput && !settings.keysOnIpad && (
         <div className="rounded-2xl border border-mc-line bg-mc-surface px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <div className="min-w-0 flex-1">
@@ -381,6 +390,7 @@ export function ConnectionReport() {
           }, heard about ${total} ms after it is sent`
         : `Heard about ${total} ms after it is sent, as far as the browser says`,
     ],
+    ...(settings.keysOnIpad ? ([['Your keys', 'Sounded by the iPad']] as Array<[string, string]>) : []),
     ['Demonstrations', onPiano ? `Played by the piano, at strength ${Math.round(instrument.level * 127)} of 127` : 'Played by the iPad'],
     ['Timing check', settings.latencyMs === 0 ? 'Not run' : `${settings.latencyMs > 0 ? '+' : ''}${settings.latencyMs} ms`],
     ['Screen', frames === null ? 'Measuring' : `${frames} frames a second`],

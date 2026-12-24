@@ -23,8 +23,8 @@ const LEVELS: Array<{ value: Experience; title: string; text: string }> = [
 /** Where someone who has played a little begins: they can find the notes and pick out a tune, which is what the first stage is about. */
 const AFTER_A_LITTLE = 2;
 
-/** How long the last page of setup stays once there is nothing left to ask, in milliseconds. After the sound check there is more to read, and the app's answer to hear. */
-const LINGER = { ends: 1900, check: 4200 };
+/** How long the last page of setup stays after the sound check, in milliseconds. There is a sentence to read, and the app's answer to hear. */
+const HEARD_MS = 4200;
 
 /** How the learner's piano reaches the app: over a cable or Bluetooth, or through the air. */
 type Way = 'cable' | 'ear';
@@ -124,6 +124,8 @@ function RestoreFirst() {
 export default function Onboarding({ onDone }: { onDone: () => void }) {
   const profile = usePiano((s) => s.profile);
   const setProfile = usePiano((s) => s.setProfile);
+  const setSettings = usePiano((s) => s.setSettings);
+  const silent = usePiano((s) => s.settings.keysOnIpad === true);
   const [index, setIndex] = useState(() => setupPlace().index);
   // Where the course begins, for a learner who has played before. Nothing is marked until setup ends, so it can be changed freely.
   const [startStage, setStartStage] = useState(() => setupPlace().startStage);
@@ -144,8 +146,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const at = Math.min(index, pages.length - 1);
   const step = pages[at];
   const from = returning ? startStage : profile.experience === 'some' ? AFTER_A_LITTLE : 1;
-  // Whether the end keys have been found, or the piano heard, on this visit to the page.
-  const [found, setFound] = useState(false);
+  // The end keys have been found, or the piano heard, on this visit to the page: how long what is said then takes to read, in milliseconds.
+  const [found, setFound] = useState<number | null>(null);
   const closing = step === 'ends' || step === 'check' ? step : null;
 
   const next = () => {
@@ -178,7 +180,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     if (next === 'ear') void startListening();
     else stopListening();
     setWay(next);
-    setFound(false);
+    setFound(null);
     setIndex(at + 1);
   };
   // The end keys go on as soon as the learner knows them. Until then a key is a key.
@@ -188,7 +190,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   leave.current = finish;
   useEffect(() => {
     if (!closing || !found) return;
-    const timer = setTimeout(() => leave.current(), LINGER[closing]);
+    const timer = setTimeout(() => leave.current(), found);
     return () => clearTimeout(timer);
   }, [found, closing]);
 
@@ -264,8 +266,17 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
               <ConnectionPanel compact />
             </>
           )}
-          {step === 'ends' && <EndKeys onDone={() => setFound(true)} last="Now the music." />}
-          {step === 'check' && <SoundCheck onDone={() => setFound(true)} last="Now the music." />}
+          {step === 'ends' && (
+            <EndKeys onDone={setFound} last="Now the music.">
+              <button
+                onClick={() => setSettings({ keysOnIpad: !silent })}
+                className="mx-auto mt-7 block min-h-[2.75rem] px-4 text-[1.1rem] text-mc-muted underline underline-offset-4 active:opacity-60"
+              >
+                {silent ? 'Your keys sound from the iPad now. Switch that off' : 'Do your keys make no sound? Let the iPad sound them'}
+              </button>
+            </EndKeys>
+          )}
+          {step === 'check' && <SoundCheck onDone={() => setFound(HEARD_MS)} last="Now the music." />}
         </div>
       </div>
       <div className="flex shrink-0 items-center justify-between px-8 pb-7 pt-3">

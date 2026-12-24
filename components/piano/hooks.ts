@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { piano, type AudioStatus } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
 import { jukebox } from '@/lib/piano/audio/jukebox';
+import { ownKeys } from '@/lib/piano/audio/keys';
 import { players } from '@/lib/piano/audio/players';
+import { setReach } from '@/lib/piano/content/catalog';
 import { FULL_PIANO, input, type InputMode, type RemoteAction } from '@/lib/piano/input/hub';
 import { listener, type ListenStatus } from '@/lib/piano/input/listen';
 import { midi, type MidiStatus } from '@/lib/piano/input/midi';
@@ -234,7 +236,6 @@ export function useTheme(): 'light' | 'dark' {
   return choice === 'auto' ? (systemDark ? 'dark' : 'light') : choice;
 }
 
-/** Push stored settings into the sound and input engines. */
 /** Hear the piano through the microphone, today and on the days to come. Call from a tap. */
 export async function startListening(): Promise<boolean> {
   await piano.unlock();
@@ -283,19 +284,24 @@ export function useByEar(): void {
   }, [byEar]);
 }
 
+/** Push stored settings into the sound and input engines. */
 export function useApplySettings(): void {
   const settings = usePiano((s) => s.settings);
   useEffect(() => {
     piano.setPianoVolume(settings.pianoVolume);
     piano.setClickVolume(settings.clickVolume);
     players.set(settings.players, settings.playersVolume);
-    instrument.where = settings.demoChosen ? (settings.demoOnPiano ? 'piano' : 'ipad') : 'auto';
+    // A keyboard with no sound of its own cannot play a demonstration either.
+    ownKeys.on = settings.keysOnIpad === true;
+    instrument.where = settings.keysOnIpad ? 'ipad' : settings.demoChosen ? (settings.demoOnPiano ? 'piano' : 'ipad') : 'auto';
     midi.rememberTouch(settings.touchLevel);
     if (!listener.active) listener.known = settings.pianoTuning ?? null;
     input.remoteKeys = settings.remoteKeys;
     input.remotePedals = settings.remotePedals;
     input.highKey = settings.highKey ?? FULL_PIANO.high;
     input.lowKey = settings.lowKey ?? FULL_PIANO.low;
+    midi.buttons = [input.lowKey, input.highKey];
+    setReach(input.lowKey, input.highKey);
   }, [settings]);
 
   useEffect(() => input.ends.subscribe((ends) => usePiano.getState().setSettings(ends)), []);

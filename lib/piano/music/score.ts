@@ -37,6 +37,7 @@ import {
   pitchToMidi,
   transposePitch,
 } from './theory';
+import { bringWithin } from './reach';
 
 export interface NoteEvent {
   id: string;
@@ -409,7 +410,8 @@ function signsOf(src: ScoreSource, count: number): MeasureSigns[] {
   return out;
 }
 
-export function parseScore(src: ScoreSource): Score {
+/** Read music from its notation. With a `reach`, whatever lies beyond those two keys is moved to where there is a key. */
+export function parseScore(src: ScoreSource, reach?: MidiRange | null): Score {
   const pickup = src.pickup ?? 0;
   const lines: Array<{ hand: Hand; voice: 1 | 2; text: string }> = [];
   for (const [hand, first, second] of [
@@ -439,7 +441,7 @@ export function parseScore(src: ScoreSource): Score {
     const parsed = parseHand(line.text, line.hand, line.voice, shape);
     if (!hands.includes(line.hand)) hands.push(line.hand);
     staff[line.hand] = staff[line.hand].concat(parsed.events);
-    notes = notes.concat(parsed.notes);
+    notes = notes.concat(reach ? bringWithin(parsed.events, parsed.notes, reach) : parsed.notes);
     if (measureLengths && measureLengths.length !== parsed.measureLengths.length) {
       throw new Error(
         `Hands have different measure counts (${measureLengths.length} and ${parsed.measureLengths.length})`,

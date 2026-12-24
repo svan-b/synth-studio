@@ -1,7 +1,7 @@
 /** Lookups over the course content, with scores parsed once and kept. */
 
 import { defaultSections, type PieceInfo } from '../learn/coach';
-import { parseScore, sliceScore, type Score } from '../music/score';
+import { parseScore, scoreRange, sliceScore, type MidiRange, type Score, type ScoreSource } from '../music/score';
 import { PIECES } from './pieces';
 import { BOOK, SHELVES, WORK_OPENERS } from './songbook';
 import { LESSONS, STAGES } from './lessons';
@@ -13,6 +13,21 @@ const EVERY: Piece[] = [...PIECES, ...BOOK];
 const pieceById = new Map(EVERY.map((p) => [p.id, p]));
 const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 const scoreCache = new Map<string, Score>();
+/** The keys the learner has, where they are fewer than a full piano's. */
+let reach: MidiRange | null = null;
+
+/** Say which keys there are to play on. Music that goes beyond them is read so that it fits. */
+export function setReach(low: number, high: number): void {
+  const next = low > 21 || high < 108 ? { low, high } : null;
+  if (next?.low === reach?.low && next?.high === reach?.high) return;
+  reach = next;
+  scoreCache.clear();
+}
+
+/** Read music that was made up on the spot, for the keys there are. */
+export function readMusic(src: ScoreSource): Score {
+  return parseScore(src, reach);
+}
 
 /** Is this one of the pieces that come with the app? */
 export function isBuiltIn(id: string): boolean {
@@ -161,32 +176,42 @@ export function allStages(): Stage[] {
   return STAGES;
 }
 
-/** The music of a piece, read from its notation. */
-export function readPiece(p: Piece): Score {
-  return parseScore({
-    key: p.key,
-    time: p.time,
-    tempo: p.tempo,
-    pickup: p.pickup,
-    rh: p.rh,
-    lh: p.lh,
-    rh2: p.rh2,
-    lh2: p.lh2,
-    clefs: p.clefs,
-    changes: p.changes,
-    chords: p.chords,
-    players: p.players === false ? undefined : (p.players ?? p.chords),
-    pedal: p.pedal,
-  });
+/** The music of a piece, read from its notation, and as it is written unless there are fewer keys to play it on. */
+export function readPiece(p: Piece, within?: MidiRange | null): Score {
+  return parseScore(
+    {
+      key: p.key,
+      time: p.time,
+      tempo: p.tempo,
+      pickup: p.pickup,
+      rh: p.rh,
+      lh: p.lh,
+      rh2: p.rh2,
+      lh2: p.lh2,
+      clefs: p.clefs,
+      changes: p.changes,
+      chords: p.chords,
+      players: p.players === false ? undefined : (p.players ?? p.chords),
+      pedal: p.pedal,
+    },
+    within,
+  );
 }
 
 export function pieceScore(id: string): Score {
   let s = scoreCache.get(id);
   if (!s) {
-    s = readPiece(getPiece(id));
+    s = readPiece(getPiece(id), reach);
     scoreCache.set(id, s);
   }
   return s;
+}
+
+/** Whether a piece goes beyond the learner's keyboard, and so is not quite as it was written. */
+export function isFitted(id: string): boolean {
+  if (!reach) return false;
+  const { low, high } = scoreRange(readPiece(getPiece(id)));
+  return low < reach.low || high > reach.high;
 }
 
 export function pieceInfo(id: string): PieceInfo {
@@ -231,7 +256,7 @@ export function resolveMusic(m: Music): Score {
   const key = JSON.stringify(m);
   let s = scoreCache.get(key);
   if (!s) {
-    s = parseScore(m);
+    s = readMusic(m);
     scoreCache.set(key, s);
   }
   return s;

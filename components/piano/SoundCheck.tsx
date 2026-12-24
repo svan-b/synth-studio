@@ -55,10 +55,11 @@ export default function SoundCheck({ onDone, last }: { onDone: () => void; /** W
   useEffect(() => {
     // The piano is measured from nothing. Leaving before the end keeps what was known.
     const known = listener.known;
+    const how = so.current;
     listener.forgetTuning();
     if (isNative() && !listener.active) void startListening();
     return () => {
-      if (!so.current.done && known !== null) listener.setTuning(known);
+      if (!how.done && known !== null) listener.setTuning(known);
     };
   }, []);
 

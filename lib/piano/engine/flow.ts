@@ -503,6 +503,11 @@ export class FlowSession {
     this.velocityCount++;
   }
 
+  /** How firmly the run was played. A keyboard that sends every key alike says nothing about it. */
+  private meanVelocity(): number | null {
+    return this.velocityCount > 0 && !midi.touchless ? this.velocitySum / this.velocityCount : null;
+  }
+
   /** Keep how hard a key was struck with the notes it played. Only a piano's own report is trusted for it. */
   private strike(ev: NoteInput, notes: NoteEvent[]): void {
     if (ev.source !== 'midi') return;
@@ -1065,7 +1070,7 @@ export class FlowSession {
         perMeasure,
         seconds,
         clean: this.wrong === 0 && this.hinted === 0 && !this.cutShort,
-        velocity: this.velocityCount > 0 ? this.velocitySum / this.velocityCount : null,
+        velocity: this.meanVelocity(),
         byEar: this.byEar,
         held: null,
         pace: hes.median !== null && hes.median > 0 ? 60 / this.score.tempo / hes.median : null,
@@ -1099,7 +1104,7 @@ export class FlowSession {
       perMeasure,
       seconds,
       clean: accuracy >= 0.95 && this.missed.size === 0,
-      velocity: this.velocityCount > 0 ? this.velocitySum / this.velocityCount : null,
+      velocity: this.meanVelocity(),
       byEar: this.byEar,
       held,
       pace: null,

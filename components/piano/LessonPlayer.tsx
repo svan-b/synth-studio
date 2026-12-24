@@ -286,6 +286,13 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
       // Without a beat, most of it has to come with no wrong key, and no more than half with the key shown.
       let ok = mode === 'wait' ? result.accuracy >= 0.6 && result.hintedSteps <= Math.max(1, result.totalSteps * 0.5) : result.accuracy >= 0.7;
       let text = describe(result);
+      // A keyboard without touch sends every key alike, and what cannot be heard is not judged.
+      if (ok && step.touch && inputMode === 'midi' && midi.touchless) {
+        setHave(need);
+        setVerdict({ ok: true, text: 'Right notes. Every key of your keyboard reaches the app equally loud, so it cannot tell soft from firm. If there is a setting for touch, switch it on.' });
+        instrument.chime();
+        return;
+      }
       if (ok && (step.touch === 'shape' || step.touch === 'balance') && inputMode === 'midi') {
         const out = step.touch === 'shape' ? judgeShape(result, tune, phrases) : judgeVoice(result, tune);
         text = out.message;
@@ -324,6 +331,7 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
             result.totalSteps >= 3
               ? 'Right notes, but the pedal stayed up. Press the right pedal after the first chord, and change it after each new one.'
               : 'Right notes, but the pedal stayed up. Put the right pedal down and play it again.';
+          if (!midi.pedalSeen) text += ' If your keyboard has no pedal, move on.';
         } else if (presses === 1 && result.totalSteps >= 3) {
           ok = false;
           text = 'The pedal went down and stayed down, so the chords ran into each other. Let it up and straight back down just after each new chord.';

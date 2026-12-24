@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
+import { readMusic } from '@/lib/piano/content/catalog';
 import { notAttempted, type FlowResult } from '@/lib/piano/engine/flow';
 import { noteBus } from '@/lib/piano/input/bus';
 import { input } from '@/lib/piano/input/hub';
@@ -122,7 +123,9 @@ function ReadingDrill({ onClose }: { onClose: (finished?: boolean) => void }) {
     const due = dueReadingCards(cards, new Date());
     const rest = shuffle(Object.keys(cards).filter((id) => id.startsWith('read:') && !due.includes(id)));
     // Due notes first, topped up with others so a round is never too short.
-    return [...due, ...rest].slice(0, 10).map(parseCard);
+    // On a small keyboard only those that have a key there.
+    const there = (c: ReadCard) => mode !== 'midi' || (c.midi >= input.lowKey && c.midi <= input.highKey);
+    return [...due, ...rest].map(parseCard).filter(there).slice(0, 10);
     // The deck is fixed for the round.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -310,7 +313,7 @@ function GeneratedDrill({ kind, onClose }: { kind: Generated; onClose: (finished
           : kind === 'ear'
             ? earExercise(level, seed)
             : sightExercise(level, seed);
-    return { score: parseScore(music), chord: made, named: run?.name ?? null };
+    return { score: readMusic(music), chord: made, named: run?.name ?? null };
     // A new exercise for each item. The level is read when the item starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, kind]);

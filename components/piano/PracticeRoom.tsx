@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instrument } from '@/lib/piano/audio/instrument';
 import { TakePlayer } from '@/lib/piano/audio/replay';
-import { currentStage, getPiece, isBookPiece, leansOn, pieceInfo, pieceScore } from '@/lib/piano/content/catalog';
+import { currentStage, getPiece, isBookPiece, isFitted, leansOn, pieceInfo, pieceScore } from '@/lib/piano/content/catalog';
 import { notAttempted, type FlowResult, type Take } from '@/lib/piano/engine/flow';
+import { midi } from '@/lib/piano/input/midi';
 import {
   applyResult,
   backMessage,
@@ -190,7 +191,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const enough = useRef(false);
 
   const trial = !free && !together && task?.scope.type === 'trial';
-  const aims = useMemo(() => openAims(info, state, { lessons, midi: inputMode === 'midi' }), [info, inputMode, lessons, state]);
+  // Whether the app can tell how firmly a key is struck: over MIDI, from a keyboard that has touch.
+  const feels = inputMode === 'midi' && !midi.touchless;
+  const aims = useMemo(() => openAims(info, state, { lessons, midi: feels }), [info, feels, lessons, state]);
   const words = aim ? aimCopy(aim, info) : together ? togetherCopy(together, joint === 'close' ? 'close' : joint === 'back' ? 'back' : 'open', { sound: info.sound, alone }) : null;
   // Someone who cannot read the page yet is shown the keys the first time through each step, and finds them alone after that.
   const readsPage = readsStaff(lessons);
@@ -911,9 +914,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         way={way}
         parts={parts}
         alone={alone}
-        touchTaught={inputMode === 'midi' && lessons['touch']?.done === true}
+        touchTaught={feels && lessons['touch']?.done === true}
         own={free}
-        note={piece.note}
+        note={[piece.note, isFitted(piece.id) && 'It is fitted to your keyboard, so notes beyond its ends are moved by an octave.'].filter(Boolean).join(' ') || undefined}
         strings={canJoin ? { on: playersOn, set: (on) => setSettings({ players: on }) } : null}
         onCoach={() => play({})}
         onPart={(part) => play({ part })}

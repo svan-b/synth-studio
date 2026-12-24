@@ -59,6 +59,15 @@ const BLE_SERVICE = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
 const BLE_CHARACTERISTIC = '7772e5db-3868-4112-a1a9-f2669d106bf3';
 const CC_PEDAL: Record<number, PedalName> = { 64: 'sustain', 66: 'sostenuto', 67: 'soft' };
 
+/** The tenth channel is kept for drums and pads by every maker, and never carries a key. Counted from zero. */
+const DRUMS = 9;
+/** A keyboard that plays an accompaniment by itself sends it on the upper eight channels, and the keys on the lower. */
+const UPPER = 8;
+/** How long a note the app sent can take to come back, in milliseconds, from a piano or a cable that repeats what it is given. */
+const COMES_BACK = 250;
+/** This many keys in a row at exactly the same strength come from a keyboard that does not feel how firmly it is played. */
+const ALL_ALIKE = 8;
+
 /** A parsed channel message. */
 export interface MidiMessage {
   status: number;
@@ -203,6 +212,17 @@ class MidiManager {
   /** The port each key last went down on and when, and the port holding it now. */
   private lastOn = new Map<number, { port: string; at: number }>();
   private owner = new Map<number, string>();
+  /** Ports whose keys have come on the lower channels. */
+  private lower = new Set<string>();
+  /** The notes the app sent to the piano a moment ago, and when each was to sound. */
+  private sent: Array<{ midi: number; strength: number; at: number }> = [];
+  private lastStrength = 0;
+  private alike = 0;
+
+  /** The two end keys, which work as buttons and so say nothing about how the learner plays. */
+  buttons: readonly number[] = [21, 108];
+  /** Whether a right pedal has ever been heard from. */
+  pedalSeen = false;
 
   constructor() {
     if (typeof navigator !== 'undefined') {
@@ -231,6 +251,11 @@ class MidiManager {
   /** How firmly the learner tends to play, 0 to 1. Null until enough keys have been heard to say. */
   get typicalTouch(): number | null {
     return this.touchCount >= 12 ? this.touch : null;
+  }
+
+  /** Every key arrives at the same strength, as from a keyboard without touch, or with its touch switched off. */
+  get touchless(): boolean {
+    return this.alike >= ALL_ALIKE;
   }
 
   /** How long keys have been taking to reach the app, in milliseconds: the usual figure and the worst, or null with too few to say. */
@@ -423,6 +448,8 @@ class MidiManager {
     this.echoes.clear();
     this.lastOn.clear();
     this.owner.clear();
+    this.lower.clear();
+    this.sent = [];
     this.set({ state: 'idle', transport: null, inputs: [], outputs: [], aside: [], error: null });
   }
 
@@ -472,7 +499,14 @@ class MidiManager {
 
   private handleMessage(status: number, d1: number, d2: number, timeStamp: number, port: string, portId?: string): void {
     const type = status & 0xf0;
+    const channel = status & 0x0f;
     if (portId !== undefined && this.shadow.has(portId)) return;
+    // What the keyboard plays by itself is not the learner's.
+    if (channel === DRUMS || (channel >= UPPER && this.lower.has(portId ?? port))) return;
+    if (type === 0x90 && d2 > 0) {
+      if (channel < UPPER) this.lower.add(portId ?? port);
+      if (this.cameBack(d1, d2)) return;
+    }
     if (portId !== undefined && (type === 0x90 || type === 0x80)) {
       const down = type === 0x90 && d2 > 0;
       if (down) {
@@ -505,11 +539,12 @@ class MidiManager {
       if (this.held.has(d1)) return;
       this.held.add(d1);
       const strength = velocityCurve(d2);
-      // The top and bottom keys are buttons for the app, so they say nothing about how the learner plays.
-      if (d1 !== 21 && d1 !== 108) {
+      if (!this.buttons.includes(d1)) {
         this.touch = this.touch === null ? strength : this.touch + (strength - this.touch) * 0.04;
         this.touchCount++;
       }
+      this.alike = d2 === this.lastStrength ? this.alike + 1 : 1;
+      this.lastStrength = d2;
       emitNoteOn(d1, strength, time, 'midi');
     } else if (type === 0x80 || (type === 0x90 && d2 === 0)) {
       this.count(`Key up    ${d1}`, port);
@@ -522,6 +557,7 @@ class MidiManager {
         const down = d2 >= 64;
         if (down !== this.pedalDown[pedal]) this.count(`${pedal} pedal ${down ? 'down' : 'up'}`, port);
         this.pedalDown[pedal] = down;
+        if (down && pedal === 'sustain') this.pedalSeen = true;
         this.pedals.emit({ pedal, down, value: d2 / 127, time });
       } else if (d1 === 123 || d1 === 120) {
         this.releaseAll();
@@ -545,8 +581,16 @@ class MidiManager {
 
   // ------------------------------------------------------------- outgoing
 
+  /** Whether this is a note the app has just sent, handed back to it. */
+  private cameBack(midi: number, strength: number): boolean {
+    const now = performance.now();
+    this.sent = this.sent.filter((n) => now - n.at < COMES_BACK);
+    return this.sent.some((n) => n.midi === midi && n.strength === strength && n.at < now + 5);
+  }
+
   /** Send a channel message to the piano now. */
   send(message: number[]): void {
+    if ((message[0] & 0xf0) === 0x90) this.sent.push({ midi: message[1], strength: message[2], at: performance.now() });
     for (const out of this.outputs) {
       try {
         out.send(message);
@@ -601,6 +645,7 @@ class MidiManager {
       }
       this.scheduled = this.scheduled.filter((n) => n.off > now);
       this.scheduled.push({ midi, on, off });
+      this.sent.push({ midi, strength: vel, at: on });
       return;
     }
     this.press(midi, velocity, when)((when ?? piano.now()) + Math.max(0.05, seconds));
