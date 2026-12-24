@@ -178,6 +178,10 @@ function buildKeys(): Record<string, KeyInfo> {
 
 export const KEYS: Record<string, KeyInfo> = buildKeys();
 
+export function keyIsKnown(id: string): boolean {
+  return Object.prototype.hasOwnProperty.call(KEYS, id);
+}
+
 export function keyInfo(id: string): KeyInfo {
   const k = KEYS[id];
   if (!k) throw new Error(`Unknown key: ${id}`);

@@ -210,10 +210,10 @@ export function Button({ variant = 'primary', size = 'md', hint, icon, className
   return (
     <button className={`${base} ${sizes[size]} ${variants[variant]} ${className ?? ''}`} {...rest}>
       {icon}
-      <span className="flex flex-col items-center leading-tight">
+      {/* Which key of the piano does the same, beside the words and lighter than they are, so that the two are not read as one phrase. */}
+      <span className={hint ? 'flex flex-wrap items-baseline justify-center gap-x-2 leading-tight' : undefined}>
         <span>{children}</span>
-        {/* Which key of the piano does the same. It is what the learner looks for from the bench, so it is not faint. */}
-        {hint && <span className="whitespace-nowrap text-[1.1rem] font-semibold">{hint}</span>}
+        {hint && <span className="whitespace-nowrap text-[1.05rem] font-normal opacity-65">{hint}</span>}
       </span>
     </button>
   );

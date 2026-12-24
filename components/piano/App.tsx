@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
+import { jukebox } from '@/lib/piano/audio/jukebox';
 import { isNative, onWake } from '@/lib/piano/native/bridge';
 import { instrument } from '@/lib/piano/audio/instrument';
 import { noteBus } from '@/lib/piano/input/bus';
 import { input } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
 import { getLesson, pieceInfo } from '@/lib/piano/content/catalog';
-import { pieceProgress } from '@/lib/piano/learn/coach';
+import { pieceProgress, standing } from '@/lib/piano/learn/coach';
 import { AIMS, aimCopy } from '@/lib/piano/learn/music';
 import { currentPiece, planDay, planSession, type Block } from '@/lib/piano/learn/planner';
 import { daysThisWeek, saveTrouble, usePiano, type SessionBase } from '@/lib/piano/learn/store';
@@ -66,9 +67,7 @@ function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
     else if (fresh.length > 0) rows.push([info.title, aimCopy(fresh[fresh.length - 1], info).done]);
     else if (is.learned) rows.push([info.title, is.wholeRung >= 3 ? 'Still in your fingers' : 'A little rusty, and coming back']);
     else {
-      const from = Math.round(pieceProgress(info, was) * 100);
-      const to = Math.round(pieceProgress(info, is) * 100);
-      if (to > from) rows.push([info.title, `${from} to ${to} percent learned`]);
+      if (pieceProgress(info, is) > pieceProgress(info, was)) rows.push([info.title, standing(info, is) === 'Under way' ? 'A step further' : standing(info, is)]);
     }
   }
   const week = daysThisWeek(now.days);
@@ -81,7 +80,10 @@ function tomorrow(): string | null {
   const s = usePiano.getState();
   const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, now: noonOf(addDays(dayKey(), 1)) });
   const plan = day.blocks;
-  const first = plan.find((b) => b.kind === 'lesson') ?? plan.find((b) => b.kind === 'piece') ?? plan[0];
+  const lesson = plan.find((b) => b.kind === 'lesson');
+  // Where the day opens with the learner's own song, that is what tomorrow is.
+  if (s.profile.song && plan[0]?.kind === 'piece' && lesson) return `Tomorrow opens with ${plan[0].title}, and then a new lesson, ${lesson.title}.`;
+  const first = lesson ?? plan.find((b) => b.kind === 'piece') ?? plan[0];
   if (!first) return null;
   if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
   if (first.kind !== 'piece') return null;
@@ -418,6 +420,10 @@ export default function App() {
   }, []);
 
   const close = useCallback(() => setActivity(null), []);
+  // Whatever was being listened to on a page stops when something is opened to be played.
+  useEffect(() => {
+    if (activity) jukebox.stop();
+  }, [activity]);
 
   const behind = useRef<HTMLDivElement>(null);
   useEffect(() => {

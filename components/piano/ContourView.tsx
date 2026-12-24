@@ -10,6 +10,8 @@ export interface ContourViewProps {
   steps?: Step[];
   /** What to write on each note: the letter, the letter with its finger number, or nothing. */
   label?: 'finger' | 'letter' | 'none';
+  /** Dim every note but these, for a learner who plays one line while the app plays the rest. */
+  focusNotes?: Set<string> | null;
   className?: string;
 }
 
@@ -27,7 +29,7 @@ const ROW_MOST = 60;
  * A long tune wraps on to further lines, as text does, so the bars stay
  * large enough to read from the piano. Each hand has its own band.
  */
-const ContourView = forwardRef<ScoreViewHandle, ContourViewProps>(function ContourView({ score, steps, label = 'finger', className }, ref) {
+const ContourView = forwardRef<ScoreViewHandle, ContourViewProps>(function ContourView({ score, steps, label = 'finger', focusNotes = null, className }, ref) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const active = steps ?? score.steps;
@@ -183,13 +185,16 @@ const ContourView = forwardRef<ScoreViewHandle, ContourViewProps>(function Conto
       el.classList.remove('mc-contour-ok', 'mc-contour-warn', 'mc-contour-bad');
       if (state) el.classList.add(`mc-contour-${state}`);
     },
+    sound(noteId: string, on: boolean) {
+      svgRef.current?.querySelector(`[data-note="${noteId}"]`)?.classList.toggle('mc-note-heard', on);
+    },
     rewind() {
       if (wrapRef.current) wrapRef.current.scrollTop = 0;
     },
     clearMarks() {
       svgRef.current
-        ?.querySelectorAll('.mc-contour-ok, .mc-contour-warn, .mc-contour-bad')
-        .forEach((el) => el.classList.remove('mc-contour-ok', 'mc-contour-warn', 'mc-contour-bad'));
+        ?.querySelectorAll('.mc-contour-ok, .mc-contour-warn, .mc-contour-bad, .mc-note-heard')
+        .forEach((el) => el.classList.remove('mc-contour-ok', 'mc-contour-warn', 'mc-contour-bad', 'mc-note-heard'));
     },
   }));
 
@@ -212,7 +217,7 @@ const ContourView = forwardRef<ScoreViewHandle, ContourViewProps>(function Conto
           <line key={i} x1={b.x} x2={b.x} y1={b.y1} y2={b.y2} stroke="rgb(var(--mc-line))" strokeWidth={2} />
         ))}
         {layout.boxes.map((b) => (
-          <g key={b.id} data-note={b.id} data-line={b.line} className={`mc-contour-note ${b.hand === 'L' ? 'mc-contour-left' : ''}`}>
+          <g key={b.id} data-note={b.id} data-line={b.line} className={`mc-contour-note ${b.hand === 'L' ? 'mc-contour-left' : ''} ${focusNotes && !focusNotes.has(b.id) ? 'mc-note-dim' : ''}`}>
             <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={b.h / 2} />
             {b.finger && (
               <>

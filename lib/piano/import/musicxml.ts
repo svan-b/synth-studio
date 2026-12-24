@@ -414,6 +414,7 @@ export function readMusicXml(text: string, file: string): Sheet {
         part: p.id,
         units: mine,
         clefs: chosen.map((i) => p.clefs[s][i] ?? (s === 0 ? 'treble' : 'bass')),
+        guessed: false,
         notes: midis.length,
         middle: midis.length === 0 ? 0 : midis.reduce((a, b) => a + b, 0) / midis.length,
       };

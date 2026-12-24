@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
+import { ringing } from '@/lib/piano/audio/partner';
 import { playersEvents } from '@/lib/piano/audio/players';
 import { TakePlayer } from '@/lib/piano/audio/replay';
 import { Transport, scoreEvents, type TimedEvent } from '@/lib/piano/audio/transport';
@@ -11,7 +12,7 @@ import { FlowSession, waitingGate, type FlowResult, type Take } from '@/lib/pian
 import { emitNoteOff, emitNoteOn, noteBus } from '@/lib/piano/input/bus';
 import { REMOTE_SECONDARY, input, isRemoteKey } from '@/lib/piano/input/hub';
 import { usePiano } from '@/lib/piano/learn/store';
-import { type NoteEvent, scoreRange, stepsFor, type Score } from '@/lib/piano/music/score';
+import { type NoteEvent, scoreRange, stepsFor, type Score, type Step } from '@/lib/piano/music/score';
 import { pulseBeats, pulsesPerMeasure, type Hand } from '@/lib/piano/music/theory';
 import ChordChart from './ChordChart';
 import ContourView from './ContourView';
@@ -70,6 +71,16 @@ export interface PlaySurfaceProps {
   sustain?: boolean;
   /** The strings and bass play with the learner, where the music has a part for them and they can be heard in time. */
   players?: boolean;
+  /** The notes the learner plays, by id, where they take only some of what their hands have. */
+  only?: Set<string> | null;
+  /** The app plays every note the learner does not, in step with them. It waits where they wait. */
+  partner?: boolean;
+  /** The hand with the tune, so that a partner lets it sing. */
+  tune?: Hand | null;
+  /** The piece is played with the right pedal: what the app plays of it rings on through each harmony. */
+  pedal?: boolean;
+  /** Leave the stand to the music. With a piano connected, keys are drawn only while one has to be shown. */
+  clear?: boolean;
   /** In a demonstration, how strongly to play each note, 0 to 1, where that is what is to be heard. */
   strength?: (note: NoteEvent) => number;
   /** Shown over the music in its place, as a picture of how the run sounded. */
@@ -113,6 +124,11 @@ export default function PlaySurface({
   countFirstHint = false,
   sustain = false,
   players = false,
+  only = null,
+  partner = false,
+  tune = null,
+  pedal = false,
+  clear = false,
   strength,
   cover = null,
   leadIn = 350,
@@ -156,16 +172,20 @@ export default function PlaySurface({
     const h = (hands ?? score.hands).filter((x) => score.hands.includes(x));
     return h.length > 0 ? h : score.hands;
   }, [hands, score]);
-  const steps = useMemo(() => stepsFor(score, active), [score, active]);
+  const steps = useMemo(() => stepsFor(score, active, only), [score, active, only]);
+  // The app can fill in only where it does not hear itself doing so.
+  const joined = partner && inputMode !== 'listen' && mode !== 'listen';
   const bpm = Math.max(30, Math.round((score.tempo * tempoPct) / 100));
   const touch = inputMode === 'touch';
-  const accompanied = players && score.players.length > 0 && inputMode !== 'listen';
+  // Where the app takes the other hand on the piano, the strings sit out.
+  const accompanied = players && !joined && score.players.length > 0 && inputMode !== 'listen';
 
   const range = useMemo(() => {
     if (keys) return keys;
-    const r = scoreRange(score);
+    // The keys the learner needs, and not those the app plays for them.
+    const r = only ? rangeOf(steps) : scoreRange(score);
     return keyboardRange(r.low - 2, r.high + 2, touch ? 14 : 19);
-  }, [keys, score, touch]);
+  }, [keys, only, score, steps, touch]);
 
   useEffect(() => {
     viewRef.current?.clearMarks();
@@ -213,6 +233,7 @@ export default function PlaySurface({
       const events: TimedEvent[] = scoreEvents(score, secondsPerBeat, {
         hands: active,
         strength,
+        until: pedal ? ringing(score, tune) : undefined,
         onNote: (_id, when, midiNote, seconds) => {
           // When the point is to listen, the keys must not give the answer away.
           if (display === 'hidden') return;
@@ -279,8 +300,12 @@ export default function PlaySurface({
         hintDelayMs: hints === 'always' ? 0 : hints === 'delay' ? (hintMs ?? 4500) : Infinity,
         hintAfterWrong: hints === 'never' ? 4 : 2,
         metronome: click || settings.metronome,
-        // Fill in the other hand when the app can play without being overheard.
-        accompany: active.length < score.hands.length && inputMode !== 'listen',
+        only,
+        tune,
+        pedal,
+        // With a beat the other hand is filled in, when the app can play without being overheard. Without one the
+        // learner hears their own hand alone, unless the app was asked to play the rest.
+        accompany: joined || (mode === 'tempo' && active.length < score.hands.length && inputMode !== 'listen'),
         players: accompanied && playersCan(mode, inputMode),
         anyPitch: anyKey,
         anyOctave,
@@ -310,6 +335,8 @@ export default function PlaySurface({
           falseStart.current = true;
           setNotice('Let the count finish, then come in.');
           setResume((n) => n + 1);
+        } else if (ev.type === 'heard') {
+          viewRef.current?.sound?.(ev.id, ev.on);
         } else if (ev.type === 'note') {
           viewRef.current?.mark(ev.id, ev.state);
           if (ev.state !== 'bad') flashKey(kbRef.current, ev.midi, 'ok');
@@ -406,7 +433,7 @@ export default function PlaySurface({
     return stop;
     // Settings and input mode are read when a run starts. Changing them mid run would restart it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, score, mode, bpm, active, hints, anyKey, display, autoStart, resume]);
+  }, [runId, score, mode, bpm, active, only, joined, hints, anyKey, display, autoStart, resume]);
 
   useEffect(() => {
     if (held) {
@@ -465,7 +492,10 @@ export default function PlaySurface({
   // The number shown is the clicks heard in a minute. The tempo is kept in quarter notes, so in 3/8 or 6/8 they differ.
   const clicksPerMinute = Math.round(bpm / pulseBeats(score.time));
   const showStaff = display === 'staff';
-  const focusHand = score.hands.length === 2 && active.length === 1 ? active[0] : null;
+  const focusHand = !only && score.hands.length === 2 && active.length === 1 ? active[0] : null;
+  // On a clear stand the keys come up over the foot of the page while one is being shown, and go again once it is played.
+  const drawer = clear && !touch && !anyKey && showStaff && hints !== 'always';
+  const showing = Object.values(marks).some((m) => m.kind === 'target');
 
   let status = '';
   if (replaying) status = 'Your own playing';
@@ -473,17 +503,17 @@ export default function PlaySurface({
   else if (phase === 'done' || held) status = '';
   else if (phase === 'gate') status = 'The count starts when you are ready';
   else if (phase === 'countin') status = 'Get ready';
-  else if (mode === 'wait') status = anyKey ? 'Play each note, any key' : 'The music waits for you';
+  else if (mode === 'wait') status = anyKey ? 'Play each note, any key' : clear ? '' : 'The music waits for you';
   else if (phase === 'ready') status = 'Get ready';
   else status = 'Play';
 
   return (
-    <div className={`flex h-full min-h-0 flex-col ${veil ? 'mc-veil' : ''}`}>
+    <div className={`relative flex h-full min-h-0 flex-col overflow-hidden ${veil ? 'mc-veil' : ''}`}>
       <div className="relative min-h-0 flex-1 px-5" onClick={() => skipRef.current?.()}>
         {showStaff && (
-          <ScoreView ref={viewRef} score={score} steps={steps} showFingering={fingering} showNames={names} focusHand={focusHand} showChords={chordsTaught} />
+          <ScoreView ref={viewRef} score={score} steps={steps} showFingering={fingering} showNames={names} focusHand={focusHand} focusNotes={only} showChords={chordsTaught} minZoom={clear && !drawer && !touch ? 0.9 : undefined} />
         )}
-        {display === 'contour' && <ContourView ref={viewRef} score={score} steps={steps} label={contourLabel} />}
+        {display === 'contour' && <ContourView ref={viewRef} score={score} steps={steps} label={contourLabel} focusNotes={only} />}
         {display === 'chart' && <ChordChart ref={viewRef} score={score} steps={steps} />}
         {cover && <div className="absolute inset-x-5 inset-y-0 z-[5] bg-mc-bg">{cover}</div>}
         {display === 'hidden' && (
@@ -524,7 +554,7 @@ export default function PlaySurface({
         )}
       </div>
 
-      <div className="relative flex h-11 shrink-0 items-center justify-between px-6 text-[1.2rem] text-mc-ink/75">
+      <div className={`relative flex h-11 shrink-0 items-center justify-between px-6 text-[1.2rem] text-mc-ink/75 ${drawer && mode === 'wait' && !replaying ? 'hidden' : ''}`}>
         {lead !== null && (
           <span className="absolute inset-x-6 top-0 h-0.5 overflow-hidden rounded-full bg-mc-line" aria-hidden="true">
             <span key={String(runId)} className="mc-lead block h-full rounded-full bg-mc-accent" style={{ animationDuration: `${lead}ms` }} />
@@ -565,7 +595,11 @@ export default function PlaySurface({
           {sustain ? 'Play the rhythm on any key of your piano, and hold each note for its full length' : 'Tap the rhythm on any key of your piano'}
         </div>
       ) : (
-        <div ref={kbRef} className="shrink-0">
+        <div
+          ref={kbRef}
+          className={drawer ? `mc-drawer absolute inset-x-0 bottom-0 z-[6] ${showing ? 'is-up' : ''}` : 'shrink-0'}
+          aria-hidden={drawer && !showing ? true : undefined}
+        >
           <Keyboard
             low={range.low}
             high={range.high}
@@ -580,6 +614,12 @@ export default function PlaySurface({
       )}
     </div>
   );
+}
+
+/** The lowest and highest keys the learner plays. */
+function rangeOf(steps: Step[]): { low: number; high: number } {
+  const keys = steps.flatMap((s) => s.notes.map((n) => n.midi));
+  return keys.length > 0 ? { low: Math.min(...keys), high: Math.max(...keys) } : { low: 60, high: 67 };
 }
 
 /** A big button to tap rhythms on when there is no piano connected. */

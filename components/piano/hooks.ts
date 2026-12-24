@@ -1,5 +1,6 @@
 'use client';
 
+import { jukebox } from '@/lib/piano/audio/jukebox';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { piano, type AudioStatus } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
@@ -151,6 +152,19 @@ export function useHints(): { top?: string; bottom?: string; onward?: string } {
     // On a page with no music the right pedal goes on as well.
     onward: keys && pedals ? 'top key or right pedal' : keys ? 'top key' : pedals ? 'right pedal' : undefined,
   };
+}
+
+/** What the app is playing outside the practice room, by the name its button gave it, or null. It stops when the page that started it goes away. */
+export function useJukebox(): string | null {
+  const [now, setNow] = useState<string | null>(jukebox.now);
+  useEffect(() => {
+    const off = jukebox.changed.subscribe(setNow);
+    return () => {
+      off();
+      jukebox.stop();
+    };
+  }, []);
+  return now;
 }
 
 /** Keep the screen awake while practising. */

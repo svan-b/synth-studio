@@ -34,26 +34,28 @@ export interface ReplayOptions {
 /** The longest silence kept when the music waited. A long search for a note is not part of the tune. */
 const LONGEST_GAP = 1.4;
 
+/** Where each moment of a take falls on playback. Without a beat, pauses are shortened so the tune can be heard as a tune. */
+function clockOf(take: Take): (at: number) => number {
+  if (take.bpm > 0) return (at) => at;
+  const pauses: Array<{ from: number; to: number }> = [];
+  let last = 0;
+  for (const at of [...take.notes, ...(take.with ?? [])].map((n) => n[1]).sort((a, b) => a - b)) {
+    if (at - last > LONGEST_GAP) pauses.push({ from: last + LONGEST_GAP, to: at });
+    last = at;
+  }
+  return (at) => pauses.reduce((t, p) => t - Math.max(0, Math.min(at, p.to) - p.from), at);
+}
+
 /** When each key of a take should sound on playback, in seconds from its start. */
 export function playbackTimes(take: Take): number[] {
-  if (take.bpm > 0) return take.notes.map((n) => n[1]);
-  // Without a beat, pauses are shortened so the tune can be heard as a tune.
-  const order = take.notes.map((n, i) => ({ at: n[1], i })).sort((a, b) => a.at - b.at);
-  const out = new Array<number>(take.notes.length).fill(0);
-  let shift = 0;
-  let last = 0;
-  for (const { at, i } of order) {
-    if (at - last > LONGEST_GAP) shift += at - last - LONGEST_GAP;
-    last = at;
-    out[i] = at - shift;
-  }
-  return out;
+  const clock = clockOf(take);
+  return take.notes.map((n) => clock(n[1]));
 }
 
 /** How long a take lasts when played back, in seconds. */
 export function playbackSeconds(take: Take): number {
-  const times = playbackTimes(take);
-  return take.notes.reduce((end, n, i) => Math.max(end, times[i] + n[2]), 0);
+  const clock = clockOf(take);
+  return [...take.notes, ...(take.with ?? [])].reduce((end, n) => Math.max(end, clock(n[1] + n[2])), 0);
 }
 
 /**
@@ -111,24 +113,30 @@ export class TakePlayer {
       opts.onDone?.();
       return;
     }
+    const clock = clockOf(take);
     const times = playbackTimes(take);
+    const held = (n: [number, number, number, number]) => Math.max(0.05, clock(n[1] + n[2]) - clock(n[1]));
     const beat = take.bpm > 0 ? 60 / take.bpm : 0;
     // The transport counts in beats. Here one beat is one second.
     const events: TimedEvent[] = take.notes.map((n, i) => ({
       beat: times[i],
       run: (when: number) => {
         // The learner's own strength, as it was played.
-        instrument.play(n[0], Math.max(0.05, n[2]), n[3], when, true);
+        instrument.play(n[0], held(n), n[3], when, true);
         if (opts.onKey) {
           this.at(when, () => opts.onKey?.(n[0], true));
-          this.at(when + Math.max(0.08, n[2]) - 0.02, () => opts.onKey?.(n[0], false));
+          this.at(when + Math.max(0.08, held(n)) - 0.02, () => opts.onKey?.(n[0], false));
         }
       },
     }));
+    // What the app played with them sounds again too, so that the piece is heard whole.
+    for (const n of take.with ?? []) events.push({ beat: clock(n[1]), run: (when) => instrument.play(n[0], held(n), n[3], when, true) });
     if (take.bpm > 0) {
       for (const [at, state] of take.pedal) events.push({ beat: Math.max(0, at), run: (when) => this.at(when, () => this.pedal(state === 1)) });
     }
     const score = opts.score;
+    // Where the app took a part on the piano, the strings sat out, and they do again.
+    const strings = opts.players && !take.with;
     if (score && beat > 0) {
       if (opts.click) {
         for (const ev of clickEvents(score, 0, score.totalBeats)) {
@@ -141,7 +149,7 @@ export class TakePlayer {
         });
       }
     }
-    if (score && opts.players) {
+    if (score && strings) {
       if (beat > 0) {
         events.push(...playersEvents(score, beat, (b) => take.lead + b * beat));
       } else {

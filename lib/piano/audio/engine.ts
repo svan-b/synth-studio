@@ -280,8 +280,22 @@ class PianoEngine {
    * and defaults to now.
    */
   noteOn(midi: number, velocity = 0.7, when?: number): void {
+    this.strike(midi, velocity, when);
+  }
+
+  /** Put a key down, and get back the way to let that one sound go, however often the key is struck in between. */
+  press(midi: number, velocity = 0.7, when?: number): (when?: number) => void {
+    const voice = this.strike(midi, velocity, when);
+    return (at) => {
+      if (!voice || !this.ctx || voice.released) return;
+      if (this.pedalDown) voice.pedalHeld = true;
+      else this.releaseVoice(voice, Math.max(at ?? 0, this.ctx.currentTime));
+    };
+  }
+
+  private strike(midi: number, velocity: number, when?: number): Voice | null {
     const ctx = this.ctx;
-    if (!ctx || !this.pianoBus) return;
+    if (!ctx || !this.pianoBus) return null;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
     const v = clamp(velocity, 0.02, 1);
 
@@ -344,6 +358,7 @@ class PianoEngine {
         /* already gone */
       }
     };
+    return voice;
   }
 
   noteOff(midi: number, when?: number): void {

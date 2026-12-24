@@ -166,6 +166,8 @@ export interface PlaybackOptions {
   voicing?: boolean;
   /** A strength of its own for each note, 0 to 1, in place of the two above. */
   strength?: (note: NoteEvent) => number;
+  /** The beat a note sounds until, where it is left to ring past its written length, as under the pedal. */
+  until?: (note: NoteEvent) => number;
 }
 
 /**
@@ -193,10 +195,10 @@ export function scoreEvents(score: Score, secondsPerBeat: number, opts: Playback
       beat: n.start,
       run: (when: number) => {
         // Hold notes for almost their full length, like a legato touch.
-        const seconds = Math.max(0.08, n.dur * secondsPerBeat * 0.96);
+        const seconds = Math.max(0.08, (opts.until ? Math.max(n.dur, opts.until(n) - n.start) : n.dur) * secondsPerBeat * 0.96);
         const v = opts.strength ? opts.strength(n) : both ? (n.hand === 'R' ? base + 0.06 : base - 0.12) : base;
         instrument.play(n.midi, seconds, v, when);
-        opts.onNote?.(n.id, when, n.midi, seconds);
+        opts.onNote?.(n.id, when, n.midi, Math.max(0.08, n.dur * secondsPerBeat * 0.96));
       },
     }));
 }

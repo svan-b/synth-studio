@@ -17,6 +17,7 @@ import type { FlowResult, NoteOutcome } from '../engine/flow';
 import { troubleSpots } from '../engine/flow';
 import type { Hand } from '../music/theory';
 import { dayKey } from '../util/emitter';
+import type { PartId } from './parts';
 
 export interface SectionState {
   /** Position on the ladder, see RUNGS. */
@@ -25,6 +26,8 @@ export interface SectionState {
   fails: number;
   /** Attempts at the step the phrase is on. Missing on phrases begun before it was kept. */
   tries?: number;
+  /** A hand the learner has played all through the phrase already, while the app played the other. It is not asked for again on its own. */
+  knows?: Hand;
 }
 
 export interface PieceState {
@@ -53,6 +56,8 @@ export interface PieceState {
   trial?: 'pending' | 'done';
   /** What has been done with the piece since it was learned, and the day each was first done. See music.ts. */
   music?: Partial<Record<'voice' | 'shape' | 'heart', string>>;
+  /** The part they take when the app plays the rest, and the beat it is played to in percent of the tempo, or 0 for none. See together.ts. */
+  part?: { id: PartId; pct: number };
 }
 
 export interface PieceInfo {
@@ -66,6 +71,10 @@ export interface PieceInfo {
   tune?: Hand | null;
   /** The hands that have notes in each section. Given where some section has a hand that only rests. */
   sectionHands?: Hand[][];
+  /** How it should sound, in one line. */
+  sound?: string;
+  /** It is played with the right pedal, so what the app plays of it rings on through each harmony. */
+  pedal?: boolean;
 }
 
 export type TaskScope =
@@ -165,23 +174,29 @@ function secure(info: PieceInfo, s: SectionState): boolean {
   return s.rung >= rungsFor(info).length;
 }
 
+/** Is this phrase the learner's: every note of it, at a steady beat? */
+export function isSecure(info: PieceInfo, state: PieceState, index: number): boolean {
+  const s = state.sections[index];
+  return state.learned || (s !== undefined && secure(info, s));
+}
+
 /** The hands that have notes in a phrase. */
 function playing(info: PieceInfo, index: number): Hand[] {
   const h = info.sectionHands?.[index];
   return h && h.length > 0 ? h : info.hands;
 }
 
-/** A step for one hand alone has no place in a phrase where only one hand plays: there is nothing to put together. */
-function applies(info: PieceInfo, index: number, rung: Rung): boolean {
-  return rung.hands === 'both' || playing(info, index).length > 1;
-}
-
-/** The step a phrase is on: the first at or after `rung` that applies to it. */
-function settle(info: PieceInfo, index: number, rung: number): number {
+/**
+ * The step a phrase is on: the first at or after `rung` that applies to it. A
+ * step for one hand alone has no place where only one hand plays, since there
+ * is nothing to put together, or where the learner has that hand already.
+ */
+function settle(info: PieceInfo, index: number, s: SectionState, rung: number = s.rung): number {
   const rungs = rungsFor(info);
-  let r = rung;
-  while (r < rungs.length && !applies(info, index, rungs[r])) r += 1;
-  return r;
+  const applies = (r: Rung) => r.hands === 'both' || (playing(info, index).length > 1 && r.hands !== s.knows);
+  let at = rung;
+  while (at < rungs.length && !applies(rungs[at])) at += 1;
+  return at;
 }
 
 /** A piece that is learned and in good order, as against one that was learned and has gone rusty. */
@@ -201,7 +216,7 @@ export function nextTask(info: PieceInfo, state: PieceState): Task | null {
       tempoPct: 100,
       scope: { type: 'whole' },
       title: 'Play it through',
-      prompt: 'Play the whole piece, as you would for someone listening.',
+      prompt: `As you would for someone listening.${info.sound ? ` ${info.sound}` : ''}`,
       need: 1,
       have: 0,
     };
@@ -243,13 +258,13 @@ export function nextTask(info: PieceInfo, state: PieceState): Task | null {
   for (let i = 0; i < info.sections.length; i++) {
     const s = state.sections[i];
     if (!secure(info, s)) {
-      const rung = rungs[settle(info, i, s.rung)];
+      const rung = rungs[settle(info, i, s)];
       const [from, to] = info.sections[i];
       const hands: Hand[] = rung.hands === 'both' ? playing(info, i) : [rung.hands];
       const label = phraseLabel(info, i);
       let prompt: string;
       if (rung.mode === 'listen') {
-        prompt = 'Listen first and follow the notes with your eyes. Hum along if you like.';
+        prompt = info.sound ? `Follow the notes with your eyes. ${info.sound}` : 'Listen first and follow the notes with your eyes. Hum along if you like.';
       } else if (rung.mode === 'wait') {
         prompt =
           hands.length === 2
@@ -267,7 +282,7 @@ export function nextTask(info: PieceInfo, state: PieceState): Task | null {
         hands,
         tempoPct: rung.tempoPct,
         scope: { type: 'section', index: i },
-        title: rung.mode === 'listen' ? `${label}: listen` : `${label}, ${handsLabel(hands)}`,
+        title: rung.mode === 'listen' ? (info.sections.length === 1 ? 'Listen to it first' : `Listen to phrase ${i + 1}`) : `${label}, ${handsLabel(hands)}`,
         prompt,
         need: rung.need,
         have: s.streak,
@@ -303,7 +318,7 @@ export function nextTask(info: PieceInfo, state: PieceState): Task | null {
     tempoPct: pct,
     scope: { type: 'whole' },
     title: pct === 100 ? 'The whole piece, full tempo' : `The whole piece at ${pct} percent`,
-    prompt: state.learned && pct === 100 ? 'Once more from the top. It will come back.' : pct === 100 ? 'Full tempo. Play it like a performance.' : 'Start to finish, steady and unhurried.',
+    prompt: state.learned && pct === 100 ? 'Once more from the top. It will come back.' : pct === 100 ? (info.sound ?? 'Play it like a performance.') : 'Start to finish, steady and unhurried.',
     // A learned piece that went rusty has been here before. One good pass at each step brings it back.
     need: state.learned ? 1 : 2,
     have: state.learned ? 0 : state.wholeStreak,
@@ -724,7 +739,7 @@ export function applyResult(
   if (task.scope.type === 'section') {
     const index = task.scope.index;
     const s = next.sections[index];
-    s.rung = settle(info, index, s.rung);
+    s.rung = settle(info, index, s);
     const rung = rungs[s.rung];
     // Only a phrase whose tries are counted can be said to have come right first time.
     const firstTry = s.tries === 0;
@@ -736,13 +751,14 @@ export function applyResult(
       s.streak = clean ? rung.need : s.streak + 1;
       s.fails = 0;
       if (s.streak >= rung.need) {
-        s.rung = settle(info, index, s.rung + 1);
+        s.rung = settle(info, index, s, s.rung + 1);
         s.streak = 0;
         s.tries = 0;
         // The same words at every step would wear thin, so two take turns. Neither claims a first try that was not one.
         const lead = once ? (stumbled ? 'Clean this time, so once is enough.' : s.rung % 2 === 0 ? 'Right first time, so no need to repeat it.' : 'Clean, so once is enough.') : null;
         if (s.rung >= rungs.length) {
-          message = lead ? `${lead} This phrase is secure.` : 'This phrase is secure. Well done.';
+          const now = info.sections.length === 1 ? 'Now up to speed.' : 'This phrase is yours.';
+          message = `${lead ?? 'Steady.'} ${now}`;
         } else {
           const after = rungs[s.rung];
           if (after.mode === 'tempo' && rung.mode === 'wait') message = `${lead ?? 'You know the notes.'} Next, with a steady beat.`;
@@ -927,83 +943,24 @@ export function applyResult(
   return { state: next, verdict: { passed: ok, message, learned, aside: learned ? undefined : aside } };
 }
 
-// ------------------------------------------------------------------ the plan
+// ------------------------------------------------------------ where it stands
 
-export interface PlanStep {
-  label: string;
-  state: 'done' | 'now' | 'todo';
+const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+
+/** A small number as it is said, and a large one in figures. */
+export function inWords(n: number): string {
+  return NUMBERS[n] ?? String(n);
 }
 
-export interface PlanRow {
-  title: string;
-  /** Which measures, where the row covers part of the piece. */
-  detail?: string;
-  steps: PlanStep[];
-}
-
-function rungLabel(rung: Rung, twoHands: boolean): string {
-  if (rung.mode === 'listen') return 'Listen';
-  if (rung.mode === 'wait') return rung.hands === 'R' ? 'Right hand' : rung.hands === 'L' ? 'Left hand' : twoHands ? 'Together' : 'The notes';
-  return rung.tempoPct <= 60 ? 'Slow beat' : 'Faster';
-}
-
-/** The whole route to a learned piece, with where the learner stands on it. */
-export function planOutline(info: PieceInfo, state: PieceState): PlanRow[] {
-  const rungs = rungsFor(info);
-  const twoHands = info.hands.length === 2;
-  const task = nextTask(info, state);
-  const scope = task?.scope;
-  const rows: PlanRow[] = [];
-  const many = info.sections.length > 1;
-
-  if (scope?.type === 'trial') rows.push({ title: 'To begin', steps: [{ label: 'Play it through', state: 'now' }] });
-  if (scope?.type === 'focus' && task) {
-    rows.push({
-      title: 'A spot to fix',
-      steps: [{ label: task.from === task.to ? `Measure ${task.from + 1}` : `Measures ${task.from + 1} to ${task.to + 1}`, state: 'now' }],
-    });
-  }
-
-  info.sections.forEach(([from, to], i) => {
-    const s = state.sections[i];
-    const here = scope?.type === 'section' && scope.index === i;
-    const at = settle(info, i, s.rung);
-    rows.push({
-      title: many ? `Phrase ${i + 1}` : 'The notes and the beat',
-      detail: many ? (from === to ? `Measure ${from + 1}` : `Measures ${from + 1} to ${to + 1}`) : undefined,
-      steps: rungs
-        .map((rung, r) => ({ rung, r }))
-        // Steps for one hand alone are left out of a phrase where only one hand plays.
-        .filter(({ rung }) => applies(info, i, rung))
-        .map(({ rung, r }): PlanStep => ({
-          label: rungLabel(rung, twoHands && playing(info, i).length > 1),
-          state: state.learned || r < at ? 'done' : here && r === at ? 'now' : 'todo',
-        })),
-    });
-  });
-
-  if (many) {
-    rows.push({
-      title: 'Join the phrases',
-      steps: info.sections.slice(1).map((_, k) => {
-        const i = k + 1;
-        const here = scope?.type === 'join' && scope.upTo === i;
-        return { label: `${i} and ${i + 1}`, state: state.learned || state.joined >= i ? 'done' : here ? 'now' : 'todo' };
-      }),
-    });
-  }
-
-  // A learned piece that went rusty shows the step it is being won back at.
-  const kept = isKept(state);
-  const whole = scope?.type === 'whole' && !kept;
-  rows.push({
-    title: 'The whole piece',
-    steps: WHOLE_TEMPI.map((pct, r) => ({
-      label: pct === 100 ? 'Full tempo' : `${pct} percent`,
-      state: kept || r < state.wholeRung ? 'done' : whole && r === Math.min(state.wholeRung, WHOLE_TEMPI.length - 1) ? 'now' : 'todo',
-    })),
-  });
-  return rows;
+/** Where a piece stands with the learner, in a few words. */
+export function standing(info: PieceInfo, state: PieceState | undefined): string {
+  if (!state) return 'New to you';
+  if (state.learned) return 'Learned';
+  const all = info.sections.length;
+  const yours = info.sections.filter((_, i) => isSecure(info, state, i)).length;
+  if (all === 1 || yours === 0) return 'Under way';
+  const some = inWords(yours);
+  return yours === all ? 'Every phrase is yours' : `${some[0].toUpperCase()}${some.slice(1)} of ${inWords(all)} phrases ${yours === 1 ? 'is' : 'are'} yours`;
 }
 
 /** How far along a piece is, 0 to 1, for progress bars. */

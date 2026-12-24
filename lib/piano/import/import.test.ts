@@ -77,6 +77,24 @@ describe('writing lengths', () => {
   });
 });
 
+describe('writing lengths in dotted beats', () => {
+  const text = (at: number, len: number) => spell(at, len, true)?.map((w) => `${w.sym}${'.'.repeat(w.dots)}${w.tuplet ? 't' : ''}`).join(' ') ?? null;
+  it('keeps the dotted beats in sight', () => {
+    expect(text(0, 1.5)).toBe('q.');
+    expect(text(0, 4.5)).toBe('h. q.');
+    expect(text(0.5, 4)).toBe('q h.');
+    expect(text(1, 1)).toBe('e e');
+    expect(text(0, 1)).toBe('q');
+    expect(text(0.25, 1.25)).toBe('s q');
+    expect(text(1.5, 0.75)).toBe('e.');
+  });
+  it('writes three in the time of an eighth note', () => {
+    expect(text(0.5, 1 / 6)).toBe('st');
+    expect(text(1 / 6, 1 / 3)).toBe('et');
+    expect(text(0, 1 + 1 / 6)).toBe('q st');
+  });
+});
+
 describe('finding the lines of a hand', () => {
   const u = (start: number, dur: number, midi: number, voice: string): Unit => ({ start, dur, voice, heads: [{ midi, pitch: spellIn(midi, 'C'), tie: false }] });
   it('makes chords of voices that move together', () => {

@@ -386,6 +386,7 @@ export const BOOK: Piece[] = [
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
     blurb: 'Four notes nearly everyone knows. Both hands play the same thing, and it takes one sitting to learn.',
+    sound: 'Three short knocks and a long one, as if someone were at the door.',
     note: 'Three short notes and a long one, then the same again a step lower. Both hands play the same notes an octave apart, as the whole orchestra does. Hold the long notes for as long as you dare.',
   },
   {
@@ -403,6 +404,7 @@ export const BOOK: Piece[] = [
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
     blurb: 'One of the brightest openings in music, four measures long. The hands move together, so it is easier than it sounds.',
+    sound: 'Bright and crisp as a fanfare, with the silences left empty.',
     note: 'Both hands play the same notes an octave apart. The first two measures climb the chord of G and the next two answer on the chord of D. Keep it crisp and leave the rests empty.',
   },
   {
@@ -423,6 +425,7 @@ export const BOOK: Piece[] = [
     shelf: 'moments',
     needs: ['sixteenths', 'accidentals', 'minor-keys'],
     blurb: 'Ten of the most dramatic seconds written for a keyboard. One falling flourish, three times, and a chord that shakes the room.',
+    sound: 'Grand and free. Hold the first note, then let the run tumble.',
     note: 'The same flourish comes three times, each an octave lower, with both hands playing it together. Hold the first note, let the run tumble, and wait before the next. Then one low D, a dark chord built over it with the right pedal down, and the sun comes out on D major.',
   },
   {
@@ -436,15 +439,16 @@ export const BOOK: Piece[] = [
     rh: MOON_1_RH,
     lh: MOON_1_LH,
     tune: null,
+    // The second phrase runs on to measure 9, where the A of the tune falls to the G sharp it has been leaning on.
     sections: [
       [1, 4],
-      [5, 7],
-      [8, 9],
+      [5, 9],
     ],
     shelf: 'classics',
     needs: MOON_NEEDS,
     work: { id: 'moonlight', title: 'Moonlight Sonata', part: 1 },
     blurb: 'Three notes, over and over, with a slow bass under them. It sounds far harder than it is.',
+    sound: 'As quiet as you can make it, the three notes even and the bass ringing.',
     note: 'Three even notes to every beat, as quiet as you can make them, with the right pedal down. From measure 5 the little finger sings the tune on top. In Beethoven\'s score the short note of the tune comes a moment after the third note of its group. Here they are played together, which is how most people first learn it.',
   },
   {
@@ -466,6 +470,7 @@ export const BOOK: Piece[] = [
     needs: MOON_NEEDS,
     work: { id: 'moonlight', title: 'Moonlight Sonata', part: 2 },
     blurb: 'The tune starts again, a shade darker, and walks down into B minor.',
+    sound: 'Still quiet and a shade darker, with the bass walking down.',
     note: 'The same three notes to a beat. Watch the bass in measure 3, which steps down C, B, A sharp. This arrangement stops where the music settles in B minor.',
   },
   {
@@ -481,15 +486,15 @@ export const BOOK: Piece[] = [
     tune: null,
     sections: [
       [1, 4],
-      [5, 7],
-      [8, 9],
+      [5, 9],
       [10, 12],
       [13, 15],
     ],
     shelf: 'classics',
     needs: MOON_NEEDS,
-    work: { id: 'moonlight', title: 'Moonlight Sonata', part: 'whole' },
+    work: { id: 'moonlight', title: 'Moonlight Sonata', part: 'whole', label: 'First page' },
     blurb: 'Both phrases, from the first note to the end of the page.',
+    sound: 'One long, quiet line. The bass rings and the three notes never hurry.',
     note: 'Fifteen measures without a stop. Keep the three notes even and let the bass ring.',
   },
   {
@@ -512,6 +517,7 @@ export const BOOK: Piece[] = [
     needs: ['minor-keys', 'sixteenths'],
     work: { id: 'fur-elise', title: 'Für Elise', part: 2 },
     blurb: 'Four bright measures in C major, a climb up the E keys, and the tune you know comes home.',
+    sound: 'The middle opens out and sings, and then the whisper comes back.',
     note: 'It carries on from where the opening stops. The last seven measures are the opening again, so they are already yours.',
   },
   {
@@ -538,6 +544,7 @@ export const BOOK: Piece[] = [
     needs: ['minor-keys', 'sixteenths'],
     work: { id: 'fur-elise', title: 'Für Elise', part: 'whole' },
     blurb: 'The part of Für Elise that everyone knows, complete.',
+    sound: 'Soft and a little restless, as if it were asking something.',
     note: 'The opening, the middle, and the opening again, played straight through.',
   },
   {
@@ -557,6 +564,7 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['keys', 'pedal', 'dotted-rhythm'],
     blurb: 'Nine measures of moonlight. Five flats on the page, but the hands hardly move.',
+    sound: 'Quiet and unhurried, everything a little blurred by the pedal.',
     note: 'Three slow beats to a measure, each one three eighth notes long. Both hands play high up to begin with, the left hand in the treble too. Keep the right pedal down through each measure and let everything blur a little. In measure 3 two notes share the time of three, so they come a little slower than the notes around them.',
   },
   {
@@ -579,6 +587,7 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['sixteenths', 'accidentals', 'smooth-chords'],
     blurb: 'The ragtime tune everybody can whistle. The left hand keeps time like a clock while the right hand lands between its ticks.',
+    sound: 'Easy and never fast, with the tune leaning in just before the beat.',
     note: 'The tune keeps arriving a little early, before the beat, and that is the whole charm of ragtime. Learn the left hand until it runs by itself: low note, chord, low note, chord. Joplin wrote on the music that it is never to be played fast.',
   },
   {
@@ -601,6 +610,7 @@ export const BOOK: Piece[] = [
     needs: CHOPIN_NEEDS,
     work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 1 },
     blurb: 'A tune of two notes over chords that sink a step at a time. Slow, simple and unforgettable.',
+    sound: 'One long sigh, over chords that hardly breathe.',
     note: 'The right hand has almost nothing to do, so listen to the left: one finger moves down a key at a time and the whole colour changes. Keep the chords very quiet under the tune.',
   },
   {
@@ -623,6 +633,7 @@ export const BOOK: Piece[] = [
     needs: CHOPIN_NEEDS,
     work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 2 },
     blurb: 'The opening comes back, swells to the one loud moment in the piece, and dies away to three last chords.',
+    sound: 'It gathers to a storm, and then it fades to almost nothing.',
     note: 'Measures 4 to 6 are the storm. Take them slowly: the left hand leaps to wide chords. Then everything fades, and the last three chords are as soft as the piano will go.',
   },
   {
@@ -646,8 +657,9 @@ export const BOOK: Piece[] = [
     ],
     shelf: 'classics',
     needs: CHOPIN_NEEDS,
-    work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 'whole' },
+    work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 'whole', label: 'Whole' },
     blurb: 'All twenty five measures. A whole piece by Chopin, start to finish.',
+    sound: 'A single breath, in and out, with the chords very quiet underneath.',
     note: 'Two minutes of music with one long line through it. Think of it as a single breath in and out.',
   },
   {
@@ -669,6 +681,7 @@ export const BOOK: Piece[] = [
     needs: TURCA_NEEDS,
     work: { id: 'turca', title: 'Rondo alla Turca', part: 1 },
     blurb: 'The Turkish March. Eight measures that run up the keyboard like a drum roll.',
+    sound: 'Light on its feet, with the left hand like a small drum.',
     note: 'The four quick notes that open it keep coming back, each time a little higher. Learn them as one gesture of the hand, not as four notes. The left hand is a drum: low note, then the same small chord three times.',
   },
   {
@@ -692,6 +705,7 @@ export const BOOK: Piece[] = [
     needs: TURCA_NEEDS,
     work: { id: 'turca', title: 'Rondo alla Turca', part: 2 },
     blurb: 'Eight sunny measures in thirds, then the opening returns and this time it finishes.',
+    sound: 'Light and neat, two fingers moving as one.',
     note: 'The thirds are two fingers moving as one. Keep the hand loose and let the arm carry it. The return is the opening again for three measures, so most of it is already yours.',
   },
   {
@@ -717,6 +731,7 @@ export const BOOK: Piece[] = [
     needs: TURCA_NEEDS,
     work: { id: 'turca', title: 'Rondo alla Turca', part: 'whole' },
     blurb: 'Twenty four measures of Mozart at his most playful, from the first note to the close in A minor.',
+    sound: 'It wants to dance, so keep it light.',
     note: 'Play it through without stopping. It wants to dance, so keep it light, and save speed for when every note is sure.',
   },
   {
@@ -737,6 +752,7 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['sixteenths', 'major-scale', 'broken-chords'],
     blurb: 'The sonata Mozart wrote for learners. A tune a child could sing, then scales that pour down the keys like water.',
+    sound: 'Clear and even, like someone in a very good mood.',
     note: 'Four measures of tune over a rocking left hand, then four measures of scales, each one a step lower than the last. The scales all use one fingering, so learn the first and you have all four. It stops where Mozart turns the corner into a new key, which is why the last chord sounds like a question.',
   },
   {
@@ -759,6 +775,7 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['minor-keys', 'accidentals', 'eighth-notes'],
     blurb: 'One sneaking tune, played again and again, higher each time. Once it is in your fingers you will want to play it faster.',
+    sound: 'On tiptoe, short and dry and quiet, as if not to be caught.',
     note: 'Play every note short and dry, on tiptoe. The tune is four measures long and the whole piece is that tune, first low, then an octave up, then in a new key. Grieg has it speed up until it falls over. Learn it slowly first, then see how fast you can take it and keep it clean.',
   },
   {
@@ -785,6 +802,7 @@ export const BOOK: Piece[] = [
     shelf: 'winter',
     needs: ['minor-keys', 'eighth-notes', 'accidentals'],
     blurb: 'Four notes that ring round and round like bells, while the music under them keeps changing.',
+    sound: 'Four small bells that never stop, clear and even.',
     note: 'This is Shchedryk, a Ukrainian New Year song for choir. Your right hand is the top voice and your left hand is everyone else. The four bell notes never change for sixteen measures, so the work is all in the left hand, which steps down slowly under them. At measure 21 the bells pass to the left hand and the right hand takes the tune.',
   },
   {
@@ -806,6 +824,7 @@ export const BOOK: Piece[] = [
     shelf: 'today',
     needs: ['broken-chords', 'pedal', 'dotted-rhythm'],
     blurb: 'Four chords that turn like a wheel and a tune that falls over them. The sound of a film score, with very few notes.',
+    sound: 'Calm and open, each chord ringing into the next.',
     note: 'The left hand plays one shape on four chords: bottom, middle, top, middle. Hold the right pedal down through each measure and lift it as the chord changes. In the second half the tune climbs an octave, and then it comes home.',
   },
   {
@@ -828,6 +847,7 @@ export const BOOK: Piece[] = [
     shelf: 'today',
     needs: ['blues', 'seventh-chords', 'eighth-notes'],
     blurb: 'A rolling bass that never stops, and two notes in the right hand that say the whole chord. This is where rock and roll piano came from.',
+    sound: 'Loose and steady, rolling along like a train.',
     note: 'Learn the left hand first, on its own, until it rolls without you thinking. It is the same eight notes moved to three places. The right hand plays only two notes of each chord, and to change chord they slide down one key or up two. Play it round and round.',
   },
   {
@@ -851,6 +871,7 @@ export const BOOK: Piece[] = [
     shelf: 'winter',
     needs: ['dotted-rhythm', 'g-position'],
     blurb: 'The song the whole world sings at midnight on New Year. Five notes make almost all of it.',
+    sound: 'Warm and unhurried, like a room full of people singing.',
     note: 'The tune moves in a long note and a short one, over and over. The left hand holds two notes under each measure. The second half is the first half again with a different beginning.',
   },
   {
@@ -872,6 +893,7 @@ export const BOOK: Piece[] = [
     shelf: 'winter',
     needs: ['dotted-rhythm', 'triads'],
     blurb: 'Three chords and a tune that rocks like a cradle. Play it for someone in December.',
+    sound: 'Soft from the first note to the last, like rocking a cradle.',
     note: 'Count three to every measure. The left hand holds two notes while the right hand sings, and it only ever plays three shapes. Keep it soft all the way through.',
   },
 ];

@@ -343,7 +343,29 @@ html:has(.mc-root[data-theme='dark']) body {
   }
 }
 
+/* The keys on a clear stand: up while one is being shown, and out of the way of the music otherwise. */
+.mc-drawer {
+  transform: translateY(105%);
+  background: rgb(var(--mc-bg));
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.mc-drawer.is-up {
+  transform: none;
+  box-shadow: 0 -10px 28px rgb(0 0 0 / 0.14);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-drawer {
+    transition: none;
+  }
+}
+
 /* ---------------------------------------------------------------- Score */
+
+/* Where more of the music lies below, the page fades out and does not cut a line through. */
+.mc-score[data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 26px), transparent);
+}
 
 .mc-score svg {
   display: block;
@@ -363,8 +385,17 @@ html:has(.mc-root[data-theme='dark']) body {
   fill: rgb(var(--mc-bad)) !important;
   stroke: rgb(var(--mc-bad)) !important;
 }
-.mc-score .mc-note-dim {
+.mc-score .mc-note-dim,
+.mc-score .mc-beam-dim,
+.mc-contour .mc-note-dim {
   opacity: 0.28;
+  transition: opacity 260ms ease-out;
+}
+/* The notes the app plays for the learner come up out of the page as they sound. */
+.mc-score .mc-note-dim.mc-note-heard,
+.mc-contour .mc-note-dim.mc-note-heard {
+  opacity: 0.9;
+  transition-duration: 40ms;
 }
 /* While the learner judges a run for themselves, the marks are kept back. */
 .mc-veil .mc-score .mc-note-ok path,
@@ -513,5 +544,5 @@ html:has(.mc-root[data-theme='dark']) body {
   height: 7px;
   margin-left: -3.5px;
   border-radius: 50%;
-  background: rgb(var(--mc-accent));
+  background: rgb(84 79 71 / 0.55);
 }

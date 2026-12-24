@@ -181,7 +181,9 @@ class MidiManager {
   private held = new Set<number>();
   private pedalDown: Record<PedalName, boolean> = { sustain: false, sostenuto: false, soft: false };
   private timers = new Set<ReturnType<typeof setTimeout>>();
-  private sounding = new Set<number>();
+  /** Keys the app has put down on the piano, and the press each is down for. */
+  private sounding = new Map<number, number>();
+  private presses = 0;
   /**
    * Notes handed to the system with their times: when each sounds and when it
    * is let go, on the page's clock in milliseconds. Kept until it is let go,
@@ -601,14 +603,31 @@ class MidiManager {
       this.scheduled.push({ midi, on, off });
       return;
     }
+    this.press(midi, velocity, when)((when ?? piano.now()) + Math.max(0.05, seconds));
+  }
+
+  /**
+   * Have the piano put a key down at an audio clock time, and get back the way
+   * to let it go. The key is let go only for the press it belongs to, so that
+   * a key struck again in the meantime is not cut short.
+   */
+  press(midi: number, velocity = 0.7, when?: number): (when?: number) => void {
+    const vel = Math.max(1, Math.min(127, Math.round(velocity * 127)));
+    const id = ++this.presses;
+    let over = false;
     this.at(when, () => {
-      this.sounding.add(midi);
+      if (over) return;
+      if (this.sounding.has(midi)) this.send([0x80, midi, 0]);
+      this.sounding.set(midi, id);
       this.send([0x90, midi, vel]);
     });
-    this.at((when ?? piano.now()) + Math.max(0.05, seconds), () => {
-      this.sounding.delete(midi);
-      this.send([0x80, midi, 0]);
-    });
+    return (at) =>
+      this.at(at, () => {
+        over = true;
+        if (this.sounding.get(midi) !== id) return;
+        this.sounding.delete(midi);
+        this.send([0x80, midi, 0]);
+      });
   }
 
   /** Stop anything the app asked the piano to play. */
@@ -638,7 +657,7 @@ class MidiManager {
       }
     }
     this.scheduled = [];
-    this.sounding.forEach((midi) => this.send([0x80, midi, 0]));
+    this.sounding.forEach((_, midi) => this.send([0x80, midi, 0]));
     this.sounding.clear();
   }
 }

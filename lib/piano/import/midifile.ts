@@ -362,7 +362,7 @@ export function readMidi(bytes: Uint8Array, file: string): Sheet {
   const staves: SheetStaff[] = [];
   const add = (id: string, name: string, part: string, notes: MidiNote[], clef: Clef) => {
     if (notes.length === 0) return;
-    staves.push({ id, name, part, units: unitsOf(notes, starts, measures), clefs: measures.map(() => clef), notes: notes.length, middle: total(notes) });
+    staves.push({ id, name, part, units: unitsOf(notes, starts, measures), clefs: measures.map(() => clef), guessed: true, notes: notes.length, middle: total(notes) });
   };
   const changes: string[] = [];
   if (mine.length === 1) {

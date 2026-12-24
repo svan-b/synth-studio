@@ -8,7 +8,7 @@ import {
   nextTask,
   passes,
   pieceProgress,
-  planOutline,
+  standing,
   skipTrial,
   trialPending,
   type PieceInfo,
@@ -285,9 +285,6 @@ describe('practice coach', () => {
     state.sections.forEach((s) => (s.rung = 6));
     state = applyResult(info, state, nextTask(info, state)!, result({ mode: 'tempo', accuracy: 0.6, clean: false }), '2026-03-01').state;
     expect(state.wholeRung).toBe(2);
-    // The plan shows the step it is being won back at, not a row of ticks.
-    const row = planOutline(info, state).find((r) => r.title === 'The whole piece')!;
-    expect(row.steps.map((x) => x.state)).toEqual(['done', 'done', 'now']);
     // One good pass brings it back. It was learned already, so it is not announced as learned again.
     const task = nextTask(info, state)!;
     expect(task.need).toBe(1);
@@ -409,9 +406,8 @@ describe('practice coach', () => {
     expect(seen).toEqual(['listen:L:85', 'wait:L:0', 'wait:L:0', 'tempo:L:60', 'tempo:L:60', 'tempo:L:80', 'tempo:L:80']);
     // The second phrase has both hands, and so the whole ladder.
     expect(nextTask(piece, state)!.scope).toEqual({ type: 'section', index: 1 });
-    const rows = planOutline(piece, begun(piece));
-    expect(rows[0].steps.map((x) => x.label)).toEqual(['Listen', 'The notes', 'Slow beat', 'Faster']);
-    expect(rows[1].steps.map((x) => x.label)).toEqual(['Listen', 'Right hand', 'Left hand', 'Together', 'Slow beat', 'Faster']);
+    const second = { ...state, sections: state.sections.map((x, i) => (i === 1 ? { ...x, rung: 1 } : x)) };
+    expect(nextTask(piece, second)!.hands).toEqual(['R']);
   });
 
   it('blames the hand that pressed the wrong keys when there is no beat', () => {
@@ -662,25 +658,32 @@ describe('practice coach', () => {
     });
   });
 
-  it('lays out the whole route to a learned piece', () => {
-    const fresh = newPieceState(info, '2026-01-01');
-    expect(planOutline(info, fresh)[0]).toEqual({ title: 'To begin', steps: [{ label: 'Play it through', state: 'now' }] });
+  it('says in a few words where a piece stands', () => {
+    expect(standing(info, undefined)).toBe('New to you');
     const state = begun();
-    state.sections[0].rung = 2;
-    const rows = planOutline(info, state);
-    expect(rows.map((r) => r.title)).toEqual(['Phrase 1', 'Phrase 2', 'Join the phrases', 'The whole piece']);
-    expect(rows[0].detail).toBe('Measures 1 to 4');
-    expect(rows[0].steps.map((s) => `${s.label}:${s.state}`)).toEqual([
-      'Listen:done',
-      'Right hand:done',
-      'Left hand:now',
-      'Together:todo',
-      'Slow beat:todo',
-      'Faster:todo',
-    ]);
-    expect(rows[3].steps.map((s) => s.label)).toEqual(['70 percent', '85 percent', 'Full tempo']);
+    expect(standing(info, state)).toBe('Under way');
+    state.sections[0].rung = 6;
+    expect(standing(info, state)).toBe('One of two phrases is yours');
+    state.sections[1].rung = 6;
+    expect(standing(info, state)).toBe('Every phrase is yours');
+    expect(standing(info, { ...state, learned: true })).toBe('Learned');
+    // Of a piece that is one phrase long there is nothing to count.
     const solo: PieceInfo = { id: 's', title: 'S', hands: ['R'], sections: [[0, 3]], measures: 4 };
-    expect(planOutline(solo, begun(solo)).map((r) => r.title)).toEqual(['The notes and the beat', 'The whole piece']);
+    expect(standing(solo, begun(solo))).toBe('Under way');
+  });
+
+  it('does not ask for a hand on its own that the learner has played through already', () => {
+    const state = begun();
+    state.sections[0] = { ...state.sections[0], rung: 1, knows: 'R' };
+    expect(nextTask(info, state)).toMatchObject({ mode: 'wait', hands: ['L'] });
+    // The other way about, the right hand leads straight to both.
+    const left = begun();
+    left.sections[0] = { ...left.sections[0], rung: 1, knows: 'L' };
+    const task = nextTask(info, left)!;
+    expect(task.hands).toEqual(['R']);
+    const out = applyResult(info, left, task, result({ mode: 'wait', ...good }));
+    expect(out.verdict.message).toMatch(/put the hands together/);
+    expect(nextTask(info, out.state)).toMatchObject({ mode: 'wait', hands: ['R', 'L'] });
   });
 
   it('splits a piece into phrases of four measures', () => {
@@ -1092,13 +1095,56 @@ describe('daily plan', () => {
     expect(plan[0]).toMatchObject({ id: order[2] });
   });
 
-  it('opens with note reading when notes are due, and fits the time', () => {
+  it('reads the notes that are due after there has been music, and before the other exercises', () => {
     const lessons = doneUpTo(8);
     const cards = { 'read:T:60': newCard(new Date('2026-03-01T09:00:00')) };
-    const plan = planSession({ minutes: 10, lessons, pieces: {}, cards, now: new Date('2026-03-02T09:00:00') });
-    expect(plan[0]).toMatchObject({ kind: 'drill', id: 'reading' });
-    expect(plan.reduce((a, b) => a + b.minutes, 0)).toBeLessThanOrEqual(12);
+    for (const minutes of [10, 20, 30]) {
+      const plan = planSession({ minutes, lessons, pieces: {}, cards, now: new Date('2026-03-02T09:00:00') });
+      expect(plan[0].kind).not.toBe('drill');
+      expect(plan.find((b) => b.kind === 'drill')).toMatchObject({ id: 'reading' });
+      expect(plan.reduce((a, b) => a + b.minutes, 0)).toBeLessThanOrEqual(minutes + 2);
+    }
     expect(readsStaff(lessons)).toBe(true);
+  });
+
+  it('opens with the song the learner chose, before the new lesson, and says so', () => {
+    const now = new Date('2026-03-02T09:00:00');
+    const lessons = doneUpTo(6);
+    for (const minutes of [20, 30]) {
+      const day = planDay({ minutes, lessons, pieces: {}, cards: {}, song: 'moonlight-1', now });
+      expect(day.blocks[0]).toMatchObject({ kind: 'piece', id: 'moonlight-1' });
+      expect(day.piece).toBe('moonlight-1');
+      expect(day.blocks.reduce((a, b) => a + b.minutes, 0)).toBeLessThanOrEqual(minutes + 2);
+    }
+    // Without one, the day is about the piece their lessons brought.
+    const plain = planDay({ minutes: 20, lessons, pieces: {}, cards: {}, now });
+    expect(plain.piece).toBe(currentPiece(lessons, {}));
+    // The very first day stays as it is: a lesson, and the tune that follows from it.
+    const first = planDay({ minutes: 20, lessons: {}, pieces: {}, cards: {}, song: 'moonlight-1', now });
+    expect(first.blocks[0]).toMatchObject({ kind: 'lesson', id: order[0] });
+    expect(first.blocks[1]).toMatchObject({ kind: 'lesson', id: order[1] });
+  });
+
+  it('brings nothing new on the first day back after a week away', () => {
+    const lessons = doneUpTo(6);
+    const pieces = { 'ode-first': newPieceState(pieceInfo('ode-first'), '2026-03-01') };
+    const back = (today: string) => planDay({ minutes: 20, lessons, pieces, cards: {}, days: { '2026-03-01': {}, '2026-03-02': {} }, song: 'moonlight-1', now: new Date(`${today}T09:00:00`) });
+    expect(back('2026-03-08').held).not.toBe('away');
+    const day = back('2026-03-09');
+    expect(day.held).toBe('away');
+    expect(day.blocks.some((b) => b.kind === 'lesson')).toBe(false);
+    expect(day.blocks[0]).toMatchObject({ kind: 'piece', id: 'moonlight-1' });
+    // Someone who never got as far as a piece is not left without a lesson.
+    expect(planDay({ minutes: 20, lessons: doneUpTo(1), pieces: {}, cards: {}, days: { '2026-03-01': {} }, now: new Date('2026-03-20T09:00:00') }).blocks[0].kind).toBe('lesson');
+  });
+
+  it('leaves the small first tunes for last once there is more to play', () => {
+    const kept = (lastOn: string) => ({ learned: true, wholeRung: 3, lastOn });
+    const piece = (id: string, lastOn: string) => ({ ...newPieceState(pieceInfo(id), '2026-02-01'), ...kept(lastOn) });
+    const pieces = { 'hot-cross-buns': piece('hot-cross-buns', '2026-02-02'), 'lightly-row': piece('lightly-row', '2026-03-01') };
+    // The tune was left alone for longer, and still the other piece ends the day.
+    expect(pieceToEndOn(pieces, '2026-03-10')).toBe('lightly-row');
+    expect(pieceToEndOn({ 'hot-cross-buns': pieces['hot-cross-buns'] }, '2026-03-10')).toBe('hot-cross-buns');
   });
 
   it('keeps to the minutes chosen at every point in the course', () => {

@@ -259,7 +259,6 @@ function KeyboardInner({
         const mark = marks?.[k.midi];
         const pc = pitchClass(k.midi);
         const showLabel = !k.black && (labels === 'all' || (labels === 'c' && pc === 0));
-        const isMiddleC = k.midi === 60;
         return (
           <div
             key={k.midi}
@@ -276,7 +275,7 @@ function KeyboardInner({
               <span className={`mc-key-badge ${mark.badge ? `badge-${mark.badge}` : ''}`}>{mark.label}</span>
             )}
             {showLabel && (
-              <span className="mc-key-label" style={isMiddleC && labels === 'c' ? { color: 'rgb(var(--mc-accent))' } : undefined}>
+              <span className="mc-key-label">
                 {labels === 'c' ? midiLabel(k.midi, preferFlats, true) : midiLabel(k.midi, preferFlats)}
               </span>
             )}

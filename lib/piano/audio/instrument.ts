@@ -44,6 +44,18 @@ export const instrument = {
     listener.suppress(t + seconds + 0.3);
   },
 
+  /**
+   * Put a key down and get back the way to let it go, for playing that waits
+   * for the learner and cannot say beforehand how long a note will last. It
+   * answers a key they have just struck, so on the piano it does not wait for
+   * the iPad's own sound as `play` does.
+   */
+  press(note: number, velocity = 0.7, when?: number): (when?: number) => void {
+    const t = when ?? piano.now();
+    listener.suppress(t + 0.3);
+    return this.onPiano ? midi.press(note, Math.min(1, Math.max(0.12, velocity * (this.level / WRITTEN))), t) : piano.press(note, velocity, t);
+  },
+
   /** The small chime for finishing something. The listening input is told not to take it for playing. */
   chime(): void {
     piano.chime();

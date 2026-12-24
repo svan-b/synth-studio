@@ -528,10 +528,10 @@ export function scoreRange(score: Score, hand?: Hand): MidiRange {
   return { low, high };
 }
 
-/** Steps restricted to the given hands, re-indexed. */
-export function stepsFor(score: Score, hands: Hand[]): Step[] {
-  if (hands.length === score.hands.length) return score.steps;
-  return buildSteps(score.notes.filter((n) => hands.includes(n.hand)));
+/** Steps restricted to the given hands, and to certain of their notes where `only` names them. Re-indexed. */
+export function stepsFor(score: Score, hands: Hand[], only: Set<string> | null = null): Step[] {
+  if (hands.length === score.hands.length && !only) return score.steps;
+  return buildSteps(score.notes.filter((n) => hands.includes(n.hand) && (!only || only.has(n.id))));
 }
 
 /** Transpose a score by a spelled interval and place it in a new key. */

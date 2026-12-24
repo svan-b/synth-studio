@@ -8,6 +8,8 @@ import { newCard, review, type Outcome, type StoredCard } from './srs';
 import type { PieceState } from './coach';
 import { readBackup } from './backup';
 import type { Take } from '../engine/flow';
+import { MOST_OWN, setOwnPieces } from '../content/own';
+import type { Piece } from '../content/types';
 
 export type Experience = 'new' | 'some' | 'returning';
 export type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -138,6 +140,8 @@ interface State {
   days: Record<string, DayLog>;
   drills: Record<string, DrillState>;
   recordings: Record<string, PieceRecordings>;
+  /** Music the learner opened from files of their own, the newest first. */
+  own: Piece[];
   /** Day the daily session was last finished. */
   sessionDoneOn: string | null;
   /**
@@ -159,6 +163,11 @@ interface State {
   setPiece: (id: string, state: PieceState) => void;
   /** Keep a take of a learned piece. The first is kept for good, later ones replace each other. */
   keepRecording: (id: string, take: Take) => void;
+  /** Keep a piece the learner opened. False, with nothing changed, when there is no room for another. */
+  addOwn: (piece: Piece) => boolean;
+  renameOwn: (id: string, title: string) => void;
+  /** Take a piece of the learner's own away, with all that was kept about it. */
+  removeOwn: (id: string) => void;
   addCards: (ids: string[]) => void;
   /** Take review cards out again, where they have never been reviewed. */
   dropCards: (ids: string[]) => void;
@@ -255,6 +264,7 @@ export const usePiano = create<State>()(
       days: {},
       drills: {},
       recordings: {},
+      own: [],
       sessionDoneOn: null,
       session: null,
 
@@ -285,6 +295,32 @@ export const usePiano = create<State>()(
           const made: Recording = { on: dayKey(), take };
           const had = s.recordings[id];
           return { recordings: { ...s.recordings, [id]: had ? { first: had.first, latest: made } : { first: made } } };
+        }),
+      addOwn: (piece) => {
+        if (get().own.length >= MOST_OWN) return false;
+        set((s) => ({ own: [piece, ...s.own.filter((p) => p.id !== piece.id)] }));
+        return true;
+      },
+      renameOwn: (id, title) =>
+        set((s) => {
+          const name = title.trim();
+          return name ? { own: s.own.map((p) => (p.id === id ? { ...p, title: name } : p)) } : {};
+        }),
+      removeOwn: (id) =>
+        set((s) => {
+          const { [id]: _piece, ...pieces } = s.pieces;
+          const { [id]: _recording, ...recordings } = s.recordings;
+          const { [`piece:${id}`]: _card, ...cards } = s.cards;
+          const { song, ...profile } = s.profile;
+          return {
+            own: s.own.filter((p) => p.id !== id),
+            pieces,
+            recordings,
+            cards,
+            profile: song === id ? profile : s.profile,
+            // A session under way that has the piece in it is laid out again.
+            session: s.session?.blocks.some((b) => b.kind === 'piece' && b.id === id) ? null : s.session,
+          };
         }),
       addCards: (ids) =>
         set((s) => {
@@ -355,6 +391,7 @@ export const usePiano = create<State>()(
           days: s.days,
           drills: s.drills,
           recordings: s.recordings,
+          own: s.own,
           sessionDoneOn: s.sessionDoneOn,
           session: s.session,
         };
@@ -370,6 +407,7 @@ export const usePiano = create<State>()(
           days: backup.days,
           drills: backup.drills,
           recordings: backup.recordings,
+          own: backup.own,
           sessionDoneOn: backup.sessionDoneOn,
           session: null,
         });
@@ -422,12 +460,18 @@ export const usePiano = create<State>()(
         days: s.days,
         drills: s.drills,
         recordings: s.recordings,
+        own: s.own,
         sessionDoneOn: s.sessionDoneOn,
         session: s.session,
       }),
     },
   ),
 );
+
+// The catalog looks a piece up without knowing about the store, so it is told of the learner's own now and
+// whenever they change. This listens before any screen does, so no screen looks for a piece the catalog has not heard of.
+setOwnPieces(usePiano.getState().own);
+usePiano.subscribe((s) => setOwnPieces(s.own));
 
 /** Everything worth backing up, as text. */
 export function exportData(): string {
@@ -445,6 +489,7 @@ export function exportData(): string {
       days: s.days,
       drills: s.drills,
       recordings: s.recordings,
+      own: s.own,
       sessionDoneOn: s.sessionDoneOn,
     },
     null,

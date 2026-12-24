@@ -1,14 +1,16 @@
 /**
  * Builds the daily session: a short, varied plan sized to the time the
- * learner has. New material comes early while attention is fresh, then
- * work on a piece, then a different skill for contrast.
+ * learner has. Their own song opens it, new material comes while attention is
+ * still fresh, then work on a piece, then a different skill for contrast. So
+ * whoever stops early has had their music, and what they miss is an exercise.
  */
 
-import { allPieces, bookEntries, currentStage, entryOf, getLesson, lessonOrder, lessonUnlocked, pieceInfo, type BookEntry } from '../content/catalog';
+import { allPieces, bookEntries, currentStage, entryOf, getLesson, isFirstTune, lessonOrder, lessonUnlocked, ownEntries, pieceInfo, type BookEntry } from '../content/catalog';
 import { dayKey, dayNumber, endOfDay } from '../util/emitter';
-import { isKept, pieceProgress, type PieceState } from './coach';
+import { isKept, pieceProgress, standing, type PieceState } from './coach';
 import { isDue, type StoredCard } from './srs';
 import type { LessonProgress } from './store';
+import { LONG_AWAY } from './together';
 
 export type DrillKind = 'reading' | 'rhythm' | 'ear' | 'sight' | 'chords' | 'technique';
 
@@ -104,7 +106,7 @@ export function currentSong(song: string | undefined, pieces: Record<string, Pie
 export function songChoices(lessons: Record<string, LessonProgress>, pieces: Record<string, PieceState>, count = 3): BookEntry[] {
   const isDone = done(lessons);
   const stage = currentStage(isDone);
-  const open = bookEntries().filter((e) => nextPart(e, pieces) !== null);
+  const open = [...ownEntries(), ...bookEntries()].filter((e) => nextPart(e, pieces) !== null);
   const begun = (e: BookEntry) => e.parts.some((id) => pieces[id] && !pieces[id].learned);
   const reach = (e: BookEntry) => (begun(e) ? -1 : e.needs.filter((id) => !isDone(id)).length * 10 + Math.max(0, e.stage - stage));
   const ranked = open.map((e, i) => ({ e, r: reach(e), i })).sort((a, b) => a.r - b.r || a.i - b.i);
@@ -139,21 +141,20 @@ export function isRusty(state: PieceState | undefined): boolean {
   return state !== undefined && state.learned && !isKept(state);
 }
 
-/** Learned pieces in good order, not played today, the one left alone the longest first. */
+/**
+ * Learned pieces in good order, not played today, the one left alone the longest first. The small tunes of
+ * the first stage come after everything else: nobody wants to end the day on one when they have more to play.
+ */
 function keptPieces(pieces: Record<string, PieceState>, today: string): string[] {
   return allPieces()
     .map((p) => p.id)
     .filter((id) => pieces[id]?.learned && !isRusty(pieces[id]) && pieces[id].lastOn !== today)
-    .sort((a, b) => pieces[a].lastOn.localeCompare(pieces[b].lastOn));
+    .sort((a, b) => Number(isFirstTune(a)) - Number(isFirstTune(b)) || pieces[a].lastOn.localeCompare(pieces[b].lastOn));
 }
 
 /** A learned piece to end on: the one left alone the longest, and not one played today. */
 export function pieceToEndOn(pieces: Record<string, PieceState>, today: string): string | null {
-  const learned = allPieces()
-    .map((p) => p.id)
-    .filter((id) => pieces[id]?.learned && !isRusty(pieces[id]) && pieces[id].lastOn !== today);
-  if (learned.length === 0) return null;
-  return learned.sort((a, b) => pieces[a].lastOn.localeCompare(pieces[b].lastOn))[0];
+  return keptPieces(pieces, today)[0] ?? null;
 }
 
 /** The piece to work on now: one in progress first, then the next not started. */
@@ -194,8 +195,9 @@ const MOST_WAITING = 4;
  *   taken   one was taken today already, or the day's session is done
  *   pieces  enough pieces are waiting to be learned
  *   turn    with little time, lessons and pieces take the days in turn, and today is the piece's
+ *   away    a week or more has gone by without playing, and the first day back is for music they know
  */
-export type Held = 'taken' | 'pieces' | 'turn';
+export type Held = 'taken' | 'pieces' | 'turn' | 'away';
 
 /**
  * A learned piece to play through today: first one that went rusty, which
@@ -208,10 +210,8 @@ export function pieceDueForReview(pieces: Record<string, PieceState>, cards: Rec
   const rusty = allPieces().find((p) => isRusty(pieces[p.id]) && pieces[p.id].lastOn !== today);
   if (rusty) return rusty.id;
   const by = endOfDay(now);
-  for (const p of allPieces()) {
-    if (pieces[p.id]?.learned && isDue(cards[`piece:${p.id}`], by)) return p.id;
-  }
-  return null;
+  const due = allPieces().filter((p) => pieces[p.id]?.learned && isDue(cards[`piece:${p.id}`], by));
+  return (due.find((p) => !isFirstTune(p.id)) ?? due[0])?.id ?? null;
 }
 
 /** Notes whose review falls due today, the most overdue first. */
@@ -239,6 +239,14 @@ export function planSession(input: PlanInput): Block[] {
   return planDay(input).blocks;
 }
 
+/** What a piece has come to, in the words of the plan. `first` is what is said of one not begun. */
+function soFar(id: string, state: PieceState | undefined, first: string): string {
+  const info = pieceInfo(id);
+  if (pieceProgress(info, state) === 0) return first;
+  const words = standing(info, state);
+  return words === 'Under way' ? 'Carry on where you left it' : words;
+}
+
 /**
  * The day's plan, the lesson that comes next, and why it is held back if it
  * is. Where it waits on the pieces, `comesIn` is the number of practice days
@@ -252,6 +260,8 @@ export function planDay(input: PlanInput): {
   comesIn: number | null;
   /** Where the lesson waits on the pieces: how many of them to learn before it comes. */
   toLearn: number;
+  /** The piece the day is about: the learner's own song, or the one their lessons brought. */
+  piece: string | null;
 } {
   const now = input.now ?? new Date();
   const today = dayKey(now);
@@ -298,6 +308,7 @@ export function planDay(input: PlanInput): {
   const daysSince = since ? practised.filter((d) => d > since).length : practised.length;
   let held: Held | null = null;
   if (input.again || (lessonToday && !onlyTheFirst)) held = 'taken';
+  else if (practised.length > 0 && dayNumber(today) - dayNumber(practised[practised.length - 1]) >= LONG_AWAY && (waiting.length > 0 || Object.keys(input.pieces).length > 0)) held = 'away';
   else if (waiting.length >= PIECES_IN_HAND && (daysSince < LONGEST_WAIT || waiting.length >= MOST_WAITING)) held = 'pieces';
 
   const lessonBlock = (id: string): Block => {
@@ -320,18 +331,12 @@ export function planDay(input: PlanInput): {
   const pieceId = fromLessons ?? trial ?? null;
   let piece: Block | null = null;
   if (pieceId) {
-    const info = pieceInfo(pieceId);
-    const progress = pieceProgress(info, input.pieces[pieceId]);
     piece = {
       kind: 'piece',
       id: pieceId,
       minutes: budget >= 20 ? 7 : 5,
-      title: info.title,
-      detail: trial
-        ? 'A piece from the part you marked as known'
-        : progress === 0
-          ? 'Start learning this piece'
-          : `Carry on, ${Math.round(progress * 100)} percent learned`,
+      title: pieceInfo(pieceId).title,
+      detail: trial ? 'A piece from the part you marked as known' : soFar(pieceId, input.pieces[pieceId], 'Start learning this piece'),
     };
   }
 
@@ -340,14 +345,12 @@ export function planDay(input: PlanInput): {
   const songId = currentSong(input.song, input.pieces);
   let song: Block | null = null;
   if (songId && songId !== pieceId) {
-    const info = pieceInfo(songId);
-    const progress = pieceProgress(info, input.pieces[songId]);
     song = {
       kind: 'piece',
       id: songId,
       minutes: !piece && budget >= 20 ? 7 : 5,
-      title: info.title,
-      detail: progress === 0 ? 'The song you chose. Start it today' : `Your song, ${Math.round(progress * 100)} percent learned`,
+      title: pieceInfo(songId).title,
+      detail: soFar(songId, input.pieces[songId], 'The song you chose. Start it today'),
     };
   }
 
@@ -400,14 +403,12 @@ export function planDay(input: PlanInput): {
   const otherId = !lesson && pieceId && budget >= 20 ? waiting.find((id) => id !== pieceId) : undefined;
   let piece2: Block | null = null;
   if (otherId) {
-    const info = pieceInfo(otherId);
-    const progress = pieceProgress(info, input.pieces[otherId]);
     piece2 = {
       kind: 'piece',
       id: otherId,
       minutes: 5,
-      title: info.title,
-      detail: progress === 0 ? 'Start learning this piece' : `Carry on, ${Math.round(progress * 100)} percent learned`,
+      title: pieceInfo(otherId).title,
+      detail: soFar(otherId, input.pieces[otherId], 'Start learning this piece'),
     };
   }
 
@@ -485,10 +486,20 @@ export function planDay(input: PlanInput): {
       spare -= 1;
     }
   }
+  // Played in this order. The learner's own song opens the day, except on the very first, which is a lesson and its tune.
+  const mine = blocks.findIndex((b) => b.kind === 'piece' && b.id === songId);
+  if (mine > 0 && !second) blocks.unshift(...blocks.splice(mine, 1));
+  // The notes that are due come once there has been music, ahead of the other exercises.
+  const notes = blocks.findIndex((b) => b.kind === 'drill' && b.id === 'reading');
+  if (notes >= 0) {
+    const [asked] = blocks.splice(notes, 1);
+    const at = blocks.findIndex((b) => b.kind === 'drill');
+    blocks.splice(at >= 0 ? at : ending && blocks.includes(ending) ? blocks.indexOf(ending) : blocks.length, 0, asked);
+  }
   const comesIn = held === 'pieces' && waiting.length < MOST_WAITING ? Math.max(1, LONGEST_WAIT - daysSince) : null;
   // Below MOST_WAITING, learning all but one brings the lesson. At it or above, the days count only once fewer are waiting.
   const toLearn = Math.max(1, waiting.length >= MOST_WAITING ? waiting.length - MOST_WAITING + 1 : waiting.length - PIECES_IN_HAND + 1);
-  return { blocks, upNext, held: upNext && !blocks.some((b) => b.kind === 'lesson') ? (held ?? 'taken') : null, waiting, comesIn, toLearn };
+  return { blocks, upNext, held: upNext && !blocks.some((b) => b.kind === 'lesson') ? (held ?? 'taken') : null, waiting, comesIn, toLearn, piece: songId ?? pieceId };
 }
 
 export function planMinutes(blocks: Block[]): number {

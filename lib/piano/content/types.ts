@@ -1,3 +1,4 @@
+import type { Clef, ScoreChange } from '../music/score';
 import type { Hand, TimeSig } from '../music/theory';
 
 export interface Piece {
@@ -13,6 +14,12 @@ export interface Piece {
   pickup?: number;
   rh?: string;
   lh?: string;
+  /** The lower line of a hand that has two. */
+  rh2?: string;
+  lh2?: string;
+  clefs?: Partial<Record<Hand, Clef>>;
+  /** New keys, meters, clefs and short measures on the way. */
+  changes?: ScoreChange[];
   chords?: string;
   /**
    * The harmony for the strings and bass that accompany the learner, one entry per measure as in
@@ -28,6 +35,8 @@ export interface Piece {
   tune?: Hand | null;
   /** Phrases as 1 based measure numbers, inclusive. Defaults to groups of four measures. */
   sections?: Array<[number, number]>;
+  /** How it should sound, in one line. It stands over the music while it is heard and played. */
+  sound?: string;
   /** What to listen for, one or two sentences. */
   note?: string;
   /** Short piece written for the course, as opposed to repertoire. */
@@ -42,11 +51,20 @@ export interface Piece {
   /** One line for the songbook: why it is worth the work, and what makes it easier than it sounds. */
   blurb?: string;
   /** A longer work learned in parts: its name, and where this piece sits in it. `whole` is the parts joined. */
-  work?: { id: string; title: string; part: number | 'whole' };
+  work?: { id: string; title: string; part: number | 'whole'; label?: string };
+  /** Opened by the learner from a file of their own. */
+  own?: OwnMark;
+}
+
+export interface OwnMark {
+  /** The day it was opened. */
+  on: string;
+  /** What is simpler here than in the file, in plain sentences. */
+  said: string[];
 }
 
 /** The shelves of the songbook, in the order they are shown. */
-export type Shelf = 'moments' | 'classics' | 'songs' | 'today' | 'winter';
+export type Shelf = 'moments' | 'classics' | 'songs' | 'today' | 'winter' | 'own';
 
 export interface MusicInline {
   rh?: string;

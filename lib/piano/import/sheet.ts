@@ -61,6 +61,8 @@ export interface SheetStaff {
   part: string;
   units: Unit[][];
   clefs: Clef[];
+  /** The clefs are a guess, since the kind of file says nothing of them. */
+  guessed: boolean;
   /** How many notes it has, and the middle of their range. */
   notes: number;
   middle: number;
@@ -128,33 +130,46 @@ const THIRDS: Array<[number, Written]> = (
   ] as Array<[DurSym, number]>
 ).map(([sym, dots]) => [writtenBeats(sym, dots, 3), { sym, dots, tuplet: 3 }]);
 
+/** Whether a meter's beats are dotted quarter notes, as in 6/8. */
+export const isCompound = ([top, bottom]: TimeSig) => bottom === 8 && top % 3 === 0;
+
+/** The longest plain note, or triplet, no longer than this. */
+const longest = (table: Array<[number, Written]>, most: number) => table.find(([beats]) => beats <= most + EPS);
+
 /**
  * Write a length as notes to be tied together, given where in the measure it
  * begins. Beats are kept in sight: a note that begins off the beat is split
  * where the next beat falls, but for the one everybody reads, a quarter note
- * that begins half way through a beat. Null where the length cannot be written.
+ * that begins half way through a beat. In a meter of dotted beats it is the
+ * dotted beats that are kept in sight. Null where the length cannot be written.
  */
-export function spell(at: number, length: number): Written[] | null {
+export function spell(at: number, length: number, compound = false): Written[] | null {
   const out: Written[] = [];
   const end = at + length;
-  let t = at;
-  while (end - t > EPS) {
+  // The step that thirds are counted in: a beat, or in a dotted meter a third of one.
+  const step = compound ? 0.5 : 1;
+  const next = (t: number) => (Math.floor((t + EPS) / step) + 1) * step;
+  for (let t = at; end - t > EPS; ) {
     if (out.length > 40) return null;
-    const beat = Math.floor(t + EPS);
-    const into = t - beat;
     const left = end - t;
-    let table = PLAIN;
-    let most = left;
-    if (onGrid(t, 8)) {
-      if (into > EPS && left > beat + 1 - t + EPS && !(near(into, 0.5) && near(left, 1))) most = beat + 1 - t;
-      if (!onGrid(end, 8) && end < beat + 1 - EPS) table = THIRDS;
-      else if (!onGrid(end, 8)) most = Math.min(most, Math.floor(end + EPS) - t);
+    let pick: [number, Written] | undefined;
+    if (!onGrid(t, 8) || (!onGrid(end, 8) && end < next(t) - EPS)) {
+      const most = Math.min(left, next(t) - t);
+      if (!onGrid(t, 12) || !onGrid(t + most, 12)) return null;
+      pick = longest(THIRDS, most);
     } else {
-      table = THIRDS;
-      most = Math.min(left, beat + 1 - t);
+      // A note that ends in the middle of a triplet is plain up to where the triplet begins.
+      const plain = onGrid(end, 8) ? left : Math.floor((end + EPS) / step) * step - t;
+      if (compound) {
+        const into = t - Math.floor((t + EPS) / 1.5) * 1.5;
+        if (into < EPS && plain > 1.5 - EPS) pick = PLAIN.find(([beats, w]) => w.dots === 1 && beats >= 1.5 && beats <= plain + EPS);
+        else pick = longest(PLAIN, Math.min(plain, onGrid(t, 2) ? 1.5 - into : next(t) - t));
+      } else {
+        const off = !onGrid(t, 1);
+        const over = off && t + plain > next(t) + EPS && !(onGrid(t, 2) && near(plain, 1));
+        pick = longest(PLAIN, over ? next(t) - t : plain);
+      }
     }
-    if (table === THIRDS && !(onGrid(t, 12) && onGrid(t + most, 12))) return null;
-    const pick = table.find(([beats]) => beats <= most + EPS);
     if (!pick) return null;
     out.push(pick[1]);
     t += pick[0];
@@ -253,6 +268,17 @@ function shareOut(units: Unit[]): [Unit[], Unit[]] | null {
 }
 
 /**
+ * Leave out notes that another voice holds longer from the same moment. On a
+ * piano they are one key pressed once, and the longer note says all of it.
+ */
+function withoutDoubles(units: Unit[]): Unit[] {
+  return units.flatMap((u) => {
+    const heads = u.heads.filter((h) => !units.some((o) => o !== u && near(o.start, u.start) && o.dur > u.dur + EPS && o.heads.some((x) => x.midi === h.midi)));
+    return heads.length === 0 ? [] : [heads.length === u.heads.length ? u : { ...u, heads }];
+  });
+}
+
+/**
  * Notes of any number of voices as one line of chords, cut wherever anything
  * begins or ends, with what goes on held over by ties. It always works, and
  * reads worst, so it is the last resort.
@@ -291,7 +317,7 @@ export function linesOf(units: Unit[]): { lines: Unit[][]; gathered: boolean } {
   if (sound && own.length === 2) return { lines: own.sort((a, b) => middleOf(b) - middleOf(a)), gathered: false };
   const all = gather(notes);
   if (!overlaps(all)) return { lines: [all], gathered: false };
-  const shared = shareOut(all);
+  const shared = shareOut(all) ?? shareOut(withoutDoubles(all));
   if (shared) return { lines: shared.filter((l) => l.length > 0), gathered: false };
   // The top voice keeps a line of its own. The rest are gathered into the one below.
   if (sound) {
@@ -325,12 +351,12 @@ function round(line: Unit[], length: number): Unit[] {
 }
 
 /** Write one line of one measure. `empty` is what stands where the line has nothing: a rest, or a space that is not drawn. */
-function writeLine(line: Unit[], length: number, empty: 'r' | 'x'): string | null {
+function writeLine(line: Unit[], length: number, empty: 'r' | 'x', compound: boolean, finger: (at: number, head: Head) => number | undefined = (_, h) => h.finger): string | null {
   const out: string[] = [];
   let at = 0;
   const gap = (to: number): boolean => {
     if (to - at < EPS) return true;
-    const spelled = spell(at, to - at);
+    const spelled = spell(at, to - at, compound);
     if (!spelled) return false;
     for (const w of spelled) out.push(`${empty}${token(w)}`);
     at = to;
@@ -340,7 +366,7 @@ function writeLine(line: Unit[], length: number, empty: 'r' | 'x'): string | nul
     if (u.start < at - EPS || !gap(u.start)) return null;
     const dur = Math.min(u.dur, length - u.start);
     if (dur < EPS) continue;
-    const asWritten = u.written && near(beatsOf(u.written), dur) ? [u.written] : spell(u.start, dur);
+    const asWritten = u.written && near(beatsOf(u.written), dur) ? [u.written] : spell(u.start, dur, compound);
     if (!asWritten) return null;
     asWritten.forEach((w, i) => {
       if (u.heads.length === 0) {
@@ -350,7 +376,8 @@ function writeLine(line: Unit[], length: number, empty: 'r' | 'x'): string | nul
       const last = i === asWritten.length - 1;
       const every = !last || u.heads.every((h) => h.tie);
       const pitches = u.heads.map((h) => `${pitchName(h.pitch)}${!every && h.tie ? '~' : ''}`).join('+');
-      const fingers = i === 0 && u.heads.every((h) => h.finger !== undefined) ? `:${u.heads.map((h) => h.finger).join('')}` : '';
+      const own = i === 0 ? u.heads.map((h) => finger(u.start, h)) : [];
+      const fingers = own.length > 0 && own.every((f) => f !== undefined) ? `:${own.join('')}` : '';
       out.push(`${pitches}${token(w)}${fingers}${every ? '~' : ''}`);
     });
     at = u.start + dur;
@@ -359,17 +386,18 @@ function writeLine(line: Unit[], length: number, empty: 'r' | 'x'): string | nul
 }
 
 /** Write one hand from the staff it plays: its upper line, and a lower one where it needs it. */
-function writeHand(units: Unit[][], measures: SheetMeasure[], notes: Notes): { first: string; second?: string } {
+function writeHand(units: Unit[][], measures: SheetMeasure[], notes: Notes, hand: Hand, fingers: Fingers | null): { first: string; second?: string } {
   const first: string[] = [];
   const second: string[] = [];
   let two = false;
   const write = (line: Unit[], m: number, empty: 'r' | 'x'): string => {
-    const length = measures[m].beats;
-    const text = writeLine(line, length, empty);
+    const { beats, time } = measures[m];
+    const dotted = isCompound(time);
+    const finger = fingers ? (at: number, h: Head) => fingers.get(fingerKey(hand, m, at, h.midi)) : undefined;
+    const text = writeLine(line, beats, empty, dotted, finger);
     if (text !== null) return text;
     notes.rounded.add(m);
-    // A length that is not a whole number of thirty seconds is a pickup of some odd kind, and is written as it is.
-    return writeLine(round(line, length), length, empty) ?? writeLine([], length, empty) ?? 'rw';
+    return writeLine(round(line, beats), beats, empty, dotted, finger) ?? writeLine([], beats, empty, dotted) ?? 'rw';
   };
   units.forEach((here, m) => {
     const { lines, gathered } = linesOf(here);
@@ -486,33 +514,36 @@ export function defaultChoice(sheet: Sheet): Choice {
 }
 
 /**
- * The clef for each measure. The file's own is kept where it serves the notes.
- * Where a hand spends a stretch far from its staff, it gets the other clef.
+ * The clef for each measure. A file's own is kept, unless the notes lie far
+ * from it for a long stretch. Where the clef is only a guess, the notes decide:
+ * the fewest short lines above and below the staff, without changing often.
  */
-function clefsFor(units: Unit[][], given: Clef[]): Clef[] {
+function clefsFor(units: Unit[][], given: Clef[], guessed: boolean): Clef[] {
   const strain = (m: number, clef: Clef) => {
     const [bottom, top] = clef === 'treble' ? [30, 38] : [18, 26];
-    let sum = 0;
-    for (const u of units[m]) for (const h of u.heads) sum += Math.max(0, diatonicIndex(h.pitch) - top - 2, bottom - 2 - diatonicIndex(h.pitch));
-    return sum;
+    const heads = units[m].flatMap((u) => u.heads);
+    const out = heads.reduce((a, h) => a + Math.max(0, diatonicIndex(h.pitch) - top - 2, bottom - 2 - diatonicIndex(h.pitch)), 0);
+    return heads.length === 0 ? 0 : out / heads.length;
   };
-  const out = given.slice();
-  // Only a clef that is plainly wrong for a stretch of measures is changed. A run up the keyboard and back is not a stretch.
-  for (let m = 0; m < out.length; ) {
-    let to = m;
-    let gain = 0;
-    const other: Clef = given[m] === 'treble' ? 'bass' : 'treble';
-    while (to < out.length && given[to] === given[m] && strain(to, given[m]) > strain(to, other) + 6) {
-      gain += strain(to, given[m]) - strain(to, other);
-      to++;
-    }
-    if (to - m >= 2 && gain > 30) for (let k = m; k < to; k++) out[k] = other;
-    m = Math.max(to, m + 1);
-  }
-  return out;
+  const CLEFS: Clef[] = ['treble', 'bass'];
+  const other = guessed ? 0.75 : 4;
+  let paths = CLEFS.map((clef) => ({ clef, cost: 0, list: [] as Clef[] }));
+  units.forEach((_, m) => {
+    paths = CLEFS.map((clef) => {
+      const here = strain(m, clef) + (clef === given[m] ? 0 : other);
+      const turn = (from: Clef) => (m === 0 || from === clef || (given[m - 1] === from && given[m] === clef) ? 0 : 5);
+      const best = paths.reduce((a, p) => (p.cost + turn(p.clef) < a.cost + turn(a.clef) ? p : a), paths[0]);
+      return { clef, cost: best.cost + turn(best.clef) + here, list: [...best.list, clef] };
+    });
+  });
+  return paths.reduce((a, p) => (p.cost < a.cost ? p : a), paths[0]).list;
 }
 
 const count = (n: number, one: string, many: string) => (n === 1 ? `one ${one}` : `${n} ${many}`);
+
+/** Fingers to print, by the hand, the measure, the place in it and the key. */
+export type Fingers = Map<string, number>;
+export const fingerKey = (hand: Hand, measure: number, at: number, midi: number) => `${hand} ${measure} ${Math.round(at * 96)} ${midi}`;
 
 export interface Composed {
   source: ScoreSource;
@@ -521,7 +552,7 @@ export interface Composed {
 }
 
 /** Write the chosen staves in the app's own notation. Throws when they have no notes. */
-export function compose(sheet: Sheet, choice: Choice): Composed {
+export function compose(sheet: Sheet, choice: Choice, fingers: Fingers | null = null): Composed {
   const { measures } = sheet;
   const staff = (id: string | null) => sheet.staves.find((s) => s.id === id && s.notes > 0);
   const right = staff(choice.right);
@@ -533,17 +564,17 @@ export function compose(sheet: Sheet, choice: Choice): Composed {
   const source: ScoreSource = { key: measures[0].key, time: measures[0].time };
   const clefs: Partial<Record<Hand, Clef[]>> = {};
   if (right) {
-    const text = writeHand(right.units, measures, notes);
+    const text = writeHand(right.units, measures, notes, 'R', fingers);
     source.rh = text.first;
     if (text.second) source.rh2 = text.second;
-    clefs.R = clefsFor(right.units, right.clefs);
+    clefs.R = clefsFor(right.units, right.clefs, right.guessed);
   }
   const lower = left?.units ?? made;
   if (lower) {
-    const text = writeHand(lower, measures, notes);
+    const text = writeHand(lower, measures, notes, 'L', fingers);
     source.lh = text.first;
     if (text.second) source.lh2 = text.second;
-    clefs.L = clefsFor(lower, left?.clefs ?? measures.map(() => 'bass'));
+    clefs.L = clefsFor(lower, left?.clefs ?? measures.map(() => 'bass'), left?.guessed ?? true);
   }
 
   const full = (m: SheetMeasure) => measureBeats(m.time);

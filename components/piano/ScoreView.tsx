@@ -16,6 +16,7 @@ import {
   StaveTie,
   Tuplet,
   Voice,
+  type Note,
   type StemmableNote,
 } from 'vexflow/bravura';
 import { tiedOn, tupletTime, type Clef, type Score, type StaffEvent, type Step } from '@/lib/piano/music/score';
@@ -28,6 +29,8 @@ export interface ScoreViewHandle {
   setCursor(stepIndex: number | null): void;
   mark(noteId: string, state: NoteMark | null): void;
   clearMarks(): void;
+  /** Light a note while the app plays it for the learner, or let it fade again. */
+  sound?(noteId: string, on: boolean): void;
   /** Turn back to the top of the music, for a run that is about to begin. Views that never scroll have no need of it. */
   rewind?(): void;
 }
@@ -122,6 +125,23 @@ function restKey(sym: string, clef: Clef, line: 0 | 1 | 2): string {
 const topLine = (clef: Clef) => (clef === 'treble' ? 38 : 26);
 const bottomLine = (clef: Clef) => (clef === 'treble' ? 30 : 18);
 
+/** Which way the stems of notes that share a beam point, taken together, since the lowest of them may be far from the highest. */
+function beamDirections(events: StaffEvent[], [top, bottom]: [number, number], start: number, middle: number): Map<StaffEvent, boolean> {
+  const length = bottom === 8 ? (top % 3 === 0 ? 1.5 : 1) : 4 / bottom;
+  const groups = new Map<number, StaffEvent[]>();
+  for (const ev of events) {
+    if (ev.kind !== 'note' || !(ev.sym === 'e' || ev.sym === 's' || ev.sym === 'z')) continue;
+    const at = Math.floor((ev.start - start + 1e-3) / length);
+    groups.set(at, [...(groups.get(at) ?? []), ev]);
+  }
+  const out = new Map<StaffEvent, boolean>();
+  groups.forEach((group) => {
+    const lean = group.reduce((a, ev) => a + ev.pitches.reduce((b, p) => b + diatonicIndex(p) - middle, 0), 0);
+    for (const ev of group) out.set(ev, lean < 0);
+  });
+  return out;
+}
+
 /** How far one hand's notes reach beyond its staff in one measure, in steps of the scale, and how its finger numbers stack. */
 interface Reach {
   above: number;
@@ -170,6 +190,7 @@ function measureFacts(score: Score): MeasureFacts[] {
       const top = topLine(clef);
       const bottom = bottomLine(clef);
       const two = hasTwoLines(group[hand]);
+      const beamed = two ? null : beamDirections(group[hand], sign.time, score.measureStarts[m], top - 4);
       const r: Reach = { above: 0, below: 0, aboveStem: 0, belowStem: 0, fingersAbove: 0, fingersBelow: 0 };
       for (const ev of group[hand]) {
         if (ev.kind === 'space') continue;
@@ -184,8 +205,8 @@ function measureFacts(score: Score): MeasureFacts[] {
         r.below = Math.max(r.below, bottom - lo);
         // A stem that points up carries its finger number above its tip, which stands higher than the note
         // itself. Notes below the middle line have such stems, and so has all of an upper line.
-        const up = two ? ev.voice === 1 : (lo + hi) / 2 < top - 4;
-        if (ev.sym !== 'w' && up) r.aboveStem = Math.max(r.aboveStem, hi + 7 - top);
+        const up = two ? ev.voice === 1 : (beamed?.get(ev) ?? (lo + hi) / 2 < top - 4);
+        if (ev.sym !== 'w' && up) r.aboveStem = Math.max(r.aboveStem, hi + (ev.tuplet > 0 ? 10 : 7) - top);
         if (ev.sym !== 'w' && two && ev.voice === 2) r.belowStem = Math.max(r.belowStem, bottom - (lo - 7));
         const fingers = ev.fingers?.length ?? 0;
         if (two ? ev.voice === 1 : hand === 'R') r.fingersAbove = Math.max(r.fingersAbove, fingers);
@@ -361,6 +382,12 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     return () => mo.disconnect();
   }, []);
 
+  /** Whether there is more of the music below, so that the foot of the page fades and does not cut a line through. */
+  const showMore = () => {
+    const wrap = wrapRef.current;
+    if (wrap) wrap.toggleAttribute('data-more', wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight > 12);
+  };
+
   /** The music last drawn, so that new music can be told from the same music drawn again at a new size. */
   const drawn = useRef<Score | null>(null);
 
@@ -455,6 +482,12 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     clearMarks() {
       marks.current.forEach((_, id) => applyMark(id, null));
       marks.current.clear();
+      hostRef.current?.querySelectorAll('.mc-note-heard').forEach((el) => el.classList.remove('mc-note-heard'));
+    },
+    sound(noteId, on) {
+      const p = positions.current.get(noteId);
+      p?.group?.classList.toggle('mc-note-heard', on);
+      p?.head?.classList.toggle('mc-note-heard', on);
     },
     rewind,
   }));
@@ -525,10 +558,14 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     ctx.setStrokeStyle(ink);
 
     const eventNotes = new Map<StaffEvent, StaveNote | GhostNote>();
+    const eventOf = new Map<Note, StaffEvent>();
     const noteSystem = new Map<StaffEvent, number>();
     const byMeasure: Record<Hand, StaffEvent[][]> = { R: [], L: [] };
     /** How far across the page each measure reaches. */
     const measureEnds: number[] = [];
+    // A run of the same tuplet is numbered where it begins, and again at the head of each new line. Printed over
+    // every group, a 3 is soon taken for a finger.
+    const numbered = new Map<string, { tuplet: number; system: number; until: number }>();
     for (const hand of score.hands) {
       const groups: StaffEvent[][] = Array.from({ length: score.measureCount }, () => []);
       for (const ev of score.staff[hand]) groups[ev.measure].push(ev);
@@ -642,12 +679,19 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
                   // as if it belongs to the line before. The groups around it carry the number.
                   const tuplet = new Tuplet(run.notes, { num_notes: ev.tuplet, notes_occupied: tupletTime(ev.tuplet), ...(line === 2 ? { location: -1 } : {}) });
                   const crowded = run.events.some((e) => e.kind === 'note' && (above ? hasFingering && !!e.fingers : showNames));
-                  if (!crowded && run.events.every((e) => e.kind !== 'space')) tuplets.push(tuplet);
+                  const last = run.events[run.events.length - 1];
+                  const line_ = `${hand}${line === 2 ? 2 : 1}`;
+                  const had = numbered.get(line_);
+                  const goesOn = had !== undefined && had.tuplet === ev.tuplet && had.system === si && Math.abs(had.until - run.events[0].start) < 1e-3;
+                  const shown = goesOn || (!crowded && run.events.every((e) => e.kind !== 'space'));
+                  if (shown && !goesOn) tuplets.push(tuplet);
+                  if (shown) numbered.set(line_, { tuplet: ev.tuplet, system: si, until: last.start + last.beats });
                   run = { notes: [], events: [], beats: 0 };
                 }
               }
               notes.push(note);
               eventNotes.set(ev, note);
+              eventOf.set(note, ev);
               noteSystem.set(ev, si);
             }
             if (notes.length === 0) continue;
@@ -669,8 +713,29 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
           const room = Math.min(...list.map((s) => s.getNoteEndX())) - startX - 12;
           formatter.format(all, Math.max(40, room));
           byStaff.forEach((v, k) => v.forEach((voice) => voice.draw(ctx, list[k])));
-          beams.forEach((b) => b.setContext(ctx).draw());
-          tuplets.forEach((t) => t.setContext(ctx).draw());
+          // What belongs only to notes that someone else plays is as faint as they are.
+          const faint = (list: Note[]) =>
+            list.length > 0 &&
+            list.every((n) => {
+              const ev = eventOf.get(n);
+              return ev !== undefined && (focusHand ? ev.hand !== focusHand : focusNotes ? !ev.noteIds.some((id) => focusNotes.has(id)) : false);
+            });
+          const inGroup = (of: Note[], draw: () => void) => {
+            const group = ctx.openGroup() as SVGElement | undefined;
+            draw();
+            ctx.closeGroup();
+            if (faint(of)) group?.classList?.add('mc-beam-dim');
+          };
+          beams.forEach((b) => {
+            // As on a printed page, a beam over many notes lies almost flat, so that it does not climb away from the staff.
+            const under = b.getNotes();
+            const across = Math.abs(under[under.length - 1].getAbsoluteX() - under[0].getAbsoluteX());
+            const slope = Math.min(0.25, 14 / Math.max(1, across));
+            b.render_options.max_slope = slope;
+            b.render_options.min_slope = -slope;
+            inGroup(under, () => b.setContext(ctx).draw());
+          });
+          tuplets.forEach((t) => inGroup(t.getNotes(), () => t.setContext(ctx).draw()));
         }
 
         if (score.hands.length === 2) {
@@ -816,6 +881,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
       rewind();
     }
     applyCursor(cursorStep.current, false);
+    showMore();
     onHeight?.(Math.ceil(plan.height * z));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [score, size.w, size.h, showFingering, showNames, focusHand, focusNotes, zoom, maxZoom, minZoom, showMeasureNumbers, showTime, showChords, themeKey]);
@@ -827,7 +893,7 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
   }, [activeSteps]);
 
   return (
-    <div ref={wrapRef} className={`mc-score mc-scroll h-full w-full ${className ?? ''}`}>
+    <div ref={wrapRef} onScroll={showMore} className={`mc-score mc-scroll h-full w-full ${className ?? ''}`}>
       <div ref={innerRef} className="relative">
         <div ref={hostRef} />
         <div ref={cursorRef} className="mc-cursor" style={{ opacity: 0 }} />
