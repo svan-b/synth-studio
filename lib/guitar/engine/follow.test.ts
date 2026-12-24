@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guitar } from '../audio/engine';
 import { emitNote, emitStrike, recentNotes, recentStrikes } from '../input/bus';
-import { chordPitchClasses } from '../music/chords';
+import { chordPitchClasses, setHeld } from '../music/chords';
 import { parseScore } from '../music/score';
 import { Follower, hardestChange, notAttempted, type FollowEvent, type FollowResult } from './follow';
 
@@ -128,6 +128,49 @@ describe('the follower, with the music waiting', () => {
     note(55, t);
     strike(chroma([4, 7, 11, 2, 9], 0.3), t);
     expect(result()!.clean).toBe(true);
+  });
+});
+
+describe('the follower, with a chord held small and strummed across every string', () => {
+  // One finger on the thin string is G, and four strings are strummed. The thick two, open, drown them.
+  const heard: Record<number, number> = { 9: 0.36, 4: 0.26, 2: 0.18, 11: 0.1, 7: 0.05 };
+  const drowned = Array.from({ length: 12 }, (_, pc) => heard[pc] ?? 0.05 / 7);
+  beforeEach(() => setHeld((c) => (['G', 'C', 'Em'].includes(c) ? 'easy' : undefined)));
+  afterEach(() => setHeld(null));
+
+  it('takes the chord for right when the finger was heard, and says at the end that the thick strings rang along', () => {
+    const f = new Follower(parseScore({ line: '[G]w | [C]w | [G]w | [C]w' }), { mode: 'wait', hintDelayMs: Infinity, confusers: ['Em', 'Am', 'A'] });
+    const { result } = run(f);
+    for (const finger of [67, 60, 67, 60]) {
+      const t = guitar.now();
+      note(finger, t);
+      note(45, t);
+      strike(drowned, t);
+      vi.advanceTimersByTime(1500);
+    }
+    expect(result()).toMatchObject({ wrongTries: 0, unclearTries: 0, across: true });
+  });
+
+  it('does not when the finger still held is the one of the chord before', () => {
+    const f = new Follower(parseScore({ line: '[G]w | [C]w' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events } = run(f);
+    strike(of('G'));
+    vi.advanceTimersByTime(1500);
+    const t = guitar.now();
+    note(67, t);
+    note(45, t);
+    strike(drowned, t);
+    expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear')).toBe(true);
+  });
+
+  it('says nothing of it when the strums were as they should be', () => {
+    const f = new Follower(parseScore({ line: '[G]w | [C]w | [G]w | [C]w' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { result } = run(f);
+    for (const c of ['G', 'C', 'G', 'C']) {
+      strike(of(c));
+      vi.advanceTimersByTime(1500);
+    }
+    expect(result()).toMatchObject({ clean: true, across: false });
   });
 });
 

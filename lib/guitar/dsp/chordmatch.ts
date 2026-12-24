@@ -47,6 +47,8 @@ export const MARGIN = 0.04;
 export const OTHER_MARGIN = 0.1;
 /** The same, for a chord a fifth above, which the right chord's own harmonics favour. */
 const SHADOW_MARGIN = 0.15;
+/** Share of the sound on notes that only the strings left out can have made, from which those strings must have been struck. */
+const STRAY = 0.3;
 
 export function chordFit(chroma: number[], pcs: number[]): ChordFit {
   if (chroma.length !== 12) return { share: 0, coverage: 0, missing: pcs.slice() };
@@ -64,6 +66,48 @@ export interface ChordVerdict {
   heard: string | null;
   /** Nothing pitched was heard: a muted or dead strum. */
   dead: boolean;
+  /** The right chord, with thick strings in it that it leaves out. */
+  across?: boolean;
+}
+
+export interface Across {
+  chroma: number[];
+  /** The notes of the chord asked for, as notes of the scale. */
+  pcs: number[];
+  /** The thick strings the chord leaves out, as the notes they sound open. */
+  leftOut: number[];
+  /** The notes under the fingers in the chord asked for. */
+  fingers: number[];
+  /** Those in the chord just left that this one does not have. */
+  before: number[];
+  /** What the detector named in the strum. */
+  named: Set<number>;
+}
+
+/**
+ * Was it the right chord after all, strummed across strings it leaves out?
+ *
+ * A chord held with one finger is strummed on three or four thin strings, and
+ * a D on four. A beginner's hand runs across all six. The two thick strings,
+ * open, are the loudest on the guitar, so the sound as a whole looks like some
+ * other chord, though the hand has done what was asked of it. What tells is
+ * the fingers: half the notes they hold down named by the detector, a thick
+ * string heard as well, and nothing of the chord just left.
+ *
+ * Measured on synthesised strums of eleven small chords, near and as an iPad
+ * hears them, strums across all six strings went from 54 to 95 in a hundred
+ * taken as right. The chord just left, strummed as it should be, still passed
+ * no more than once in a hundred.
+ */
+export function strummedAcross({ chroma, pcs, leftOut, fingers, before, named }: Across): boolean {
+  if (leftOut.length === 0 || fingers.length === 0 || chroma.length !== 12) return false;
+  const own = new Set(pcs.map(pitchClass));
+  const stray = Array.from(new Set(leftOut.map(pitchClass)))
+    .filter((pc) => !own.has(pc))
+    .reduce((a, pc) => a + chroma[pc], 0);
+  if (!leftOut.some((m) => named.has(m)) && stray < STRAY) return false;
+  if (before.some((m) => named.has(m))) return false;
+  return fingers.filter((m) => named.has(m)).length / fingers.length >= 0.5;
 }
 
 /**

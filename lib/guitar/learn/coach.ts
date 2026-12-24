@@ -28,6 +28,7 @@
 
 import type { FollowResult } from '../engine/follow';
 import { hardestChange, troubleSpots } from '../engine/follow';
+import { sayChord } from '../music/chords';
 import { changeTip, type StrumWay } from '../music/score';
 import { noteLetter } from '../music/theory';
 import { clamp, dayKey } from '../util/emitter';
@@ -109,6 +110,8 @@ export interface SongInfo {
   fit?: Record<StrumWay, number>;
   /** The chord change that holds these hands up most in this song, and how long it takes them now. */
   hard?: { from: string; to: string; seconds: number };
+  /** Chords of the song held whole now, which can be held small instead. */
+  easier?: string[];
 }
 
 export type TaskScope =
@@ -690,6 +693,9 @@ export function lateFromStrumming(result: FollowResult): string | null {
   return changes > 0 && result.spareStrikes >= Math.max(2, changes * 0.4) ? 'You strummed right up to each change, so the new chord came late. Leave the beat before a change silent, and use it to move.' : null;
 }
 
+/** For strums that took in strings the chords leave out. */
+export const ACROSS = 'The thick strings rang along. Begin each strum just past the strings with an X over them.';
+
 /** What a run says about the sound of the chords and the strumming hand. */
 function soundWord(result: FollowResult): string | null {
   if (result.mode === 'tempo' && result.extraStrikes >= Math.max(3, result.totalSteps * 0.2)) {
@@ -702,7 +708,13 @@ function soundWord(result: FollowResult): string | null {
     const names = result.quietNotes.slice(0, 2).map((pc) => noteLetter(pc));
     return `The chords did not ring clearly: ${names.join(' and ')} ${names.length === 1 ? 'was' : 'were'} hard to hear. Pick each string of the chord on its own to find the one that is muted.`;
   }
-  return null;
+  return result.across ? ACROSS : null;
+}
+
+/** A way out of a change that will not come: a chord of it may be held small for now, so that the song can go on. */
+function smallWord(info: SongInfo, change: { from: string; to: string }): string | null {
+  const c = [change.to, change.from].find((x) => info.easier?.includes(x));
+  return c ? `The small ${sayChord(c)} is there too, if the whole one is still too much. It is beside the picture of the chord.` : null;
 }
 
 /** The most useful single thing to say about a run that fell short. */
@@ -868,7 +880,7 @@ export function applyResult(info: SongInfo, state: SongState, task: Task, result
   const clean = ok && cleanPass(task, result);
   next.bestAccuracy = Math.max(next.bestAccuracy, result.accuracy);
   const found = ok ? null : diagnose(result);
-  const aside = ok && task.mode === 'tempo' ? (soundWord(result) ?? whyOffTheBeat(result, true) ?? undefined) : undefined;
+  const aside = ok ? ((task.mode === 'tempo' ? (soundWord(result) ?? whyOffTheBeat(result, true)) : result.across ? ACROSS : null) ?? undefined) : undefined;
 
   // Off the beat by the same amount from end to end. That may be the sound on its way and not the learner, so it counts for nothing. Should it come again, the app allows for it (see delay.ts).
   const lag = steadyDelay(result);
@@ -902,7 +914,7 @@ export function applyResult(info: SongInfo, state: SongState, task: Task, result
       const slower = Math.max(slowest(info), task.tempoPct - 10);
       const ease = timed && !state.learned && levelsOf(info)[Math.min(state.wholeRung, learnedLevel(info))].fit && slower < task.tempoPct;
       if (ease) next.pct = slower;
-      return say(false, `Leave that for today. It will be easier tomorrow. Back to the song${ease ? ', a little slower' : ''}.`, { plain: true });
+      return say(false, `Leave that for today. It will be easier tomorrow. Back to the song${ease ? ', a little slower' : ''}.`, { plain: true, aside: f.type === 'change' ? (smallWord(info, f) ?? undefined) : undefined });
     }
     f.left = f.type === 'line' || (f.type === 'change' && f.timed) ? 1 : 2;
     return say(false, f.type === 'change' ? (f.timed ? (lateFromStrumming(result) ?? 'Not quite. Start moving the moment the last strum has sounded.') : 'Slower still. Picture the next shape before your fingers move.') : f.type === 'line' ? `${found ? `${found} ` : ''}Once more, just this line.` : 'Slower still. Look at the next note before you play it.');
@@ -1001,7 +1013,7 @@ function applySection(info: SongInfo, state: SongState, next: SongState, task: T
   if (strum) {
     if (change && s.fails === 2) {
       next.focus = { type: 'change', from: change.from, to: change.to, left: 2 };
-      return say(false, `The change from ${change.from} to ${change.to} keeps holding you up. Let us practise just that, back and forth.`);
+      return say(false, `The change from ${change.from} to ${change.to} keeps holding you up. Let us practise just that, back and forth.`, { aside: smallWord(info, change) ?? undefined });
     }
     if (s.fails >= 3) {
       s.rung += 1;

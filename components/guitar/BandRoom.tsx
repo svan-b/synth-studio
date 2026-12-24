@@ -39,7 +39,7 @@ import { getSong, plainStrum, simpleStrum, songCapo, songFit, songScore, strumSh
 import type { SongPart } from '@/lib/guitar/content/types';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { capoWords } from '@/lib/guitar/learn/singing';
-import { BAND_SOLID, BAND_STEPS, bandPlace, bandWords, inSet, type BandPlace } from '@/lib/guitar/learn/songbook';
+import { BAND_SOLID, BAND_STEPS, bandPlace, bandWords, grownIn, inSet, listOf, type BandPlace } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore, sliceScore, type StrumWay } from '@/lib/guitar/music/score';
 import { useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
@@ -261,12 +261,14 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
   }, [onNext, pct, recordPlay, said, songId, way, whole]);
 
   // What to do, in a line or two.
+  const grown = strummed ? grownIn(record) : [];
+  const nowFull = grown.length > 0 ? `This time with the full ${listOf(grown)}. ` : '';
   const brief = onTape
     ? tape.state === 'missing'
       ? 'The recording is not on this iPad. Choose the file again, or play it with the band.'
       : `${bandWords(way, plain)} If you lose your place, come back in at the next bar. If a chord sounds wrong, touch its bar to change it.`
     : strummed
-      ? `${bandWords(way, plain)} If you lose your place, come back in at the next bar. The band will not stop.`
+      ? `${nowFull}${bandWords(way, plain)} If you lose your place, come back in at the next bar. The band will not stop.`
       : tune
         ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
         : 'The band plays the chords. Strum along, or pick over them.';

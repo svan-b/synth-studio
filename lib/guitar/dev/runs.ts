@@ -22,6 +22,7 @@ export function result(over: Partial<FollowResult> = {}): FollowResult {
     extraStrikes: 0,
     spareStrikes: 0,
     deadStrikes: 0,
+    across: false,
     fluency: 1,
     pace: 0.8,
     perMeasure: Array.from({ length: 16 }, (_, i) => ({ measure: i, steps: 1, errors: 0, hesitations: 0, hints: 0, played: 1 })),

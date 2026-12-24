@@ -17,12 +17,12 @@
 
 import { guitar } from '../audio/engine';
 import { Transport, clickEvents, measureStartFor, type TimedEvent } from '../audio/transport';
-import { MARGIN, OTHER_MARGIN, judgeChord, type ChordVerdict } from '../dsp/chordmatch';
+import { MARGIN, OTHER_MARGIN, judgeChord, strummedAcross, type ChordVerdict } from '../dsp/chordmatch';
 import { noteBus, strikeBus, type NoteInput, type StrikeInput } from '../input/bus';
 import { listener } from '../input/listen';
-import { chordPitchClasses } from '../music/chords';
-import { changeRoom, changeSteps, liftSteps, type Score, type Step } from '../music/score';
-import { measureBeats } from '../music/theory';
+import { chordPitchClasses, playedStrings, type Shape } from '../music/chords';
+import { changeRoom, changeSteps, liftSteps, type Score, type Step, type StrumEvent } from '../music/score';
+import { OPEN_MIDI, STRINGS, measureBeats } from '../music/theory';
 import { Emitter, clamp } from '../util/emitter';
 
 export type FollowMode = 'wait' | 'tempo';
@@ -136,6 +136,8 @@ export interface FollowResult {
   spareStrikes: number;
   /** Strikes with no pitch at all: a muted strum. */
   deadStrikes: number;
+  /** Most strums ran across thick strings that the chords leave out. */
+  across: boolean;
   /** Wait: share of steps played without a long pause. */
   fluency: number;
   /** Wait: speed as a share of the written tempo, or null for a short passage. */
@@ -235,6 +237,7 @@ export class Follower {
   private measureErrors = new Map<number, number>();
   private measureHints = new Map<number, number>();
   private chordOk = 0;
+  private acrossCount = 0;
   private chordTotal = 0;
   private missingCount = new Map<number, number>();
 
@@ -329,7 +332,16 @@ export class Follower {
     return chordPitchClasses(chord).map((pc) => (pc + capo) % 12);
   }
 
-  /** Chords to compare a strum with: the chord before this one, and any the caller named. */
+  /** The last chord before this step that was a different one. */
+  private chordBefore(index: number): StrumEvent | null {
+    const own = this.steps[index].strum?.chord;
+    for (let i = index - 1; i >= 0; i--) {
+      const s = this.steps[i].strum;
+      if (s && s.chord !== own) return s;
+    }
+    return null;
+  }
+
   /**
    * Chords to compare a strum with. The chord just left is the likeliest
    * slip, still under the fingers. Others the caller names, such as the rest
@@ -338,14 +350,7 @@ export class Follower {
   private confusersFor(index: number): Array<{ symbol: string; pcs: number[]; margin: number }> {
     const step = this.steps[index];
     const own = step.strum?.chord;
-    let before: string | null = null;
-    for (let i = index - 1; i >= 0; i--) {
-      const c = this.steps[i].strum?.chord;
-      if (c && c !== own) {
-        before = c;
-        break;
-      }
-    }
+    const before = this.chordBefore(index)?.chord ?? null;
     const names = new Set<string>(this.options.confusers);
     if (own) names.delete(own);
     if (before) names.delete(before);
@@ -364,12 +369,27 @@ export class Follower {
     const step = this.steps[index];
     const pcs = this.chordPcs(step);
     const verdict = judgeChord(strike.chroma, pcs, this.confusersFor(index));
-    if (!verdict.ok && !verdict.heard && step.strum) {
+    if (!step.strum || verdict.dead) return verdict;
+    const named = new Set(this.heard.filter((n) => Math.abs(n.time - strike.time) < 0.08).map((n) => n.midi));
+    if (this.across(strike, step.strum, index, pcs, named)) return { ...verdict, ok: true, heard: null, across: true };
+    if (!verdict.ok && !verdict.heard) {
       // Three or more of the chord's own notes, each named by the detector, is good evidence on its own.
-      const named = new Set(this.heard.filter((n) => Math.abs(n.time - strike.time) < 0.08 && step.strum!.midis.includes(n.midi)).map((n) => n.midi));
-      if (named.size >= Math.min(3, step.strum.midis.length)) return { ...verdict, ok: true };
+      if (step.strum.midis.filter((m) => named.has(m)).length >= Math.min(3, step.strum.midis.length)) return { ...verdict, ok: true };
     }
     return verdict;
+  }
+
+  /** Was the chord right, and strummed across thick strings it leaves out? */
+  private across(strike: StrikeInput, strum: StrumEvent, index: number, pcs: number[], named: Set<number>): boolean {
+    const played = playedStrings(strum.shape);
+    // Only a strum of the whole chord. In a pattern with a bass note, the strum after it leaves out strings that are ringing already.
+    if (played.length === 0 || played.length !== strum.strings.length) return false;
+    const capo = strum.capo ?? 0;
+    const leftOut = STRINGS.slice(0, STRINGS.indexOf(played[0])).map((s) => OPEN_MIDI[s] + capo);
+    if (leftOut.length === 0) return false;
+    const held = (shape: Shape) => STRINGS.flatMap((s, i) => ((shape.frets[i] ?? 0) > 0 ? [OPEN_MIDI[s] + (shape.frets[i] as number) + capo] : []));
+    const last = this.chordBefore(index);
+    return strummedAcross({ chroma: strike.chroma, pcs, leftOut, fingers: held(strum.shape), before: last ? held(last.shape).filter((m) => !strum.midis.includes(m)) : [], named });
   }
 
   // ------------------------------------------------------------------ input
@@ -504,6 +524,7 @@ export class Follower {
     if (step.strum) {
       const v = this.judge(ev, at);
       this.chordTotal++;
+      if (v.across) this.acrossCount++;
       if (v.ok) {
         this.chordOk++;
         this.complete();
@@ -684,6 +705,7 @@ export class Follower {
       this.chordJudged.set(hit.index, v);
       if (!v.dead) {
         this.chordTotal++;
+        if (v.across) this.acrossCount++;
         if (v.ok) this.chordOk++;
         else for (const pc of v.fit.missing) this.missingCount.set(pc, (this.missingCount.get(pc) ?? 0) + 1);
       }
@@ -880,6 +902,8 @@ export class Follower {
       wrongTries: this.wrong,
       unclearTries: this.unclear,
       deadStrikes: this.dead,
+      // A strum as it should be is now and then taken for one that ran across, so it is said only when most of them did.
+      across: this.acrossCount >= Math.max(3, this.chordTotal / 2),
       perMeasure,
       changes: this.changeStats(),
       detail,

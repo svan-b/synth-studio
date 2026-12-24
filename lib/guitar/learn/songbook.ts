@@ -14,6 +14,7 @@
 
 import { allSongs, getLesson, getSong, hasSong, isBuiltIn, lessonForSong, lessonOrder, plainStrum, shelfOf, songChords } from '../content/catalog';
 import type { Shelf, Song } from '../content/types';
+import { isSmall } from '../music/chords';
 import type { StrumWay } from '../music/score';
 import type { SongState } from './coach';
 import type { LessonProgress, PlayRecord, SongRecordings, SpeedRecord } from './store';
@@ -76,6 +77,21 @@ export function bandStart(hints: BandHints): BandPlace {
   return { way: 'bar', pct: Math.min(90, stepUnder(fit.bar)) };
 }
 
+/** The chords that were held small when the band last played a song, and are held whole now. */
+export function grownIn(play: PlayRecord | undefined): string[] {
+  return (play?.small ?? []).filter((c) => !isSmall(c));
+}
+
+const WAYS: StrumWay[] = ['bar', 'beat', 'song'];
+
+/** The easier of two places to start from: less of the strum first, and then less speed. */
+function easier(a: BandPlace, b: BandPlace): BandPlace {
+  const less = WAYS.indexOf(a.way) - WAYS.indexOf(b.way);
+  if (less === 0) return { way: a.way, pct: Math.min(a.pct, b.pct) };
+  const low = less < 0 ? a : b;
+  return low.way === 'bar' ? low : { way: low.way, pct: Math.min(a.pct, b.pct) };
+}
+
 /**
  * Where a song is taken up with the band: where it was left last time, or at
  * the speed the coach has heard it held at, or else at what these hands can
@@ -92,7 +108,9 @@ export function bandPlace(song: Song, kept: { play?: PlayRecord; state?: SongSta
   if (play && !since) {
     // Records from before the strum was kept do not say which it was. One strum a beat, until the pattern has been taught.
     const way = play.way ?? (pattern ? 'song' : 'beat');
-    return { way: way === 'beat' && plain ? 'song' : way, pct: nearestStep(play.pct) };
+    const left: BandPlace = { way: way === 'beat' && plain ? 'song' : way, pct: nearestStep(play.pct) };
+    // A chord that has grown from one finger to a whole hand since then makes new changes of the old ones. The song is taken up at what the hands can do with those.
+    return grownIn(play).length > 0 ? easier(left, bandStart({ plain, fit })) : left;
   }
   if (mine) return { way: 'song', pct: stepUnder(state?.held ?? 100) };
   return bandStart({ plain, fit });
@@ -181,7 +199,7 @@ export function chordsToCome(lessons: Record<string, LessonProgress>): Map<strin
 }
 
 /** A list in words: "F", "F and G7", "C, F and G7". */
-function listOf(names: string[]): string {
+export function listOf(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 

@@ -7,7 +7,7 @@ import { instrument, playScore } from '@/lib/guitar/audio/instrument';
 import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songFit, songScore, songTune, strumShown } from '@/lib/guitar/content/catalog';
 import type { Music, Step } from '@/lib/guitar/content/types';
 import { Follower, notAttempted, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
-import { diagnose, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
+import { ACROSS, diagnose, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { bandStart, bandWords } from '@/lib/guitar/learn/songbook';
 import { setTeaching, useGuitar } from '@/lib/guitar/learn/store';
@@ -248,7 +248,8 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
         mode === 'wait'
           ? result.accuracy >= (score.kind === 'strum' ? 0.5 : 0.6) && result.hintedSteps <= Math.max(1, result.totalSteps * 0.5)
           : result.accuracy >= 0.7 && (result.chordsRight === null || result.chordsRight >= 0.5);
-      const text = delay ? `${describe(result)} ${delay.words}` : describe(result);
+      const said = ok && result.across ? `${describe(result)} ${ACROSS}` : describe(result);
+      const text = delay ? `${said} ${delay.words}` : said;
       if (ok) {
         const total = have + 1;
         setHave(total);

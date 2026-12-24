@@ -2,7 +2,7 @@
 
 import { defaultSections, type SongInfo } from '../learn/coach';
 import { fitBeat, fitBpm, roomFor, type HandLog } from '../learn/hands';
-import { onHeld } from '../music/chords';
+import { easyShape, isSmall, onHeld } from '../music/chords';
 import { ONE_A_BAR, parseScore, raised, sliceScore, chordsUsed, type Score, type ScoreSource, type StrumWay } from '../music/score';
 import { measureBeats, pulseBeats, type TimeSig } from '../music/theory';
 import { LESSONS, STAGES } from './lessons';
@@ -187,7 +187,15 @@ export function songFit(id: string, hands: HandLog): Record<StrumWay, number> | 
 export function songInfoFor(id: string, hands: HandLog): SongInfo {
   const info = songInfo(id);
   if (info.kind !== 'strum') return info;
-  return { ...info, fit: songFit(id, hands), hard: fitBeat(songScore(id, 'bar'), hands).hard ?? undefined };
+  const variants = getSong(id).variants ?? {};
+  const easier = songChords(id).filter((c) => !variants[c] && !isSmall(c) && easyShape(c) !== null);
+  return { ...info, fit: songFit(id, hands), hard: fitBeat(songScore(id, 'bar'), hands).hard ?? undefined, easier };
+}
+
+/** The chords of a song that are held small now. */
+export function heldSmall(id: string): string[] {
+  const variants = getSong(id).variants ?? {};
+  return songChords(id).filter((c) => !variants[c] && isSmall(c));
 }
 
 /** The chords a song uses, in the order they first come. */

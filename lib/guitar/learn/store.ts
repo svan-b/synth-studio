@@ -9,7 +9,7 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { getLesson, getSong, hasSong, isBuiltIn, plainStrum, setCapos, setOwnSongs, songFit, songInfo, songScore } from '../content/catalog';
+import { getLesson, getSong, hasSong, heldSmall, isBuiltIn, plainStrum, setCapos, setOwnSongs, songFit, songInfo, songScore } from '../content/catalog';
 import type { Song } from '../content/types';
 import type { ChangeStat } from '../engine/follow';
 import { changeRoom, type StrumWay } from '../music/score';
@@ -138,6 +138,8 @@ export interface PlayRecord {
   bar?: number;
   /** Times it felt good at the speed it is at now. */
   good: number;
+  /** The chords that were held small. Left out where there were none. */
+  small?: string[];
 }
 
 /** A piece played round and round against the click, a little faster each clean time. */
@@ -517,6 +519,8 @@ export const useGuitar = create<State>()(
           bar: held && way === 'bar' ? Math.max(prev.bar ?? 0, pct) : prev.bar,
           good: next.pct === pct && next.way === way ? good : 0,
         };
+        const small = strummed ? heldSmall(id) : [];
+        if (small.length > 0) rec.small = small;
         set((s) => ({ plays: { ...s.plays, [id]: rec }, hands }));
         return rec;
       },

@@ -8,9 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import { CLICK_FREQS, CLICK_HZ } from '../audio/click';
 import { applyBody, pluck, strumTiming } from '../audio/synth';
-import { chordPitchClasses, shapeFor, shapeMidis } from '../music/chords';
+import { chordPitchClasses, easyShape, shapeFor, shapeMidis } from '../music/chords';
+import { OPEN_MIDI, STRINGS } from '../music/theory';
 import { mulberry32 } from '../util/emitter';
-import { judgeChord } from './chordmatch';
+import { judgeChord, strummedAcross } from './chordmatch';
 import { GuitarTracker, type Detected, type Strike } from './tracker';
 
 const RATE = 44100;
@@ -149,6 +150,36 @@ describe('the listening chain on synthesised guitar', () => {
       // And the seventh, asked for after the plain chord, passes too.
       expect(judgeChord(strikes[2 * k + 1].chroma, chordPitchClasses(seventh), [{ symbol: plain, pcs: chordPitchClasses(plain) }]).ok).toBe(true);
     });
+  });
+
+  it('knows a chord held small when the strum runs across all six strings', () => {
+    const order = ['G', 'C', 'Em', 'D', 'G', 'Am', 'E', 'A', 'C', 'G', 'D', 'Em'];
+    const small = (c: string) => easyShape(c)!;
+    const open = (c: string) => STRINGS.map((s, i) => OPEN_MIDI[s] + (small(c).frets[i] ?? 0));
+    const fingers = (c: string) => STRINGS.flatMap((s, i) => ((small(c).frets[i] ?? 0) > 0 ? [OPEN_MIDI[s] + (small(c).frets[i] as number)] : []));
+    const leftOut = (c: string) => STRINGS.slice(0, small(c).frets.findIndex((f) => f !== null)).map((s) => OPEN_MIDI[s]);
+    const at = (i: number) => 0.6 + i * 1.2;
+    const sounds = order.map((c, i) => ({ at: at(i), midis: open(c) }));
+    const audio = render(sounds, at(order.length) + 1, { gainDb: -30, lowCutHz: 120, noiseDb: -80 });
+    /** Every strum, judged as the chord `want` names, with `before` the one just left. */
+    const taken = (want: (i: number) => string, before: (i: number) => string) => {
+      const { notes, strikes } = listen(audio, (t) => {
+        const i = Math.round((t - 0.9) / 1.2);
+        return i >= 0 && i < order.length ? shapeMidis(small(want(i))) : null;
+      });
+      return order.filter((_, i) => {
+        const s = strikes.find((x) => Math.abs(x.time - at(i)) < 0.07);
+        if (!s || i === 0) return false;
+        const [w, b] = [want(i), before(i)];
+        const named = new Set(notes.filter((n) => Math.abs(n.time - s.time) < 0.08).map((n) => n.midi));
+        const own = shapeMidis(small(w));
+        return judgeChord(s.chroma, chordPitchClasses(w), [{ symbol: b, pcs: chordPitchClasses(b) }]).ok || strummedAcross({ chroma: s.chroma, pcs: chordPitchClasses(w), leftOut: leftOut(w), fingers: fingers(w), before: fingers(b).filter((m) => !own.includes(m)), named });
+      }).length;
+    };
+    const n = order.length - 1;
+    expect(taken((i) => order[i], (i) => order[i - 1] ?? 'G') / n).toBeGreaterThanOrEqual(0.9);
+    // The next chord asked for while this one is still held.
+    expect(taken((i) => order[(i + 1) % order.length], (i) => order[i]) / n).toBeLessThanOrEqual(0.4);
   });
 
   it('hears a melody note by note when it knows what comes next', () => {

@@ -94,7 +94,7 @@ export const DRILL_LESSON: Record<DrillKind, string> = {
   recall: 'e-and-e7',
   changes: 'a-chord',
   rhythm: 'steady-hand',
-  ear: 'meet-guitar',
+  ear: 'first-chord',
 };
 
 export const DRILL_LABEL: Record<DrillKind, [string, string]> = {

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { songScore } from '../content/catalog';
+import { getSong, songFit, songScore } from '../content/catalog';
 import { isSmall, setHeld, shapeFor } from '../music/chords';
 import { lessonsBefore, shapeNow, shapeWay, shapesBefore, type ShapesAt } from './shapes';
+import { bandPlace, grownIn } from './songbook';
 import { exportData, setTeaching, useGuitar } from './store';
 
 const done = { done: true, step: 0 };
@@ -97,6 +98,29 @@ describe('what the rest of the app sees', () => {
     s.importData(JSON.stringify(saved));
     expect(useGuitar.getState().shapes).toEqual({ G: 'full', C: 'full' });
     expect(isSmall('Am')).toBe(true);
+  });
+
+  it('takes a song up more gently when a chord of it has grown since the band last played it', () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    const song = getSong('slow-train-home');
+    s.recordPlay('slow-train-home', 90, 'good', true, 'song');
+    s.recordPlay('slow-train-home', 90, 'good', true, 'song');
+    const before = useGuitar.getState().plays['slow-train-home'];
+    expect(before.small).toEqual(['G', 'C', 'Em'].filter((c) => isSmall(c)));
+    const place = () => bandPlace(song, { play: useGuitar.getState().plays['slow-train-home'], mine: true }, songFit('slow-train-home', useGuitar.getState().hands));
+    expect(place()).toEqual({ way: before.way, pct: before.pct });
+    expect(grownIn(before)).toEqual([]);
+    s.completeLesson('g-chord');
+    s.completeLesson('c-chord');
+    expect(grownIn(before)).toEqual(expect.arrayContaining(['G', 'C']));
+    const now = place();
+    const rank = ['bar', 'beat', 'song'];
+    expect(rank.indexOf(now.way) * 1000 + now.pct).toBeLessThan(rank.indexOf(before.way!) * 1000 + before.pct);
+    // Played once with the whole chords, it goes on from there.
+    s.recordPlay('slow-train-home', now.pct, 'nearly', true, now.way);
+    expect(useGuitar.getState().plays['slow-train-home'].small ?? []).not.toContain('G');
+    expect(place()).toEqual(now);
   });
 
   it('can be left out altogether', () => {
