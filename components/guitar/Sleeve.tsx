@@ -49,6 +49,12 @@ function lightness(hex: string): number {
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }
 
+/** Dark or light letters, whichever read best on a colour, written as #rrggbb or as rgb(). */
+export function lettersOn(colour: string): string {
+  const rgb = colour.startsWith('#') ? [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) : (colour.match(/\d+/g) ?? ['0', '0', '0']).map(Number);
+  return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.46 ? '#1b1b19' : '#fffdf6';
+}
+
 /** A song's colours as they look under stage lights: the three that show on a dark ground, the lightest first. */
 export function litInks(songId: string): [string, string, string] {
   const three = inksOf(songId)

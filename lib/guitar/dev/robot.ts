@@ -292,3 +292,32 @@ export async function trace(on = true): Promise<void> {
 export function traced(): Array<Array<string | number>> {
   return traceLog.splice(0);
 }
+
+/**
+ * Strum a round of chords into the pretend microphone, over and over, as
+ * somebody does who is waiting for a band to join in. Returns at once with a
+ * way to stop, and the time of the first strum.
+ */
+export async function strumRound(bars: string[], opts: RobotOptions & { bpm?: number; per?: number; pattern?: string } = {}): Promise<{ stop: () => void; at: number } | null> {
+  await guitar.unlock();
+  if (!(await waitFor(() => listener.inlet !== null, 6000))) return null;
+  const mix = openRoom(opts.bleed ?? 0, (opts.micDelayMs ?? 60) / 1000);
+  if (!mix) return null;
+  const { bpm = 90, per = 4, pattern = 'D.D.D.D.', level = 0.8 } = opts;
+  const jitter = (opts.jitterMs ?? 30) / 1000;
+  const slot = 60 / bpm / 2;
+  const at = guitar.now() + 0.4;
+  let k = 0;
+  const timer = setInterval(() => {
+    while (at + k * slot < guitar.now() + 0.3) {
+      const what = pattern[k % pattern.length];
+      const chord = bars[Math.floor(k / (per * 2)) % bars.length];
+      if (what === 'D' || what === 'U') {
+        const notes = chordNotes(chord);
+        play(mix, { index: 0, start: 0, measure: 0, notes: [], strum: { kind: 'strum', id: 'x', start: 0, dur: 1, measure: 0, chord, shape: shapeFor(chord), dir: what === 'U' ? 'up' : 'down', strings: notes.map((n) => n.string), midis: notes.map((n) => n.midi) } }, Math.max(guitar.now() + 0.01, at + k * slot + (Math.random() * 2 - 1) * jitter), level * (k % (per * 2) === 0 ? 1 : 0.86), null);
+      }
+      k++;
+    }
+  }, 40);
+  return { stop: () => clearInterval(timer), at };
+}

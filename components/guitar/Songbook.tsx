@@ -18,6 +18,7 @@ import { guitar } from '@/lib/guitar/audio/engine';
 import { playSong } from '@/lib/guitar/audio/instrument';
 import { allSongs, chordsKnown, lessonForSong, shelfOf, songChords, songInfo, songScore } from '@/lib/guitar/content/catalog';
 import type { Shelf, Song } from '@/lib/guitar/content/types';
+import { roundOfSong } from '@/lib/guitar/jam/chords';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { pickedSong } from '@/lib/guitar/learn/planner';
 import { canEdit, readSongs } from '@/lib/guitar/learn/mysongs';
@@ -117,8 +118,8 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
   const from = lessonForSong(song.id);
   const shelf = shelfOf(song);
   const steps = ladder(song, state, play, recordings);
-  // A chord loop is for playing round with the band, so the band comes first for it, as for any strummed song.
-  const jam = song.kind === 'strum' && song.loop === true;
+  // A chord loop is for going round with the band for as long as one likes.
+  const jam = song.loop === true && roundOfSong(song) !== null;
   const [hearing, setHearing] = useState(false);
   const [looking, setLooking] = useState<string | null>(null);
   useShapes();
@@ -153,15 +154,19 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
   // The first way to play it leads, and the others stand beside it.
   const ways: ReactNode[] = [];
   if (song.kind === 'strum') {
-    ways.push(
-      <Button key="band" size="xl" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={24} />} className="w-full">
-        {song.record ? 'Play it with the record' : 'Play it with the band'}
-      </Button>,
-    );
     if (jam)
       ways.push(
+        <Button key="jam" size="xl" onClick={() => go({ kind: 'jam', start: song.id })} icon={<Icon.Play size={24} />} className="w-full">
+          Jam on it with the band
+        </Button>,
         <Button key="loop" variant="soft" size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
           Play it round, a little faster
+        </Button>,
+      );
+    else
+      ways.push(
+        <Button key="band" size="xl" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={24} />} className="w-full">
+          {song.record ? 'Play it with the record' : 'Play it with the band'}
         </Button>,
       );
     ways.push(

@@ -383,9 +383,9 @@ export default function App() {
       // For checks on a computer: have the microphone step aside for the app's own sound, as it does on an iPad.
       if (window.location.search.includes('osaside')) listener.forceAside = true;
       // Development tools, loaded only when asked for in the address.
-      void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus')]).then(
-        ([robot, catalog, follow, bus]) => {
-          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, planDay, go: setActivity, view: setView, song: setSongToShow };
+      void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus'), import('@/lib/guitar/audio/band')]).then(
+        ([robot, catalog, follow, bus, { bandBus }]) => {
+          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, bandBus, planDay, go: setActivity, view: setView, song: setSongToShow };
         },
       );
     }

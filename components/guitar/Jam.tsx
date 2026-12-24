@@ -53,15 +53,15 @@ export function JamScreen({ onStart }: { onStart: (a: Activity) => void }) {
   return (
     <div className="os-scroll h-full">
       <section className="os-stage flex min-h-[58vh] flex-col justify-between overflow-hidden landscape:relative portrait:min-h-[56vh]" style={lampsOf('open-road')}>
-        <div className="relative z-10 px-8 pt-8 landscape:max-w-[58%] landscape:pb-9">
-          <h1 className="os-poster text-[6.4rem] portrait:text-[5.6rem]">Strum, and they join in</h1>
-          <p className="os-say mt-4 max-w-[34ch]">Go round a few chords twice. The band hears which they are and how fast, and comes in behind you.</p>
-          <div className="mt-7 flex flex-wrap gap-3">
+        <div className="relative z-10 px-8 pt-7 landscape:max-w-[62%] landscape:pb-7">
+          <h1 className="os-poster max-w-[11ch] text-[5.6rem] portrait:max-w-none">Strum, and they join in</h1>
+          <p className="os-say mt-3 max-w-[46ch] landscape:text-[1.4rem]">Go round a few chords twice. The band hears which they are and how fast, and comes in behind you.</p>
+          <div className="mt-6 flex flex-wrap gap-3 landscape:flex-col landscape:items-start">
             <button onClick={() => onStart({ kind: 'jam', start: 'listen' })} className="flex h-[5rem] items-center gap-4 rounded-full bg-os-ink pl-8 pr-10 text-[1.65rem] font-bold text-os-bg active:opacity-80">
               <Icon.Mic size={28} />
               Start strumming
             </button>
-            <button onClick={() => onStart({ kind: 'jam', start: 'choose' })} className="h-[5rem] rounded-full border-2 border-os-ink/70 px-8 text-[1.3rem] font-semibold active:bg-os-raised">
+            <button onClick={() => onStart({ kind: 'jam', start: 'choose' })} className="h-[5rem] rounded-full border-2 border-os-ink/70 px-8 text-[1.3rem] font-semibold active:bg-os-raised landscape:h-[4rem]">
               Choose the chords
             </button>
           </div>

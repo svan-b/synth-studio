@@ -15,13 +15,14 @@ import { guitar } from '@/lib/guitar/audio/engine';
 import { restOn, type SafeNote } from '@/lib/guitar/jam/solo';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { STRING_LETTER, STRING_NAME, type StringNo } from '@/lib/guitar/music/theory';
+import { lettersOn } from './Sleeve';
 
 const W = 1120;
 const NUT = 168;
 const END = 24;
 const TOP = 40;
-const GAP = 54;
-const FRETS = 5;
+const GAP = 58;
+const FRETS = 4;
 const HIGH = TOP + 5 * GAP + 62;
 const STRINGS: StringNo[] = [1, 2, 3, 4, 5, 6];
 
@@ -53,9 +54,7 @@ export const SoloNeck = memo(function SoloNeck({ notes, chord, ink, lit, dim = f
       {Array.from({ length: FRETS + 1 }, (_, i) => (
         <line key={i} x1={flip(NUT + i * fw)} x2={flip(NUT + i * fw)} y1={TOP - 18} y2={TOP + 5 * GAP + 18} stroke="rgb(var(--os-ink))" strokeOpacity={i === 0 ? 0.9 : 0.28} strokeWidth={i === 0 ? 9 : 3} />
       ))}
-      {[3, 5].map((f) => (
-        <circle key={f} cx={flip(NUT + (f - 0.5) * fw)} cy={TOP + 3.5 * GAP} r={9} fill="rgb(var(--os-ink))" fillOpacity={0.16} />
-      ))}
+      <circle cx={flip(NUT + 2.5 * fw)} cy={TOP + 3.5 * GAP} r={10} fill="rgb(var(--os-ink))" fillOpacity={0.16} />
       {STRINGS.map((s) => (
         <g key={s}>
           <line x1={flip(NUT - 92)} x2={flip(W - END)} y1={y(s)} y2={y(s)} stroke="rgb(var(--os-string))" strokeOpacity={s > 3 ? 0.4 : 0.9} strokeWidth={2 + (s - 1) * 0.9} />
@@ -64,7 +63,7 @@ export const SoloNeck = memo(function SoloNeck({ notes, chord, ink, lit, dim = f
           </text>
         </g>
       ))}
-      {[1, 2, 3, 4, 5].map((f) => (
+      {[1, 2, 3, 4].map((f) => (
         <text key={f} x={flip(NUT + (f - 0.5) * fw)} y={HIGH - 8} textAnchor="middle" fontSize={24} fontWeight={600} fill="rgb(var(--os-muted))">
           {f}
         </text>
@@ -81,9 +80,9 @@ export const SoloNeck = memo(function SoloNeck({ notes, chord, ink, lit, dim = f
               onPointerDown={() => touch(n)}
               style={{ cursor: 'pointer' }}
             >
-              <circle cx={x(n.fret)} cy={y(n.string)} r={36} fill="transparent" />
-              <circle cx={x(n.fret)} cy={y(n.string)} r={24} fill={rests ? ink : 'rgb(var(--os-bg))'} stroke={ink} strokeWidth={4} style={{ transition: 'fill 160ms' }} />
-              <text x={x(n.fret)} y={y(n.string) + 10} textAnchor="middle" fontSize={28} fontWeight={800} fill={rests ? '#1b1b19' : 'rgb(var(--os-ink))'}>
+              <circle cx={x(n.fret)} cy={y(n.string)} r={40} fill="transparent" />
+              <circle cx={x(n.fret)} cy={y(n.string)} r={27} fill={rests ? ink : 'rgb(var(--os-bg))'} stroke={ink} strokeWidth={4} style={{ transition: 'fill 160ms' }} />
+              <text x={x(n.fret)} y={y(n.string) + 11} textAnchor="middle" fontSize={31} fontWeight={800} fill={rests ? lettersOn(ink) : 'rgb(var(--os-ink))'}>
                 {n.fret}
               </text>
             </g>
@@ -92,7 +91,13 @@ export const SoloNeck = memo(function SoloNeck({ notes, chord, ink, lit, dim = f
       </g>
       {lit && (
         <g key={lit.key} pointerEvents="none">
-          <circle cx={x(lit.fret)} cy={y(lit.string)} r={32} fill="none" stroke="rgb(var(--os-ink))" strokeWidth={9} className="os-heard" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+          <g className="os-lit">
+            <circle cx={x(lit.fret)} cy={y(lit.string)} r={33} fill="rgb(var(--os-ink))" />
+            <text x={x(lit.fret)} y={y(lit.string) + 13} textAnchor="middle" fontSize={36} fontWeight={800} fill="rgb(var(--os-bg))">
+              {lit.fret}
+            </text>
+          </g>
+          <circle cx={x(lit.fret)} cy={y(lit.string)} r={36} fill="none" stroke="rgb(var(--os-ink))" strokeWidth={10} className="os-heard" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
         </g>
       )}
     </svg>

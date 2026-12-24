@@ -64,7 +64,14 @@ const SHORT_COUNT = 2.3;
 const HEARD_LATE = 0.06;
 
 const list = (chords: string[]) => (chords.length > 1 ? `${chords.slice(0, -1).join(', ')} and ${chords[chords.length - 1]}` : (chords[0] ?? ''));
-const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+
+/** How long it went on for, as somebody would say it. */
+function howLong(times: number, seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  const round = times < 1 ? 'A short one' : times === 1 ? 'Once round' : times === 2 ? 'Twice round' : `${times < COUNT.length ? COUNT[times][0].toUpperCase() + COUNT[times].slice(1) : times} times round`;
+  return minutes < 1 ? `${round}.` : `${round}, ${minutes === 1 ? 'about a minute' : `${COUNT[minutes] ?? minutes} minutes`} of music.`;
+}
 
 /** Let a chord be heard, as when it is touched. */
 function sound(chord: string): void {
@@ -279,6 +286,12 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
     jam.current?.ask({ round: next });
     setMending(null);
   };
+  /** Back to the strings, for a round of their own. They are the guitar now, and know what they are playing. */
+  const another = () => {
+    setGuide(false);
+    setShapes(false);
+    setPhase('listen');
+  };
   const keep = () => {
     const id = newSongId();
     saveMySong(
@@ -299,7 +312,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
   const feels = feelsFor(timeOf(round));
   const room = `absolute inset-0 z-40 flex flex-col os-safe-top os-safe-bottom ${lights?.className ?? 'bg-os-bg'}`;
 
-  const head = (message?: ReactNode, sub?: ReactNode) => (
+  const head = (message?: ReactNode) => (
     <header className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 px-3 pt-2">
       <IconButton label="Close" onClick={onClose} className="h-14 w-14">
         <Icon.Close size={26} />
@@ -307,13 +320,9 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
       <div className="min-w-0 pt-2.5 portrait:col-span-2">
         <div className="os-poster truncate pb-1 text-[2.7rem]">{title}</div>
         <div className="truncate text-[1.05rem] text-os-muted">
-          {sub ?? (
-            <>
-              <span className="font-semibold tabular-nums text-os-ink">{round.bpm} beats a minute</span>
-              <span className="mx-2.5 text-os-faint">|</span>
-              {FEEL_LABEL[feels.includes(feel) ? feel : feels[0]]}
-            </>
-          )}
+          <span className="font-semibold tabular-nums text-os-ink">{round.bpm} beats a minute</span>
+          <span className="mx-2.5 text-os-faint">|</span>
+          {FEEL_LABEL[feels.includes(feel) ? feel : feels[0]]}
         </div>
       </div>
       <div className="min-h-[3.4rem] min-w-0 pt-2 landscape:col-start-2 landscape:row-start-2 portrait:col-span-2 portrait:pl-4">{message}</div>
@@ -369,8 +378,6 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
   const turn = solo === 'turns' && now !== null && turnFrom.current !== null && now.bar >= turnFrom.current ? turnOf(now.bar - turnFrom.current) : null;
   const hearing = status.state === 'listening';
   const changed = own || (written !== null && round.chords.join() !== written.chords.join());
-  const times = Math.floor(played.bars / (round.chords.length / round.per));
-  const minutes = Math.round(played.seconds / 60);
 
   const message =
     phase === 'ready' ? (
@@ -383,15 +390,27 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
       <Counting beat={now.beat} per={round.per} ink={ink} />
     ) : now === null || alone ? (
       <Line big text={own && inAt >= 0 && phase === 'playing' ? `${list(chordsIn(round))}. Here they come.` : ''} />
-    ) : solo ? (
-      <Line text={now.bar - (turnFrom.current ?? 0) < 12 ? 'Every note shown sounds right. The full ones are in the chord, and good to land on.' : ''} />
-    ) : (
-      <Line text="" />
-    );
+    ) : null;
 
+  const onNeck = phase === 'playing' && solo !== null;
   return (
     <div className={room} style={lights?.style}>
-      {head(message)}
+      {onNeck ? (
+        <header className="flex shrink-0 items-center gap-3 px-3 pt-2">
+          <IconButton label="Close" onClick={onClose} className="h-14 w-14 self-start">
+            <Icon.Close size={26} />
+          </IconButton>
+          <div className="flex min-w-0 flex-1 items-center gap-6 portrait:flex-col portrait:items-start portrait:gap-2" aria-live="polite">
+            <span className="os-poster shrink-0 text-[4.4rem] leading-[0.95]" style={turn === 'you' || solo === 'mine' ? { color: ink } : undefined}>
+              {solo === 'mine' ? 'All yours' : turn === 'lead' ? 'Listen' : turn === 'you' ? 'Your turn' : 'Coming up'}
+            </span>
+            {turn && now && <Turn bar={(now.bar - (turnFrom.current ?? 0)) % 2} beat={now.beat} per={round.per} ink={turn === 'you' ? ink : 'rgb(var(--os-muted))'} />}
+          </div>
+          <Players songId={look} playing day={lights === null} className="h-[7.4rem] w-auto shrink-0 pr-3" />
+        </header>
+      ) : (
+        head(message)
+      )}
       {phase === 'after' ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 px-8 text-center">
           <div className="flex flex-wrap items-baseline justify-center gap-x-10 gap-y-2">
@@ -403,44 +422,34 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
                 </span>
               ))}
           </div>
-          <p className="os-say">
-            {times >= 1 ? `${COUNT[times] ?? times} ${times === 1 ? 'time' : 'times'} round` : 'A short one'}
-            {minutes >= 1 ? `, in ${minutes === 1 ? 'a minute' : `${(COUNT[minutes] ?? String(minutes)).toLowerCase()} minutes`}.` : '.'}
-          </p>
+          <p className="os-say">{howLong(Math.floor(played.bars / (round.chords.length / round.per)), played.seconds)}</p>
         </div>
-      ) : solo ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 pb-1 pt-2">
+      ) : onNeck ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 pb-1 pt-3">
           <Strip round={round} now={now} ink={ink} onBar={setMending} />
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-4" aria-live="polite">
-              <span className="os-poster text-[3rem]" style={turn === 'you' ? { color: ink } : undefined}>
-                {solo === 'mine' ? 'All yours' : turn === 'lead' ? 'Listen' : turn === 'you' ? 'Your turn' : 'Coming up'}
-              </span>
-              {turn && now && <Turn bar={(now.bar - (turnFrom.current ?? 0)) % 2} beat={now.beat} per={round.per} ink={turn === 'you' ? ink : 'rgb(var(--os-muted))'} />}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <SoloNeck notes={notes} chord={now?.chord ?? round.chords[0]} ink={ink} lit={turn === 'lead' ? lit : null} dim={turn === 'lead'} className="max-h-full w-full" />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3">
+            <Segmented
+              value={solo}
+              onChange={(v) => soloing(v)}
+              options={[
+                { value: 'turns', label: 'Take turns' },
+                { value: 'mine', label: 'All mine' },
+              ]}
+            />
+            {!key.minor && (
               <Segmented
-                value={solo}
-                onChange={(v) => soloing(v)}
+                value={flavour}
+                onChange={setFlavour}
                 options={[
-                  { value: 'turns', label: 'Take turns' },
-                  { value: 'mine', label: 'All mine' },
+                  { value: 'sweet', label: 'Sweet' },
+                  { value: 'blue', label: 'Bluesy' },
                 ]}
               />
-              {!key.minor && (
-                <Segmented
-                  value={flavour}
-                  onChange={setFlavour}
-                  options={[
-                    { value: 'sweet', label: 'Sweet' },
-                    { value: 'blue', label: 'Bluesy' },
-                  ]}
-                />
-              )}
-            </div>
-          </div>
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <SoloNeck notes={notes} chord={now?.chord ?? round.chords[0]} ink={ink} lit={turn === 'lead' || solo === 'mine' ? lit : null} dim={turn === 'lead'} className="max-h-full w-full" />
+            )}
+            <p className="min-w-[18rem] flex-1 text-[1.1rem] leading-snug text-os-muted">Every note here sounds right. The full ones are in the chord, and good to land on.</p>
           </div>
         </div>
       ) : (
@@ -460,7 +469,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
       ) : phase === 'after' ? (
         <ActionBar
           again={{ label: 'Done', onClick: onClose, icon: <Icon.Close size={20} /> }}
-          extras={[changed && { label: kept ? 'Kept' : 'Keep this jam', onClick: keep, disabled: kept !== null, icon: kept ? <Icon.Check size={20} /> : undefined }, { label: 'Another', onClick: () => setPhase('listen'), icon: <Icon.Mic size={20} /> }]}
+          extras={[changed && { label: kept ? 'Kept' : 'Keep this jam', onClick: keep, disabled: kept !== null, icon: kept ? <Icon.Check size={20} /> : undefined }, { label: 'Another', onClick: another, icon: <Icon.Mic size={20} /> }]}
           primary={{ label: 'Again', onClick: () => play(round, feel), icon: <Icon.Play size={22} />, strum: hearing }}
         />
       ) : (
@@ -469,7 +478,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
             { label: 'Slower', onClick: () => speed(-STEP), disabled: round.bpm <= SLOWEST },
             { label: 'Faster', onClick: () => speed(STEP), disabled: round.bpm >= FASTEST },
             { label: 'Style', onClick: () => setChoosing(true) },
-            solo ? { label: 'Back to the chords', onClick: () => soloing(null) } : { label: 'Take a solo', onClick: () => soloing('turns'), icon: <Icon.Guitar size={22} /> },
+            solo ? { label: 'Chords', onClick: () => soloing(null) } : { label: 'Take a solo', onClick: () => soloing('turns'), icon: <Icon.Guitar size={22} />, disabled: ending },
           ]}
           skip={{ label: 'Stop', onClick: stop }}
           primary={{
@@ -495,7 +504,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
             onChange={(v) => strumming(v === 'on')}
             options={[
               { value: 'on', label: 'Strums along' },
-              { value: 'off', label: 'Off: I am the guitar' },
+              { value: 'off', label: 'Only me' },
             ]}
           />
           <Choice
@@ -699,7 +708,7 @@ function Choose({ from, ink, onClose, onDone }: { from: Round | null; ink: strin
       <div className="os-scroll min-h-0 flex-1 px-8 pt-4">
         <div className="flex min-h-full flex-col justify-between gap-5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="mr-2 text-[1.15rem] text-os-muted">At home on</span>
+            <span className="mr-2 text-[1.2rem] text-os-muted">Chords that go well with</span>
             {homes.map((h) => (
               <button key={h} onClick={() => setHome(h)} aria-pressed={h === home} className={`h-14 min-w-[4.2rem] rounded-full px-5 text-[1.3rem] font-bold ${h === home ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
                 {h}
@@ -740,7 +749,7 @@ function Choose({ from, ink, onClose, onDone }: { from: Round | null; ink: strin
           { label: 'Take one off', onClick: () => setBars(bars.slice(0, -1)), disabled: bars.length === 0 },
           { label: per === 3 ? 'Three in a bar' : 'Four in a bar', onClick: () => setPer(per === 3 ? 4 : 3), icon: <Icon.Pulse size={20} /> },
         ]}
-        primary={{ label: 'Bring in the band', disabled: bars.length === 0, onClick: () => onDone(roundOf(bars, per, from?.bpm ?? (per === 3 ? 100 : 92))) }}
+        primary={{ label: 'Play these', disabled: bars.length === 0, onClick: () => onDone(roundOf(bars, per, from?.bpm ?? (per === 3 ? 100 : 92))) }}
       />
     </>
   );
@@ -776,7 +785,7 @@ function Tiles({ round, now, ink, shapes, onBar }: { round: Round; now: Beat | n
           const said = saidOnce(bar);
           const on = i === at;
           const letters = said.join('').length + said.length - 1;
-          const size = `min(${pictured ? 27 : 50}cqh, ${(86 / (0.52 * Math.max(1.7, letters))).toFixed(1)}cqw)`;
+          const size = `min(${pictured ? 32 : 50}cqh, ${(86 / (0.52 * Math.max(1.7, letters))).toFixed(1)}cqw)`;
           return (
             <li key={i} className="min-h-0 min-w-0">
               <button
@@ -786,8 +795,8 @@ function Tiles({ round, now, ink, shapes, onBar }: { round: Round; now: Beat | n
                 className={`relative h-full w-full overflow-hidden rounded-[1.7rem] border-[5px] transition-[opacity,background-color] duration-150 ${on ? 'bg-os-raised' : now ? `border-transparent bg-os-surface ${i === soon ? 'opacity-85' : 'opacity-55'}` : 'border-transparent bg-os-surface'}`}
                 style={on ? { borderColor: ink } : undefined}
               >
-                <span className="absolute inset-0 flex flex-col items-center justify-evenly" style={{ containerType: 'size' }}>
-                  <span className="os-poster flex shrink-0 items-baseline gap-[0.25em] leading-none" style={{ fontSize: size }}>
+                <span className="absolute inset-0 flex flex-col items-center pb-5" style={{ containerType: 'size' }}>
+                  <span className="os-poster flex min-h-0 flex-1 items-center gap-[0.25em] leading-none" style={{ fontSize: size }}>
                     {said.map((c, k) => (
                       <span key={k} className={on && said.length > 1 && now && now.chord !== c ? 'opacity-45' : ''}>
                         {c}
@@ -795,7 +804,7 @@ function Tiles({ round, now, ink, shapes, onBar }: { round: Round; now: Beat | n
                     ))}
                   </span>
                   {pictured && hasShape(said[0]) && (
-                    <span className="flex h-[54cqh] items-center justify-center gap-2 [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full">
+                    <span className="mb-[4cqh] flex h-[54cqh] items-center justify-center gap-2 [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full">
                       {said.slice(0, 2).map((c) => (
                         <ChordDiagram key={c} chord={c} width={180} name={false} letters={false} />
                       ))}
@@ -817,7 +826,7 @@ function Tiles({ round, now, ink, shapes, onBar }: { round: Round; now: Beat | n
           <ChordDiagram chord={chord} width={200} letters={false} />
           {after && (
             <div className="flex flex-col items-center opacity-60">
-              <span className="text-[1rem] font-semibold text-os-muted">{now?.next ? `in ${now.next.beats}` : 'then'}</span>
+              <span className="text-[1rem] font-semibold tabular-nums text-os-muted">{now?.next && now.next.beats <= round.per ? `in ${now.next.beats}` : 'then'}</span>
               <ChordDiagram chord={after} width={118} letters={false} />
             </div>
           )}
@@ -905,13 +914,13 @@ function Mend({ round, bar, heard, onClose, onChord }: { round: Round; bar: numb
   const more = bar !== null && round.chords.some((c, i) => c === was && Math.floor(i / round.per) !== bar);
   const [all, setAll] = useState(true);
   const key = keyOf(round.chords);
-  // The chords of the key, then the ones this player knows, and the major or minor of the one that is there, which is the slip most often made.
+  // The chords of the key, then the ones this player knows. For one that was heard, its own major or minor comes first, which is the slip the ear most often makes.
   const offers = useMemo(() => {
     const m = /^([A-G](?:#|b)?)(m?)$/.exec(was);
-    const twin = m ? [`${m[1]}${m[2] ? '' : 'm'}`] : [];
+    const twin = heard && m ? [`${m[1]}${m[2] ? '' : 'm'}`] : [];
     const home = round.chords.find((c) => earOf(c) % 12 === (key.tonic + 3) % 12) ?? round.chords[0];
     return Array.from(new Set([...twin, ...familyOf(home), ...chordsIn(round), ...known])).filter((c) => c !== was && hasShape(c));
-  }, [key.tonic, known, round, was]);
+  }, [heard, key.tonic, known, round, was]);
   return (
     <Sheet open={bar !== null} onClose={onClose} title={bar === null ? '' : `Bar ${bar + 1}, ${was}`} wide>
       <p className="text-[1.15rem] text-os-muted">{heard ? 'If it was heard wrong, touch the right one. The band changes at the next bar.' : 'Try another in its place. The band changes at the next bar.'}</p>

@@ -204,6 +204,20 @@ html:has(.os-root[data-size='2']) {
   animation: os-ring-out 420ms ease-out both;
 }
 
+/* The note a lead guitar is playing: full, and then gone. */
+@keyframes os-lit {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.os-lit {
+  animation: os-lit 900ms ease-out both;
+}
+
 /* One ink of a poster, laid down over the last. */
 @keyframes os-ink {
   from {
