@@ -4,15 +4,14 @@
  */
 
 import { Emitter } from '../util/emitter';
-import { noteBus } from './bus';
+import { noteBus, type NoteInput } from './bus';
 import { listener } from './listen';
 import { midi } from './midi';
 
 export type InputMode = 'midi' | 'listen' | 'touch';
 
-/** The very top and bottom keys of an 88 key piano act as buttons. */
-export const REMOTE_PRIMARY = 108;
-export const REMOTE_SECONDARY = 21;
+/** The two ends of a full piano of 88 keys. A smaller one has its own, which setup and Settings ask for. */
+export const FULL_PIANO = { low: 21, high: 108 };
 
 /**
  * "primary" means continue, "secondary" means again or back. "pedal" is the
@@ -32,8 +31,9 @@ const HELD_AT_MOST = 20_000;
 const PEDAL_DOWN = 80 / 127;
 const PEDAL_UP = 40 / 127;
 
+/** Whether this is one of the two end keys of the learner's piano, which act as buttons. */
 export function isRemoteKey(note: number): boolean {
-  return note === REMOTE_PRIMARY || note === REMOTE_SECONDARY;
+  return note === input.highKey || note === input.lowKey;
 }
 
 class InputHub {
@@ -41,6 +41,13 @@ class InputHub {
   readonly remote = new Emitter<RemoteAction>();
   remoteKeys = true;
   remotePedals = true;
+  /** The very top and bottom keys of the learner's piano: go on, and again or back. */
+  highKey = FULL_PIANO.high;
+  lowKey = FULL_PIANO.low;
+  /** A key beyond those two has been played, so this piano is larger than the one they were found on. These are its ends now. */
+  readonly ends = new Emitter<{ highKey: number; lowKey: number }>();
+  /** The keys of the music being played, while it is. On a small piano an end key can be one of them, and then it is a note. */
+  private inMusic: ReadonlySet<number> | null = null;
   private lastRemote = -Infinity;
   /** Keys held down now, and when one last went down: the right pedal is a button only away from playing. */
   private held = new Map<number, number>();
@@ -51,6 +58,12 @@ class InputHub {
 
   constructor() {
     noteBus.subscribe((ev) => {
+      if (ev.type === 'on' && ev.source === 'midi' && (ev.midi > this.highKey || ev.midi < this.lowKey)) {
+        this.highKey = Math.max(this.highKey, ev.midi);
+        this.lowKey = Math.min(this.lowKey, ev.midi);
+        this.ends.emit({ highKey: this.highKey, lowKey: this.lowKey });
+        return;
+      }
       if (ev.source === 'midi' && !isRemoteKey(ev.midi)) {
         if (ev.type === 'on') {
           this.held.set(ev.midi, performance.now());
@@ -58,9 +71,7 @@ class InputHub {
           if (this.expected !== null) this.keysThisRun += 1;
         } else this.held.delete(ev.midi);
       }
-      if (ev.type !== 'on' || ev.source !== 'midi' || !this.remoteKeys) return;
-      if (ev.midi === REMOTE_PRIMARY) this.fire('primary');
-      else if (ev.midi === REMOTE_SECONDARY) this.fire('secondary');
+      if (ev.type === 'on' && this.isButton(ev)) this.fire(ev.midi === this.highKey ? 'primary' : 'secondary');
     });
     midi.pedals.subscribe((ev) => {
       // A pedal that reports how far down it is sends a stream of values on the way down and
@@ -111,6 +122,16 @@ class InputHub {
       if (now - since > HELD_AT_MOST) this.held.delete(key);
     });
     return this.held.size > 0;
+  }
+
+  /** Whether a key means something to the app now, and is not a note: an end key of the piano that the music does not ask for. */
+  isButton(ev: NoteInput): boolean {
+    return ev.source === 'midi' && this.remoteKeys && isRemoteKey(ev.midi) && !this.inMusic?.has(ev.midi) && !this.expected?.includes(ev.midi);
+  }
+
+  /** Say which keys the music being played uses, or null when it is over. */
+  playing(keys: ReadonlySet<number> | null): void {
+    this.inMusic = keys;
   }
 
   private fire(action: RemoteAction): void {

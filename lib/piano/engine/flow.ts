@@ -15,7 +15,7 @@ import { Partner, easyBeat, partnersNotes, partnersStrength, ringing } from '../
 import { Follower, playersEvents } from '../audio/players';
 import { Transport, clickEvents, scoreEvents, type TimedEvent } from '../audio/transport';
 import { noteBus, recentNotes, type NoteInput, type NoteSource } from '../input/bus';
-import { input, isRemoteKey } from '../input/hub';
+import { input } from '../input/hub';
 import { midi } from '../input/midi';
 import type { NoteEvent, Score, Step } from '../music/score';
 import { stepsFor } from '../music/score';
@@ -362,6 +362,7 @@ export class FlowSession {
     this.startedAt = piano.now();
     this.soundDelay = piano.outputLatency();
     activeFlow.current = this;
+    input.playing(this.pitches);
     if (this.steps.length === 0) {
       this.finish();
       return;
@@ -409,6 +410,7 @@ export class FlowSession {
     this.timers.forEach((t) => clearTimeout(t));
     this.timers = [];
     input.expect(null);
+    input.playing(null);
   }
 
   private setPhase(phase: FlowPhase): void {
@@ -434,7 +436,7 @@ export class FlowSession {
     if (this.ending) return;
     if (ev.source === 'mic') this.byEar = true;
     // The top and bottom keys are buttons for the app, unless the music uses them.
-    if (ev.source === 'midi' && input.remoteKeys && isRemoteKey(ev.midi) && !this.pitches.has(ev.midi) && !this.options.anyPitch) return;
+    if (input.isButton(ev) && !this.options.anyPitch) return;
     if (this.options.mode === 'wait') this.waitInput(ev);
     else this.tempoInput(ev);
   }
@@ -780,7 +782,7 @@ export class FlowSession {
   private earlyKey(ev: NoteInput): void {
     // A microphone can take a sound in the room for a note, so it is not trusted for this.
     if (this.options.mode !== 'tempo' || this.options.anyPitch || ev.source === 'mic') return;
-    if (ev.source === 'midi' && input.remoteKeys && isRemoteKey(ev.midi) && !this.pitches.has(ev.midi)) return;
+    if (input.isButton(ev)) return;
     // The key that opened the gate may still be sounding. It is not part of this.
     if (piano.now() - this.startedAt < 0.5) return;
     this.early++;

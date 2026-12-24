@@ -1,11 +1,11 @@
 'use client';
 
-import { jukebox } from '@/lib/piano/audio/jukebox';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { piano, type AudioStatus } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
+import { jukebox } from '@/lib/piano/audio/jukebox';
 import { players } from '@/lib/piano/audio/players';
-import { input, type InputMode, type RemoteAction } from '@/lib/piano/input/hub';
+import { FULL_PIANO, input, type InputMode, type RemoteAction } from '@/lib/piano/input/hub';
 import { listener, type ListenStatus } from '@/lib/piano/input/listen';
 import { midi, type MidiStatus } from '@/lib/piano/input/midi';
 import { usePiano } from '@/lib/piano/learn/store';
@@ -232,7 +232,11 @@ export function useApplySettings(): void {
     midi.rememberTouch(settings.touchLevel);
     input.remoteKeys = settings.remoteKeys;
     input.remotePedals = settings.remotePedals;
+    input.highKey = settings.highKey ?? FULL_PIANO.high;
+    input.lowKey = settings.lowKey ?? FULL_PIANO.low;
   }, [settings]);
+
+  useEffect(() => input.ends.subscribe((ends) => usePiano.getState().setSettings(ends)), []);
 
   // How firmly the learner plays is kept from day to day, so the app's own playing matches from the first note.
   const setSettings = usePiano((s) => s.setSettings);

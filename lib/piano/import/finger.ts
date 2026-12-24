@@ -68,6 +68,8 @@ export const COSTS = {
   unlike: 1.6,
   /** How much more the shape of a chord weighs than the same distance between two notes in turn. */
   chord: 3.9,
+  /** In a chord, for each white key by which two neighbouring fingers lie other than they rest, one finger to a key. */
+  rest: 0.45,
 };
 export type Costs = typeof COSTS;
 
@@ -124,7 +126,10 @@ function shape(m: Moment, fingers: number[], usual: Map<string, number> | null, 
   }
   // Neighbouring fingers, and the hand as a whole.
   for (let i = 1; i < fingers.length; i++) cost += span(fingers[i - 1], fingers[i], m.keys[i] - m.keys[i - 1], c) * c.chord;
-  if (fingers.length > 2) cost += span(fingers[0], fingers[fingers.length - 1], m.keys[m.keys.length - 1] - m.keys[0], c) * c.chord;
+  if (fingers.length > 2) {
+    cost += span(fingers[0], fingers[fingers.length - 1], m.keys[m.keys.length - 1] - m.keys[0], c) * c.chord;
+    for (let i = 1; i < fingers.length; i++) cost += Math.abs(placeOf(m.keys[i]) - placeOf(m.keys[i - 1]) - (fingers[i] - fingers[i - 1])) * c.rest;
+  }
   return cost;
 }
 

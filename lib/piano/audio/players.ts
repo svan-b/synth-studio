@@ -122,6 +122,12 @@ function travel(from: number[] | null, to: number[]): number {
   return to.reduce((a, m, i) => a + Math.abs(m - from[i]), 0) + home;
 }
 
+/** The upper strings for the notes of a chord, moving as little as they can from where they were. */
+export function stringsFor(tones: number[], from: number[] | null): number[] {
+  const ways = settings(tones);
+  return ways.reduce((best, w) => (travel(from, w) < travel(from, best) ? w : best), ways[0] ?? []);
+}
+
 /**
  * The chords of a score with their notes set. Each player moves to the
  * nearest note there is. Where a chord goes on into another measure it is set

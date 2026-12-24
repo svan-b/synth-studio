@@ -28,6 +28,7 @@ import { parseScore } from '@/lib/piano/music/score';
 import { dayKey, noonOf } from '@/lib/piano/util/emitter';
 import { CreditsText, PrivacyText } from './About';
 import ConnectionPanel, { ConnectionChip, ConnectionReport } from './Connection';
+import EndKeys from './EndKeys';
 import { useHints, useInputMode, useJukebox, useRemote, useSound, useToday } from './hooks';
 import OpenMusic from './OpenMusic';
 import PlaySurface from './PlaySurface';
@@ -185,7 +186,7 @@ export function TodayScreen({
     : at > 0
       ? `${partDetail(next).replace(/[.\s]+$/, '')}. About ${left} minutes are left.`
       : firstTime && parts.length > 1
-        ? `By the end of it you will have played your first tune.${runsLong ? ` It is longer than your usual ${profile.minutes} minutes, today only, and you can stop after any part.` : ''}`
+        ? `Three notes to begin with, and a melody by Beethoven by the end.${runsLong ? ` It is longer than your usual ${profile.minutes} minutes, today only, and you can stop after any part.` : ''}`
         : main && lesson
           ? `${main === next ? 'Then' : 'First'} a new lesson, ${lesson.title}. About ${planMinutes(parts)} minutes in all.`
           : `${partDetail(main ?? next).replace(/[.\s]+$/, '')}. About ${planMinutes(parts)} minutes in all.`;
@@ -704,6 +705,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
   const [restored, setRestored] = useState(false);
   const undoImport = usePiano((s) => s.undoImport);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [ends, setEnds] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState<boolean | 'failed'>(false);
 
@@ -754,7 +756,14 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
         <p className="text-mc-muted">Run the app from the piano, so you do not have to reach for the screen.</p>
         <Card className="mt-3 divide-y divide-mc-line px-5">
           <Row title="Top and bottom keys as buttons" text="The top key of the piano means go on. The bottom key means again, or back on a page of words.">
-            <Toggle value={settings.remoteKeys} onChange={(v) => setSettings({ remoteKeys: v })} label="Top and bottom keys as buttons" />
+            <div className="flex items-center gap-4">
+              {mode === 'midi' && (
+                <Button variant="soft" size="sm" onClick={() => setEnds(true)}>
+                  Find them
+                </Button>
+              )}
+              <Toggle value={settings.remoteKeys} onChange={(v) => setSettings({ remoteKeys: v })} label="Top and bottom keys as buttons" />
+            </div>
           </Row>
           <Row
             title="Pedals as buttons"
@@ -1013,8 +1022,12 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
         </div>
       </Sheet>
 
+      <Sheet open={ends} onClose={() => setEnds(false)} title="The two ends of your piano">
+        <EndKeys onDone={() => setTimeout(() => setEnds(false), 2200)} last="The top key goes on, and the bottom key goes again or back." />
+      </Sheet>
+
       <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="Start over?">
-        <p className="text-[1.05rem] leading-relaxed text-mc-muted">This erases all lessons, pieces and review history {native ? 'on this iPad' : 'in this browser'}. Your settings are kept. It cannot be undone, so save a backup first if you might want it back.</p>
+        <p className="text-[1.05rem] leading-relaxed text-mc-muted">This erases all lessons, pieces and review history {native ? 'on this iPad' : 'in this browser'}. Your settings stay, and so does the music you opened yourself. It cannot be undone, so save a backup first if you might want it back.</p>
         <div className="mt-6 flex justify-end gap-3">
           <Button variant="soft" onClick={() => setConfirmReset(false)}>
             Cancel

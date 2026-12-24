@@ -205,19 +205,3 @@ export const NOT_USED: Array<{ title: string; why: string }> = [
     why: 'No controlled study shows that following falling blocks builds playing that survives when the blocks are gone. Reading and listening are the skills that last, so those are what the app trains.',
   },
 ];
-
-export const TIPS: string[] = [
-  'Slow is not a punishment. Playing slowly enough to be right is the fastest way to learn a passage.',
-  'When you slip, stop there. Find the exact note, play just that spot correctly, then carry on.',
-  'Look for what repeats. Most pieces are built from a few ideas used again.',
-  'Before you play, look at the first note and the last. Knowing where you are going steadies everything between.',
-  'Keep your shoulders loose. If you feel tension creeping in, lift your hands and let your arms hang for a moment.',
-  'Ten good minutes today are worth more than an hour at the weekend.',
-  'Hum the tune as you play it. If you can sing it, your hands have something to follow.',
-  'In time with the beat, a wrong note is a smaller mistake than a late one. Keep going.',
-  'End each session by playing something you can already play well.',
-  'What felt hard today will often feel easier tomorrow, with no extra work. That is your memory settling.',
-  'After a run with the beat, press Hear yours now and then. From the outside you hear things that are hidden while you play.',
-  'A new chord progression is worth playing three ways: as whole chords, as broken chords, and as arpeggios.',
-  'Hold long notes for all of their beats. Counting them out is what keeps the next note from arriving early.',
-];

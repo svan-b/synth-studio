@@ -31,6 +31,26 @@ describe('playing a take back', () => {
     expect(times[3] - times[2]).toBeCloseTo(0.6, 5);
   });
 
+  it('counts the notes the app played with the learner, so that a rest filled by them is not cut short', () => {
+    const alone = take(0, [
+      [48, 0, 0.9, 0.6],
+      [55, 4, 0.9, 0.6],
+    ]);
+    expect(playbackTimes(alone)[1]).toBeCloseTo(1.4, 5);
+    const together: Take = {
+      ...alone,
+      with: [
+        [64, 1, 0.9, 0.5],
+        [67, 2, 0.9, 0.5],
+        [72, 3, 0.9, 0.5],
+        [76, 5, 2, 0.5],
+      ],
+    };
+    expect(playbackTimes(together)).toEqual([0, 4]);
+    // It lasts until the last of them has sounded.
+    expect(playbackSeconds(together)).toBeCloseTo(7, 5);
+  });
+
   it('copes with keys recorded out of order, as when a chord is rolled', () => {
     const t = take(0, [
       [64, 0.02, 0.5, 0.6],

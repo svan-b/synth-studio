@@ -8,6 +8,7 @@ import { pieceInfo, pieceScore } from '../content/catalog';
 import type { Take } from '../engine/flow';
 import { noteBus } from '../input/bus';
 import { performing } from '../learn/perform';
+import type { Score } from '../music/score';
 import { Emitter } from '../util/emitter';
 import { piano } from './engine';
 import { instrument } from './instrument';
@@ -33,9 +34,9 @@ class Jukebox {
     });
   }
 
-  /** Play back what the learner played of a piece, or stop it. */
-  take(key: string, take: Take, pieceId: string): void {
-    this.toggle(key, (done) => this.takes.play(take, { score: pieceScore(pieceId), players: true, onDone: done }));
+  /** Play back what the learner played, of a piece or of the music of a lesson, or stop it. */
+  take(key: string, take: Take, of: string | Score): void {
+    this.toggle(key, (done) => this.takes.play(take, { score: typeof of === 'string' ? pieceScore(of) : of, players: true, onDone: done }));
   }
 
   private toggle(key: string, start: (done: () => void) => void): void {

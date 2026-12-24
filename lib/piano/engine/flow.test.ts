@@ -461,6 +461,42 @@ describe('flow, wait mode', () => {
     expect(take.notes[3][2]).toBeCloseTo(2, 1);
   });
 
+  it('asks only for the notes that are the learner\'s, and keeps what the app played beside them', () => {
+    const score = parseScore({ rh: 'E4q G4q C5h', lh: 'C3h G3h', tempo: 120 });
+    const bass = new Set(score.notes.filter((n) => n.hand === 'L').map((n) => n.id));
+    const s = new FlowSession(score, { mode: 'wait', hands: ['R', 'L'], hintDelayMs: Infinity, only: bass, accompany: true });
+    const { result } = run(s);
+    expect(s.steps).toHaveLength(2);
+    // The app waits for the learner before its first note.
+    vi.advanceTimersByTime(2000);
+    press(48);
+    vi.advanceTimersByTime(1500);
+    release(48);
+    expect(result()).toBeNull();
+    press(55);
+    vi.advanceTimersByTime(3000);
+    const r = result()!;
+    expect(r.clean).toBe(true);
+    expect(r.totalNotes).toBe(2);
+    expect(r.take!.notes.map((n) => n[0])).toEqual([48, 55]);
+    expect(r.take!.with!.map((n) => n[0]).sort()).toEqual([64, 67, 72]);
+  });
+
+  it('gives a note the learner played for the app back to the music, not to the slips', () => {
+    // The tune is the app's here. A learner who plays along with it has done nothing wrong with their own part.
+    const score = parseScore({ rh: 'E4q G4q C5h', lh: 'C3h G3h', tempo: 120 });
+    const bass = new Set(score.notes.filter((n) => n.hand === 'L').map((n) => n.id));
+    const s = new FlowSession(score, { mode: 'wait', hands: ['R', 'L'], hintDelayMs: Infinity, only: bass, accompany: true });
+    const { result } = run(s);
+    press(48);
+    press(64);
+    vi.advanceTimersByTime(1500);
+    press(55);
+    vi.advanceTimersByTime(3000);
+    expect(result()!.missedNotes).toBe(0);
+    expect(result()!.totalNotes).toBe(2);
+  });
+
   it('keeps no take of playing heard through the microphone', () => {
     const score = parseScore({ rh: 'E4h D4h' });
     const s = new FlowSession(score, { mode: 'wait', hands: ['R'], hintDelayMs: Infinity });

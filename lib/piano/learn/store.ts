@@ -37,6 +37,9 @@ export interface Settings {
   touchLevel?: number;
   remoteKeys: boolean;
   remotePedals: boolean;
+  /** The two end keys of a piano with fewer than 88, as the learner pressed them. */
+  highKey?: number;
+  lowKey?: number;
   metronome: boolean;
   pianoVolume: number;
   clickVolume: number;

@@ -10,7 +10,7 @@ import { Transport, scoreEvents, type TimedEvent } from '@/lib/piano/audio/trans
 import type { Display, Hints } from '@/lib/piano/content/types';
 import { FlowSession, waitingGate, type FlowResult, type Take } from '@/lib/piano/engine/flow';
 import { emitNoteOff, emitNoteOn, noteBus } from '@/lib/piano/input/bus';
-import { REMOTE_SECONDARY, input, isRemoteKey } from '@/lib/piano/input/hub';
+import { input } from '@/lib/piano/input/hub';
 import { usePiano } from '@/lib/piano/learn/store';
 import { type NoteEvent, scoreRange, stepsFor, type Score, type Step } from '@/lib/piano/music/score';
 import { pulseBeats, pulsesPerMeasure, type Hand } from '@/lib/piano/music/theory';
@@ -286,7 +286,7 @@ export default function PlaySurface({
           armed = true;
         });
         offGate = noteBus.subscribe((ev) => {
-          if (ev.type === 'on' && armed && !(ev.source === 'midi' && input.remoteKeys && isRemoteKey(ev.midi))) go();
+          if (ev.type === 'on' && armed && !input.isButton(ev)) go();
         });
       }
       later(leadIn, go);
@@ -410,7 +410,7 @@ export default function PlaySurface({
           }
           if (ev.type !== 'on') return;
           // The bottom key asks to hear it, so it is left to do that.
-          if (ev.source === 'midi' && input.remoteKeys && ev.midi === REMOTE_SECONDARY) return;
+          if (input.isButton(ev) && ev.midi === input.lowKey) return;
           open();
         });
       } else {

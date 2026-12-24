@@ -5,7 +5,7 @@ import { piano } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
 import { notAttempted, type FlowResult } from '@/lib/piano/engine/flow';
 import { noteBus } from '@/lib/piano/input/bus';
-import { input, isRemoteKey } from '@/lib/piano/input/hub';
+import { input } from '@/lib/piano/input/hub';
 import {
   CHORD_LEVELS,
   EAR_LEVELS,
@@ -155,7 +155,7 @@ function ReadingDrill({ onClose }: { onClose: (finished?: boolean) => void }) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const unsub = noteBus.subscribe((ev) => {
       if (ev.type !== 'on' || answered.current) return;
-      if (ev.source === 'midi' && isRemoteKey(ev.midi)) return;
+      if (input.isButton(ev)) return;
       answered.current = true;
       const ok = ev.midi === card.midi;
       const seconds = (performance.now() - shownAt.current) / 1000;

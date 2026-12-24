@@ -125,21 +125,33 @@ class PianoEngine {
     this.deviceDelay = seconds !== null && Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds, 0.5) : null;
   }
 
-  /**
-   * Must be called from a user gesture (a tap). Creates and resumes the audio
-   * context, then starts loading samples.
-   */
-  async unlock(): Promise<void> {
+  /** Have the audio context made, whether or not it may sound yet. */
+  private open(): boolean {
     const Ctor = getContextCtor();
     if (!Ctor) {
       this.setStatus({ state: 'error' });
-      return;
+      return false;
     }
     if (!this.ctx) {
       this.ctx = new Ctor({ latencyHint: 'interactive' });
       this.buildGraph();
       this.ctx.onstatechange = () => this.setStatus({ running: this.isRunning() });
-    } else if (this.isRunning()) {
+    }
+    return true;
+  }
+
+  /** Fetch the samples before the first key is played, so that the first sound is already the piano. Nothing sounds until `unlock`. */
+  prepare(): Promise<void> {
+    return this.open() ? this.load() : Promise.resolve();
+  }
+
+  /**
+   * Must be called from a user gesture (a tap). Creates and resumes the audio
+   * context, then starts loading samples.
+   */
+  async unlock(): Promise<void> {
+    if (!this.open() || !this.ctx) return;
+    if (this.isRunning()) {
       // Already awake. Nothing to do but make sure the samples are on their way.
       void this.load();
       return;

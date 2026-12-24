@@ -98,24 +98,6 @@ export function currentSong(song: string | undefined, pieces: Record<string, Pie
   return nextPart(entry, pieces);
 }
 
-/**
- * A few songs to choose between, the ones nearest to what the learner can play now. A song begun and
- * left comes first. After that the fewer lessons a song leans on that are still ahead, the nearer it
- * is. The few are taken from different shelves where they can be, so that the choice is a real one.
- */
-export function songChoices(lessons: Record<string, LessonProgress>, pieces: Record<string, PieceState>, count = 3): BookEntry[] {
-  const isDone = done(lessons);
-  const stage = currentStage(isDone);
-  const open = [...ownEntries(), ...bookEntries()].filter((e) => nextPart(e, pieces) !== null);
-  const begun = (e: BookEntry) => e.parts.some((id) => pieces[id] && !pieces[id].learned);
-  const reach = (e: BookEntry) => (begun(e) ? -1 : e.needs.filter((id) => !isDone(id)).length * 10 + Math.max(0, e.stage - stage));
-  const ranked = open.map((e, i) => ({ e, r: reach(e), i })).sort((a, b) => a.r - b.r || a.i - b.i);
-  const out: BookEntry[] = [];
-  for (const x of ranked) if (out.length < count && !out.some((o) => o.shelf === x.e.shelf)) out.push(x.e);
-  for (const x of ranked) if (out.length < count && !out.includes(x.e)) out.push(x.e);
-  return out.sort((a, b) => ranked.findIndex((x) => x.e === a) - ranked.findIndex((x) => x.e === b));
-}
-
 /** Whether the learner has met staff notation yet. */
 export function readsStaff(lessons: Record<string, LessonProgress>): boolean {
   return lessons['steps-on-staff']?.done === true;
@@ -282,9 +264,9 @@ export function planDay(input: PlanInput): {
       : null;
 
   // One new lesson, early, while attention is fresh. Never more than one a day,
-  // with one exception: the very first lesson is a tour of the keyboard with
-  // no music in it, so the second follows on the same day and the first day
-  // ends with a tune.
+  // with one exception: the very first lesson is short, a tune for three
+  // fingers, so the second follows on the same day and the first day ends with
+  // a melody worth coming back to.
   const order = lessonOrder();
   const taken = Object.values(input.lessons).filter((l) => l.done && !l.skipped && l.doneOn);
   const lessonToday = taken.some((l) => l.doneOn === today);
@@ -308,7 +290,7 @@ export function planDay(input: PlanInput): {
   const daysSince = since ? practised.filter((d) => d > since).length : practised.length;
   let held: Held | null = null;
   if (input.again || (lessonToday && !onlyTheFirst)) held = 'taken';
-  else if (practised.length > 0 && dayNumber(today) - dayNumber(practised[practised.length - 1]) >= LONG_AWAY && (waiting.length > 0 || Object.keys(input.pieces).length > 0)) held = 'away';
+  else if (!onlyTheFirst && practised.length > 0 && dayNumber(today) - dayNumber(practised[practised.length - 1]) >= LONG_AWAY && (waiting.length > 0 || Object.keys(input.pieces).length > 0)) held = 'away';
   else if (waiting.length >= PIECES_IN_HAND && (daysSince < LONGEST_WAIT || waiting.length >= MOST_WAITING)) held = 'pieces';
 
   const lessonBlock = (id: string): Block => {
@@ -316,7 +298,7 @@ export function planDay(input: PlanInput): {
     return { kind: 'lesson', id, minutes: l.minutes, title: l.title, detail: l.summary };
   };
   let lesson: Block | null = upNext && !held ? lessonBlock(upNext) : null;
-  // The lesson that follows the tour: the next one not already taken, which may have been opened from the course.
+  // The lesson that follows the first: the next one not already taken, which may have been opened from the course.
   const afterFirst = order.find((id) => id !== order[0] && !isDone(id) && lessonUnlocked(id, (x) => x === order[0] || isDone(x)));
   const second: Block | null = lesson && upNext === order[0] && afterFirst ? lessonBlock(afterFirst) : null;
 
@@ -425,7 +407,7 @@ export function planDay(input: PlanInput): {
   const crowded = reading && lesson && reading.minutes + lesson.minutes > budget + OVER;
   add(crowded ? null : reading);
   add(lesson);
-  // The first day ends with a tune at every session length, so its second lesson is not left out for time.
+  // The first day ends with that melody at every session length, so its second lesson is not left out for time.
   if (lesson && second && blocks.includes(lesson)) {
     blocks.push(second);
     total += second.minutes;

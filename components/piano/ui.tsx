@@ -150,11 +150,6 @@ export const Icon = {
       <path d="M12 11v6M12 7.5v.5" />
     </Svg>
   ),
-  Flame: (p: IconProps) => (
-    <Svg {...p}>
-      <path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 1.5-4.5C9 10 10 11 10 11c0-3 1-5.500 2-8z" />
-    </Svg>
-  ),
   Chord: (p: IconProps) => (
     <Svg {...p}>
       <rect x="4.500" y="4" width="15" height="4" rx="2" />
@@ -255,32 +250,6 @@ export function ProgressBar({ value, className, tone = 'ink' }: { value: number;
   return (
     <div className={`h-1.5 w-full overflow-hidden rounded-full bg-mc-line ${className ?? ''}`}>
       <div className={`h-full rounded-full ${color} transition-[width] duration-500`} style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
-    </div>
-  );
-}
-
-export function Ring({ value, size = 56, stroke = 5, children }: { value: number; size?: number; stroke?: number; children?: ReactNode }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const v = Math.max(0, Math.min(1, value));
-  return (
-    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--mc-line))" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="rgb(var(--mc-ok))"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - v)}
-          style={{ transition: 'stroke-dashoffset 600ms ease' }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center text-[1.05rem] font-semibold">{children}</div>
     </div>
   );
 }

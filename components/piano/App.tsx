@@ -420,6 +420,20 @@ export default function App() {
   }, []);
 
   const close = useCallback(() => setActivity(null), []);
+  /**
+   * Setup leads straight into music. Someone new begins their first session.
+   * Someone who has played before is shown the pieces, to pick one they want.
+   */
+  const begin = useCallback(() => {
+    const s = usePiano.getState();
+    if (s.profile.experience !== 'new') {
+      setView('pieces');
+      return;
+    }
+    setView('today');
+    const { blocks } = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, now: new Date() });
+    if (blocks.length > 0) setActivity({ kind: 'session', blocks });
+  }, []);
   // Whatever was being listened to on a page stops when something is opened to be played.
   useEffect(() => {
     if (activity) jukebox.stop();
@@ -479,7 +493,7 @@ export default function App() {
       {activity?.kind === 'piece' && <PracticeRoom pieceId={activity.id} minutes={activity.minutes} onClose={close} />}
       {activity?.kind === 'drill' && <Drill kind={activity.id} onClose={close} />}
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} skipped={activity.skipped} base={activity.base} onClose={close} />}
-      {!onboarded && <Onboarding onDone={() => setView('today')} />}
+      {!onboarded && <Onboarding onDone={begin} />}
       {cannotSave === 'yes' && (
         <div role="alert" className="absolute inset-x-0 bottom-0 z-[60] flex justify-center px-4 pb-4 mc-safe-bottom">
           <div className="flex max-w-3xl items-center gap-4 rounded-2xl bg-mc-ink px-5 py-3.5 text-mc-bg shadow-lg">

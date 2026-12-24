@@ -9,7 +9,7 @@ import { currentSong, nextPart } from '@/lib/piano/learn/planner';
 import { usePiano, type LessonProgress } from '@/lib/piano/learn/store';
 import { PART_NAME, togetherOf } from '@/lib/piano/learn/together';
 import { useInputMode } from './hooks';
-import { Button, Card, Icon, Pill, ProgressBar } from './ui';
+import { Button, Card, Icon, ProgressBar } from './ui';
 
 /**
  * The songbook: music the learner chooses for themselves. Nothing in it is
@@ -68,7 +68,6 @@ function PieceCard({
   about,
   line,
   progress,
-  tag,
   mine,
   now,
   onOpen,
@@ -82,7 +81,7 @@ function PieceCard({
   line: string;
   /** How far along, where it is under way. */
   progress?: number;
-  tag?: ReactNode;
+  /** The song the learner chose, which stands at the head of the page as well. */
   mine?: boolean;
   now: string | null;
   onOpen: () => void;
@@ -104,10 +103,7 @@ function PieceCard({
           </div>
         </div>
         {about && <p className="pointer-events-none mt-2 text-[1.05rem] leading-snug text-mc-muted">{about}</p>}
-        <div className="pointer-events-none mt-auto flex items-center gap-2 pt-3 text-[1.05rem] font-medium">
-          {tag}
-          {line}
-        </div>
+        <div className="pointer-events-none mt-auto pt-3 text-[1.05rem] font-medium">{line}</div>
       </div>
       {progress !== undefined && progress > 0 && progress < 1 && <ProgressBar value={progress} tone="ok" className="mx-5 mb-4 !w-auto" />}
       {children}
@@ -126,7 +122,14 @@ export function YourSong({ now, onOpen }: { now: string | null; onOpen: Open }) 
   const pieces = usePiano((s) => s.pieces);
   const id = currentSong(song, pieces);
   const entry = id ? entryOf(id) : undefined;
-  if (!id || !entry) return null;
+  const byEar = useInputMode() === 'listen';
+  if (!id || !entry) {
+    return (
+      <p className="max-w-2xl text-[1.3rem] leading-snug text-mc-muted">
+        {byEar ? 'Pick anything you love. We start with a part you can play.' : 'Pick anything you love. You play a part you can, and the app plays the rest.'}
+      </p>
+    );
+  }
   const info = pieceInfo(id);
   const progress = pieceProgress(info, pieces[id]);
   const label = partLabel(entry, id);
@@ -171,7 +174,6 @@ function EntryCard({ entry, now, onOpen, within }: { entry: BookEntry; now: stri
       about={firstSentence(entry.blurb)}
       line={within(at, entry.needs)}
       progress={progress}
-      tag={mine ? <Pill tone="accent">Your song</Pill> : undefined}
       mine={mine}
       now={now}
       onOpen={() => onOpen(at)}
@@ -186,7 +188,7 @@ function EntryCard({ entry, now, onOpen, within }: { entry: BookEntry; now: stri
                 key={id}
                 onClick={() => onOpen(id)}
                 aria-label={`${entry.title}, ${partLabel(entry, id)}${learned ? ', learned' : ''}`}
-                className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-[1rem] font-semibold ${
+                className={`flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1.5 text-[1rem] font-semibold ${
                   learned ? 'bg-mc-ok/15 text-mc-ok-ink' : id === at ? 'bg-mc-ink text-mc-bg' : 'bg-mc-bg text-mc-muted'
                 }`}
               >

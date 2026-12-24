@@ -2,19 +2,21 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { instrument } from '@/lib/piano/audio/instrument';
+import { jukebox } from '@/lib/piano/audio/jukebox';
 import { getLesson, getPiece, lessonOrder, resolveMusic } from '@/lib/piano/content/catalog';
 import type { Lesson, Step } from '@/lib/piano/content/types';
-import { notAttempted, type FlowResult } from '@/lib/piano/engine/flow';
+import { notAttempted, type FlowResult, type Take } from '@/lib/piano/engine/flow';
 import { noteBus } from '@/lib/piano/input/bus';
 import { ANSWER_KEYS, answerKeys } from '@/lib/piano/learn/answers';
 import { diagnose, waitSummary } from '@/lib/piano/learn/coach';
 import { judgeShape, judgeVoice, modelStrength, type Picture } from '@/lib/piano/learn/music';
-import { REMOTE_PRIMARY, REMOTE_SECONDARY, isRemoteKey } from '@/lib/piano/input/hub';
+import { input, isRemoteKey } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
 import { usePiano } from '@/lib/piano/learn/store';
+import type { Score } from '@/lib/piano/music/score';
 import { pitchClass } from '@/lib/piano/music/theory';
 import FigureView from './Figures';
-import { playersCan, QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
+import { playersCan, QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, useJukebox, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import { Keyboard, flashKey } from './Keyboard';
 import PlaySurface from './PlaySurface';
 import TouchPicture from './TouchPicture';
@@ -26,6 +28,13 @@ type StepOf<K extends Step['kind']> = Extract<Step, { kind: K }>;
 
 /** A way back to the step before, for the steps that offer it from the piano. Null on the first step. */
 const BackContext = createContext<(() => void) | null>(null);
+
+/** The last tune of the lesson that went well, as the learner played it, for hearing at the end. */
+interface LastTune {
+  take: Take;
+  score: Score;
+}
+const LastTuneContext = createContext<{ current: LastTune | null }>({ current: null });
 
 function Why({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -222,6 +231,7 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
   const playersOn = usePiano((s) => s.settings.players);
   const text = typeof step.players === 'string' && playersOn && playersCan(mode, inputMode) ? step.players : step.text;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keep = useContext(LastTuneContext);
 
   useEffect(
     () => () => {
@@ -332,6 +342,7 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
         return;
       }
       if (ok) {
+        if (step.players !== undefined && result.take) keep.current = { take: result.take, score };
         const total = have + 1;
         setHave(total);
         if (total >= need) {
@@ -357,7 +368,7 @@ function PlayStep({ step, onNext, onAuto }: { step: StepOf<'play'>; onNext: () =
         });
       }
     },
-    [again, have, hearing, inputMode, mode, need, onAuto, phrases, step.hold, step.pedal, step.touch, tune],
+    [again, have, hearing, inputMode, keep, mode, need, onAuto, phrases, score, step.hold, step.pedal, step.players, step.touch, tune],
   );
 
   // The same two keys mean the same two things all the way through: the top key goes on, the bottom key plays it again.
@@ -546,11 +557,11 @@ function FindStep({ step, onNext, onAuto }: { step: StepOf<'find'>; onNext: () =
   const low = step.low ?? 48;
   const high = step.high ?? 83;
   const back = useContext(BackContext);
-  // The top key is a C and the bottom key an A. Where the step asks for that note, the key is
-  // an answer like any other. Where it does not, the key keeps its usual meaning.
+  // On a full piano the top key is a C and the bottom key an A. Where the step asks for that note,
+  // the key is an answer like any other. Where it does not, the key keeps its usual meaning.
   const wanted = useCallback((midi: number) => step.pitchClasses.includes(pitchClass(midi)), [step.pitchClasses]);
-  const topSkips = !wanted(REMOTE_PRIMARY);
-  useRemote({ primary: topSkips ? onNext : undefined, secondary: wanted(REMOTE_SECONDARY) ? undefined : (back ?? undefined) });
+  const topSkips = !wanted(input.highKey);
+  useRemote({ primary: topSkips ? onNext : undefined, secondary: wanted(input.lowKey) ? undefined : (back ?? undefined) });
   const mode = useInputMode();
   const hints = useHints();
 
@@ -582,7 +593,8 @@ function FindStep({ step, onNext, onAuto }: { step: StepOf<'find'>; onNext: () =
       if (timer) clearTimeout(timer);
     };
   }, [step, onAuto]);
-  const backByKey = !wanted(REMOTE_SECONDARY);
+  const backByKey = !wanted(input.lowKey);
+  const shown = useMemo(() => (step.show === undefined ? undefined : { [step.show]: { kind: 'target' as const } }), [step.show]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -607,7 +619,15 @@ function FindStep({ step, onNext, onAuto }: { step: StepOf<'find'>; onNext: () =
         {hints.top && !topSkips && <p className="text-[1.05rem] text-mc-muted">The top key of the piano is one of them too.</p>}
       </div>
       <div ref={kbRef} className="shrink-0">
-        <Keyboard low={low} high={high} height={mode === 'touch' ? 200 : 130} labels={step.labels ?? 'none'} interactive={mode === 'touch'} sound={mode === 'touch'} />
+        <Keyboard
+          low={low}
+          high={high}
+          height={mode === 'touch' ? 200 : 130}
+          labels={step.labels ?? 'none'}
+          marks={shown}
+          interactive={mode === 'touch'}
+          sound={mode === 'touch'}
+        />
       </div>
     </div>
   );
@@ -721,7 +741,14 @@ function Complete({ lesson, onDone }: { lesson: Lesson; onDone: (then?: Activity
     return after ? { label: `Next lesson: ${getLesson(after).title}`, to: { kind: 'lesson', id: after } } : null;
   }, [lesson, lessons, pieces, session]);
   const onward = useCallback(() => onDone(follow?.to), [follow, onDone]);
-  useRemote({ primary: onward, pedal: true });
+  // The tune the lesson ended on, as the learner played it. Hearing it from the outside is the reward for it.
+  const mine = useContext(LastTuneContext).current;
+  const now = useJukebox();
+  const hear = useCallback(() => {
+    if (mine) jukebox.take('lesson', mine.take, mine.score);
+  }, [mine]);
+  useEffect(() => () => jukebox.stop(), []);
+  useRemote({ primary: onward, secondary: mine ? hear : undefined, pedal: true });
   // The screen that closes a lesson is there to be seen. A second press hard on the first does not take it away.
   useQuietRemote();
   useEffect(() => {
@@ -745,6 +772,11 @@ function Complete({ lesson, onDone }: { lesson: Lesson; onDone: (then?: Activity
           )}
           {lesson.cards && lesson.cards.length > 0 && <p>{lesson.cards.length === 1 ? 'One new note joins' : `${lesson.cards.length} new notes join`} your daily reading review.</p>}
         </div>
+      )}
+      {mine && (
+        <Button variant="soft" size="lg" onClick={hear} icon={now === 'lesson' ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />} hint={hints.bottom}>
+          {now === 'lesson' ? 'Stop' : 'Hear yourself play it'}
+        </Button>
       )}
       <div className="flex flex-wrap items-center justify-center gap-3">
         {session ? (
@@ -785,6 +817,7 @@ export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; 
   const indexRef = useRef(index);
   indexRef.current = index;
 
+  const lastTune = useRef<LastTune | null>(null);
   const lastNext = useRef(0);
   const quiet = useRef(0);
   const next = useCallback((auto?: boolean) => {
@@ -876,13 +909,15 @@ export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; 
         )}
       </header>
       <div className="min-h-0 flex-1">
-        {finished ? (
-          <Complete lesson={lesson} onDone={(then) => onClose(true, then)} />
-        ) : (
-          <BackContext.Provider value={index > 0 ? back : null}>
-            <StepView key={`${lessonId}-${index}`} step={step} onNext={onward} onAuto={moveOn} />
-          </BackContext.Provider>
-        )}
+        <LastTuneContext.Provider value={lastTune}>
+          {finished ? (
+            <Complete lesson={lesson} onDone={(then) => onClose(true, then)} />
+          ) : (
+            <BackContext.Provider value={index > 0 ? back : null}>
+              <StepView key={`${lessonId}-${index}`} step={step} onNext={onward} onAuto={moveOn} />
+            </BackContext.Provider>
+          )}
+        </LastTuneContext.Provider>
       </div>
     </div>
   );

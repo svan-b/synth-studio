@@ -310,7 +310,7 @@ export const STAGE2: Lesson[] = [
       {
         kind: 'say',
         title: 'A mirror',
-        text: 'In this study both thumbs share middle C. The right hand climbs while the left hand descends, so the **same fingers** play at the same time in each hand.\n\nThe left hand reads two notes that are new on the page, **B** and **A**, by step down from middle C.',
+        text: 'In this study both thumbs share middle C. The right hand climbs while the left hand descends, so the **same fingers** play at the same time in each hand.\n\nBelow middle C the left hand meets two new keys, **B** and then **A**. The letters run from A to G and then start again, all the way along the piano.',
         figure: { kind: 'staff', music: { lh: 'C4q B3q A3q G3q | F3w' }, names: true, caption: 'Down by step from middle C' },
       },
       { kind: 'listen', text: 'Listen to **Mirror**.', music: { piece: 'two-voices' } },

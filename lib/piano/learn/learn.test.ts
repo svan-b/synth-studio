@@ -758,7 +758,7 @@ describe('the path so far', () => {
       '2026-03-06 Finished stage 1, First sounds',
       '2026-03-06 Played with both hands at once',
       '2026-03-04 Learned Hot Cross Buns',
-      '2026-03-02 Played a first tune',
+      '2026-03-01 Played a first tune',
       '2026-03-01 Started with Keyward',
     ]);
     const known = { 'hot-cross-buns': { ...pieces['hot-cross-buns'], music: { heart: '2026-03-04' } } };
@@ -1134,7 +1134,7 @@ describe('daily plan', () => {
     expect(day.held).toBe('away');
     expect(day.blocks.some((b) => b.kind === 'lesson')).toBe(false);
     expect(day.blocks[0]).toMatchObject({ kind: 'piece', id: 'moonlight-1' });
-    // Someone who never got as far as a piece is not left without a lesson.
+    // Someone who stopped after the first lesson has one tune. They get the second, which should have followed it.
     expect(planDay({ minutes: 20, lessons: doneUpTo(1), pieces: {}, cards: {}, days: { '2026-03-01': {} }, now: new Date('2026-03-20T09:00:00') }).blocks[0].kind).toBe('lesson');
   });
 
@@ -1503,7 +1503,7 @@ describe('sweep: what the logic review found', () => {
 import { dueReadingCards as dueReadingCardsFor } from './planner';
 import type { StoredCard } from './srs';
 
-import { currentSong, songChoices } from './planner';
+import { currentSong } from './planner';
 
 describe('the songbook', () => {
   const now = new Date('2026-03-10T09:00:00');
@@ -1521,15 +1521,6 @@ describe('the songbook', () => {
     expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1') })).toBe('moonlight-2');
     expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1'), 'moonlight-2': learned('moonlight-2') })).toBe('moonlight');
     expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1'), 'moonlight-2': learned('moonlight-2'), moonlight: learned('moonlight') })).toBeNull();
-  });
-
-  it('offers three songs, one from each shelf before a second from any, with one already begun first', () => {
-    const lessons = upTo('hands-together');
-    const choices = songChoices(lessons, {});
-    expect(choices).toHaveLength(3);
-    expect(new Set(choices.map((e) => e.shelf)).size).toBe(3);
-    const begun = songChoices(lessons, { 'clair-de-lune': newPieceState(pieceInfo('clair-de-lune')) });
-    expect(begun[0].id).toBe('clair-de-lune');
   });
 
   it('gives the chosen song a place in the day, and never leaves it out two days running', () => {

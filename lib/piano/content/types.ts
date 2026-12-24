@@ -137,7 +137,17 @@ export type Step =
       why?: string;
     }
   | { kind: 'echo'; text: string; motifs: string[]; key?: string; hand?: Hand; why?: string }
-  | { kind: 'find'; text: string; pitchClasses: number[]; count: number; low?: number; high?: number; labels?: 'none' | 'c' | 'all' }
+  | {
+      kind: 'find';
+      text: string;
+      pitchClasses: number[];
+      count: number;
+      low?: number;
+      high?: number;
+      labels?: 'none' | 'c' | 'all';
+      /** One of the keys asked for, lit in the picture so that the first is shown and the others are found. */
+      show?: number;
+    }
   | { kind: 'quiz'; question: string; choices: string[]; answer: number; explain?: string; figure?: Figure };
 
 export interface Lesson {

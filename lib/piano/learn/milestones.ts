@@ -17,7 +17,7 @@ export interface Milestone {
 
 /** Lessons whose finishing marks a first, and what that first was. */
 const FIRSTS: Record<string, string> = {
-  'five-fingers': 'Played a first tune',
+  'keyboard-map': 'Played a first tune',
   'hands-together': 'Played with both hands at once',
   'steps-on-staff': 'Began to read music',
   'grand-staff': 'Read two staves at once',

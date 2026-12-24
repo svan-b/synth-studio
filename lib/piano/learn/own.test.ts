@@ -6,7 +6,7 @@ import { pieceFrom } from '../import/keep';
 import { openMusic } from '../import/open';
 import { describeBackup, readBackup } from './backup';
 import { applyResult, newPieceState, nextTask } from './coach';
-import { currentSong, planDay, songChoices } from './planner';
+import { currentSong, planDay } from './planner';
 import { COURSE, exportData, usePiano } from './store';
 
 const TODAY = '2026-03-02';
@@ -69,9 +69,6 @@ describe('music of the learner', () => {
     expect(currentSong(s.profile.song, s.pieces)).toBe(piece.id);
     const { blocks } = planDay({ minutes: 20, lessons: s.lessons, pieces: s.pieces, cards: s.cards, song: s.profile.song, now: new Date(), again: true });
     expect(blocks.some((b) => b.kind === 'piece' && b.id === piece.id)).toBe(true);
-    // Begun and left, it is among the first few to choose from.
-    usePiano.getState().setPiece(piece.id, newPieceState(pieceInfo(piece.id), TODAY));
-    expect(songChoices({}, usePiano.getState().pieces)[0].id).toBe(piece.id);
   });
 
   it('can be renamed, and taken away with all that was kept about it', async () => {
