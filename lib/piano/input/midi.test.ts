@@ -250,6 +250,21 @@ describe('keyboards of every kind', () => {
     expect(downs()).toEqual([60, 43]);
   });
 
+  it('hears every key of a keyboard that gives each a channel of its own, and its pedal', () => {
+    const keys = Array.from({ length: 24 }, (_, i) => 48 + i);
+    keys.forEach((key, i) => {
+      const c = 1 + ((i + 6) % 15);
+      from('own channels', 0xe0 | c, 0, 64, 0xb0 | c, 74, 64, 0xd0 | c, 0, 0x90 | c, key, 60 + i);
+      from('own channels', 0x80 | c, key, 0);
+    });
+    expect(downs()).toEqual(keys);
+    expect(heard.filter((e) => e.type === 'off')).toHaveLength(keys.length);
+    midi.pedalSeen = false;
+    from('own channels', 0xb0, 64, 127);
+    expect(midi.pedalSeen).toBe(true);
+    from('own channels', 0xb0, 64, 0);
+  });
+
   it('hears a piano that was set to one of the upper channels', () => {
     from('stage', 0x9b, 60, 80);
     from('stage', 0x8b, 60, 0);
