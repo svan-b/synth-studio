@@ -101,6 +101,8 @@ export interface StrumEvent extends EventBase {
   strings: StringNo[];
   /** Notes those strings sound, lowest first. */
   midis: number[];
+  /** The fret a capo sits at, so the strum sounds that much higher than its shape. */
+  capo?: number;
 }
 
 export type GEvent = NoteEvent | StrumEvent;
@@ -238,7 +240,7 @@ function makeStrum(id: string, chord: string, dir: Direction, start: number, dur
   const shape = shapeFor(chord, variants?.[chord]);
   const strings = strumStrings(shape, dir);
   const midis = strings.map((s) => (shapeNoteOn(shape, s) as number) + capo).sort((a, b) => a - b);
-  return { kind: 'strum', id, chord, shape, dir, start, dur, measure, strings, midis };
+  return { kind: 'strum', id, chord, shape, dir, start, dur, measure, strings, midis, ...(capo ? { capo } : {}) };
 }
 
 interface Layout {
@@ -560,7 +562,7 @@ export function changeSteps(score: Score): Step[] {
     // Strummed down, so every string of the chord is asked for.
     const shape = s.strum.shape;
     const strings = strumStrings(shape, 'down');
-    const midis = strings.map((st) => shapeNoteOn(shape, st) as number).sort((a, b) => a - b);
+    const midis = strings.map((st) => (shapeNoteOn(shape, st) as number) + (s.strum?.capo ?? 0)).sort((a, b) => a - b);
     out.push({ index: out.length, start: s.start, measure: s.measure, notes: [], strum: { ...s.strum, dir: 'down', strings, midis } });
   }
   return out;

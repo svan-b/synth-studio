@@ -53,6 +53,11 @@ function example(play: (finished: () => void) => number | void): () => void {
   };
 }
 
+/** The same, for something longer than an example that ends in its own time, such as a record: `play` is given what to call when it has finished. */
+export function hold(play: (finished: () => void) => void): () => void {
+  return example(play);
+}
+
 export const instrument = {
   pluck(midi: number, when?: number, opts: { velocity?: number; string?: StringNo | null; seconds?: number } = {}): number {
     const t = when ?? guitar.now();

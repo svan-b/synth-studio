@@ -1,0 +1,56 @@
+FRETWARD: WHAT IT IS BUILT WITH, AND WHO TO THANK
+
+THE BAND (public/guitar/band.bin)
+
+Drums from DRSKit 2.1 by DrumGizmo.org and DRSDrums, used under the Creative
+Commons Attribution 4.0 International licence (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/. The sounds were mixed down,
+trimmed, evened in level and made smaller for this app.
+https://drumgizmo.org
+
+Bass from the FluidR3 GM SoundFont by Frank Wen, used under the MIT licence:
+
+  Copyright (c) 2000-2002, 2008 Frank Wen
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+THE EAR (public/guitar/ear.bin)
+
+The part of the app that hears the chords and the beat of a record was trained
+for it, on open data made by others. No recording is in the app, and none can
+be got back out of it.
+
+- The McGill Billboard annotations and features, CC0. John Ashley Burgoyne,
+  Jonathan Wild and Ichiro Fujinaga, "An Expert Ground Truth Set for Audio
+  Chord Recognition and Music Analysis", ISMIR 2011.
+- Spectrograms and beat annotations gathered for "Beat This! Accurate beat
+  tracking without DBN postprocessing" by Francesco Foscarin, Jan Schlueter and
+  Gerhard Widmer, ISMIR 2024. CC BY 4.0, https://zenodo.org/records/13922116.
+  They take in the GTZAN collection (George Tzanetakis and Perry Cook, 2002),
+  the Beatles annotations and the Harmonix Set.
+- Measured on the Artificial Audio Multitracks dataset, CC BY 4.0,
+  https://zenodo.org/records/5794629, and on GuitarSet.
+
+The way it works follows Matthias Mauch and Simon Dixon, "Approximate Note
+Transcription for the Improved Identification of Difficult Chords", ISMIR 2010,
+and Florian Krebs, Sebastian Boeck and Gerhard Widmer, "An Efficient State
+Space Model for Joint Tempo and Meter Tracking", ISMIR 2015. Records are slowed
+down after Werner Verhelst and Marc Roelands, "An Overlap Add Technique Based
+on Waveform Similarity (WSOLA) for High Quality Time Scale Modification of
+Speech", ICASSP 1993.

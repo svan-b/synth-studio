@@ -98,6 +98,10 @@ class Listener {
   private pitchWanted = 0;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
+  /** Sound being taken down as it is, block by block, while a song plays in the room. */
+  private tape: Float32Array[] | null = null;
+  private tapeRate = 48000;
+  private tapeLength = 0;
   private opening: Promise<boolean> | null = null;
   /** The learner has agreed to listening: a tap in a browser, and at once inside the iPad app. */
   private agreed = false;
@@ -446,9 +450,48 @@ class Listener {
     });
   }
 
+  /**
+   * Take down everything heard from now on, just as it comes in, for a song
+   * played in the room. The guitar is not listened for meanwhile.
+   */
+  startTape(): boolean {
+    if (!this.active || !guitar.ctx) return false;
+    this.tape = [];
+    this.tapeLength = 0;
+    this.tapeRate = guitar.ctx.sampleRate;
+    return true;
+  }
+
+  /** Seconds taken down so far. */
+  get taped(): number {
+    return this.tapeLength / this.tapeRate;
+  }
+
+  /** Stop, and hand over what was taken down, or null when there is nothing. What was heard before the microphone was taken away is still here. */
+  stopTape(): { samples: Float32Array; rate: number } | null {
+    const blocks = this.tape;
+    this.tape = null;
+    if (!blocks || this.tapeLength === 0) return null;
+    const samples = new Float32Array(this.tapeLength);
+    let at = 0;
+    for (const b of blocks) {
+      samples.set(b, at);
+      at += b.length;
+    }
+    return { samples, rate: this.tapeRate };
+  }
+
   // --------------------------------------------------------------- the stream
 
   private onBlock(samples: Float32Array, time: number): void {
+    if (this.tape) {
+      this.tape.push(samples);
+      this.tapeLength += samples.length;
+      let sum = 0;
+      for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+      this.set({ level: 10 * Math.log10(sum / samples.length + 1e-12) });
+      return;
+    }
     const tracker = this.tracker;
     if (!tracker) return;
     tracker.clickActive = guitar.clicking(time);

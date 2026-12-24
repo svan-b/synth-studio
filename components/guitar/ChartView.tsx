@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { SongPart } from '@/lib/guitar/content/types';
 import type { Score } from '@/lib/guitar/music/score';
 import { measureBeats } from '@/lib/guitar/music/theory';
 import type { StepMark } from './TabView';
@@ -37,8 +38,29 @@ export function measureMarks(score: Score, marks: Map<number, StepMark> | undefi
  * A chord chart: one box per measure, four to a row, each chord written at
  * the beat it starts on. The measure being played is outlined, and each
  * measure played is tinted by how it went.
+ *
+ * With `onMeasure` a bar can be touched, to put its chord right, and bars the
+ * ear was unsure of have a broken line about them. Both count from the first
+ * bar of the song.
  */
-export function ChartView({ score, current = null, marks, perRow = 4 }: { score: Score; current?: number | null; marks?: Map<number, StepMark>; perRow?: number }) {
+export function ChartView({
+  score,
+  current = null,
+  marks,
+  perRow = 4,
+  parts,
+  unsure,
+  onMeasure,
+}: {
+  score: Score;
+  current?: number | null;
+  marks?: Map<number, StepMark>;
+  perRow?: number;
+  /** The parts of the song, each named on its first bar. */
+  parts?: SongPart[];
+  unsure?: number[];
+  onMeasure?: (measure: number) => void;
+}) {
   const byMeasure = useMemo(() => {
     const out: Array<Array<{ symbol: string; at: number }>> = Array.from({ length: score.measureCount }, () => []);
     for (const c of score.chords) out[c.measure]?.push({ symbol: c.symbol, at: c.start - score.measureStarts[c.measure] });
@@ -69,13 +91,22 @@ export function ChartView({ score, current = null, marks, perRow = 4 }: { score:
     <div ref={box} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
       {byMeasure.map((chords, m) => {
         const mark = mm.get(m);
+        const bar = m + score.measureOffset;
+        const named = parts?.find((p) => p.from === bar + 1)?.name;
+        const doubt = onMeasure !== undefined && unsure?.includes(bar) === true;
+        const Tag = onMeasure ? 'button' : 'div';
         return (
-          <div
+          <Tag
             key={m}
             data-measure={m}
-            className={`os-measure relative flex h-[5.4rem] items-center rounded-2xl border px-3 ${m === nowMeasure ? 'is-now' : 'border-os-line bg-os-surface'} ${mark ? `is-${mark}` : ''}`}
+            onClick={onMeasure ? () => onMeasure(bar) : undefined}
+            aria-label={onMeasure ? `Bar ${bar + 1}, ${chords.map((c) => c.symbol).join(' ') || 'the same again'}${doubt ? ', not sure' : ''}. Change its chord` : undefined}
+            className={`os-measure relative flex h-[5.4rem] items-center rounded-2xl border px-3 text-left ${m === nowMeasure ? 'is-now' : doubt ? 'border-[3px] border-dashed border-os-hint bg-os-surface' : 'border-os-line bg-os-surface'} ${mark ? `is-${mark}` : ''} ${onMeasure ? 'active:scale-[0.98] active:bg-os-raised' : ''}`}
           >
-            <span className="absolute left-2.5 top-1 text-[13px] font-semibold text-os-muted">{m + 1 + score.measureOffset}</span>
+            <span className="absolute left-2.5 top-1 max-w-[85%] truncate text-[13px] font-semibold text-os-muted">
+              {bar + 1}
+              {named && <span className="ml-2 text-os-accent">{named}</span>}
+            </span>
             {mark && m !== nowMeasure && (
               <span className={`os-mark absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-white ${mark === 'ok' ? 'bg-os-ok' : mark === 'warn' ? 'bg-os-hint' : 'bg-os-bad'}`} aria-hidden>
                 {mark === 'ok' ? (
@@ -112,7 +143,7 @@ export function ChartView({ score, current = null, marks, perRow = 4 }: { score:
               });
             })()}
             {chords.length === 0 && <span className="text-2xl text-os-faint">%</span>}
-          </div>
+          </Tag>
         );
       })}
     </div>

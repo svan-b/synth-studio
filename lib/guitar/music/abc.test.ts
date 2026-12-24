@@ -626,9 +626,10 @@ describe('chords written over the notes', () => {
     const t = abcToTune(abc('"D/F#"C4 | "G9"C4 | "Amin"C4 | "Emi7"C4 | "CM7"C4 | "(D)"C4 |'));
     expect(t.chords).toBe('D | G7 | Am | Em7 | Cmaj7 | D');
     expect(t.warnings).toEqual(['Some chords were written in a simpler form that the app has a shape for: D/F# as D and G9 as G7.']);
-    const none = abcToTune(abc('"Bb"C4 | "F"C4 | "Gm"C4 | "F"C4 |'));
-    expect(none.chords).toBeNull();
-    expect(none.warnings).toEqual(['The app has no shape for the chords Bb and Gm, so no chord chart was made.']);
+    // A chord that needs a barre is kept as it is, since the app can work out a shape for it.
+    const barred = abcToTune(abc('"Bb"C4 | "F"C4 | "Gm"C4 | "F"C4 |'));
+    expect(barred.chords).toBe('Bb | F | Gm | F');
+    expect(barred.warnings).toEqual([]);
   });
 
   it('does not take other quoted text for chords', () => {
@@ -642,11 +643,10 @@ describe('chords written over the notes', () => {
     const up = abcToTune(abc('"G"G4 | "D"F4 | "Em"E4 | "C"E4 |', 'M:4/4\nL:1/4\nK:G'), { transpose: 2 });
     expect(up.chords).toBe('A | E | F#m | D');
     expect(letters(up)).toBe('A G# F# F#');
-    // Down a tone lands in F, where the fourth chord is B flat, which the app has no shape for.
+    // Down a tone lands in F, where the fourth chord is B flat.
     const down = abcToTune(abc('"G"G4 | "D"F4 | "Em"E4 | "C"c4 |', 'M:4/4\nL:1/4\nK:G'), { transpose: -2 });
     expect(letters(down)).toBe('F E D Bb');
-    expect(down.chords).toBeNull();
-    expect(down.warnings.join(' ')).toMatch(/no shape for the chord Bb/);
+    expect(down.chords).toBe('F | C | Dm | Bb');
   });
 });
 

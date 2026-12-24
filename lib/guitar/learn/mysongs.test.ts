@@ -277,6 +277,17 @@ describe('a song as a file', () => {
     expect(readSongFile(JSON.stringify({ app: 'open-string-song', song: { title: 'x', kind: 'strum', time: [4, 4], tempo: 90, chart: 'Qq | G' } }))).toBeNull();
   });
 
+  it('takes the places of the beats in a recording along, but not the recording', () => {
+    const record = { beats: Array.from({ length: 16 }, (_, i) => 500 + i * 600), end: 10400, tuning: 441, key: 1, others: [['Em'], ['Am'], ['Bm'], ['Em']], unsure: [2], kept: true };
+    const back = (r: unknown) => readSongFile(JSON.stringify({ app: 'open-string-song', song: { title: 'A song', kind: 'strum', time: [4, 4], tempo: 100, chart: 'G | C | D | G', record: r } }), 'my-r');
+    expect(back(record)!.record).toEqual({ ...record, kept: false });
+    // One that does not fit the song is left behind, and the song is kept.
+    for (const bad of [{ ...record, beats: record.beats.slice(1) }, { ...record, beats: [...record.beats].reverse() }, { ...record, end: 100 }, { ...record, tuning: 0 }, 'x', null]) {
+      expect(back(bad)!.title).toBe('A song');
+      expect(back(bad)!.record).toBeUndefined();
+    }
+  });
+
   const one = (song: Record<string, unknown>) => readSongFile(JSON.stringify({ app: 'open-string-song', song: { title: 'A song', kind: 'strum', time: [4, 4], tempo: 90, chart: 'G | C | D | G', ...song } }), 'my-one');
   const pack = (songs: Array<Record<string, unknown>>) => readSongs(JSON.stringify({ app: 'open-string-songs', songs: songs.map((s) => ({ kind: 'strum', time: [4, 4], tempo: 90, chart: 'G | D', ...s })) }));
 

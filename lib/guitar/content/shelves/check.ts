@@ -4,7 +4,7 @@
  * does the check of a file of songs before it is handed to a learner.
  */
 
-import { chordPitchClasses, hasShape } from '../../music/chords';
+import { chordPitchClasses, hasBookShape } from '../../music/chords';
 import { chordsUsed, parseChart, parseScore, type Score, type ScoreSource } from '../../music/score';
 import { measureBeats, pitchClass } from '../../music/theory';
 import type { Song } from '../types';
@@ -86,7 +86,7 @@ export function songFaults(song: Song, opts: { pack?: boolean } = {}): string[] 
   const bars = score.measureCount;
   const full = bars - (score.pickup > 0 ? 1 : 0);
   if (bars === 0) bad('no music');
-  for (const c of chordsUsed(score)) if (!hasShape(c)) bad(`uses ${c}, which has no shape`);
+  for (const c of chordsUsed(score)) if (!hasBookShape(c)) bad(`uses ${c}, which has no shape`);
 
   // A tune the learner picks stays where a beginner can reach it.
   if (song.kind === 'melody') {
@@ -125,7 +125,7 @@ export function songFaults(song: Song, opts: { pack?: boolean } = {}): string[] 
       const under = parseChart(chart, song.time);
       const tuneBars = tune.measureCount - (song.pickup ? 1 : 0);
       if (tuneBars !== under.length) bad(`${label}: the tune has ${tuneBars} full bars and the chords have ${under.length}`);
-      for (const bar of under) for (const c of bar) if (!hasShape(c.symbol)) bad(`${label} uses ${c.symbol}, which has no shape`);
+      for (const bar of under) for (const c of bar) if (!hasBookShape(c.symbol)) bad(`${label} uses ${c.symbol}, which has no shape`);
     } catch (err) {
       bad(`${label} cannot be read: ${err instanceof Error ? err.message : String(err)}`);
     }

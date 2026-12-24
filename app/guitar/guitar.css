@@ -174,7 +174,18 @@ html:has(.os-root[data-size='2']) {
   animation: os-ring-out 420ms ease-out both;
 }
 
+/* A record going round, at the speed a record goes. */
+@keyframes os-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.os-spin {
+  animation: os-spin 1.8s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .os-spin,
   .os-fade-up,
   .os-pop,
   .os-pulse,

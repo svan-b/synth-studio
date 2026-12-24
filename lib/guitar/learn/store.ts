@@ -18,6 +18,7 @@ import { dayKey, daysBetween } from '../util/emitter';
 import { fitState, type SongState } from './coach';
 import { fromMinutes, noteChanges, noteMinute, noteRun, pairKey, roomFor, type HandLog } from './hands';
 import type { Block } from './planner';
+import { deleteRecord } from './records';
 import { bandNext, setWords } from './songbook';
 import { newCard, review, type Outcome, type StoredCard } from './srs';
 
@@ -64,6 +65,8 @@ export interface Settings {
   guide?: boolean;
   /** The band plays the song's tune over the chords. Off, the tune is left for the learner to sing. */
   tune?: boolean;
+  /** The app's own guitar strums the chords over a record the learner brought. */
+  overRecord?: boolean;
 }
 
 export interface LessonProgress {
@@ -394,7 +397,9 @@ export const useGuitar = create<State>()(
         if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || isBuiltIn(song.id)) return;
         set((s) => ({ mySongs: { ...s.mySongs, [song.id]: song } }));
       },
-      deleteMySong: (id) =>
+      deleteMySong: (id) => {
+        // Its recording goes with it.
+        if (get().mySongs[id]?.record) void deleteRecord(id);
         set((s) => {
           const mySongs = { ...s.mySongs };
           delete mySongs[id];
@@ -405,7 +410,8 @@ export const useGuitar = create<State>()(
           const speeds = { ...s.speeds };
           delete speeds[id];
           return { mySongs, songs, plays, speeds, picked: s.picked.filter((x) => x !== id) };
-        }),
+        });
+      },
       recordPlay: (id, pct, felt, whole = true, way = 'song') => {
         const prev = get().plays[id] ?? { times: 0, lastOn: dayKey(), pct, best: 0, good: 0 };
         const same = prev.pct === pct && (prev.way ?? way) === way;

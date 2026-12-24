@@ -12,7 +12,7 @@
  */
 
 import { isBuiltIn, songCapo, songProblem } from '../content/catalog';
-import type { Song, SongFeel, SongPart } from '../content/types';
+import type { RecordMap, Song, SongFeel, SongPart } from '../content/types';
 import { isChordSymbol } from '../music/chords';
 import { parseChart, parseScore, type Score } from '../music/score';
 import { DUR_BEATS, OPEN_MIDI, measureBeats, noteName, pulsesPerMeasure, type DurSym, type StringNo, type TimeSig } from '../music/theory';
@@ -262,6 +262,8 @@ export function keepSong(d: Draft, old?: Song): Song {
   if (barCount(old) !== barCount(made) || timeKey(old.time) !== timeKey(made.time)) {
     delete song.melody;
     delete song.backing;
+    // With other bars it no longer lines up with the recording it was heard in.
+    delete song.record;
     if (made.kind !== 'melody') delete song.pickup;
   }
   for (const key of Object.keys(song) as Array<keyof Song>) if (song[key] === undefined) delete song[key];
@@ -496,8 +498,26 @@ function readOne(raw: unknown, id: string): Song | null {
   if (Array.isArray(sections) && sections.length > 0 && sections.every((x) => Array.isArray(x) && x.length === 2 && wholeIn(x[0], 1, measures) !== undefined && wholeIn(x[1], x[0], measures) !== undefined)) {
     song.sections = (sections as Array<[number, number]>).map(([a, b]) => [a, b] as [number, number]);
   }
+  // The places of the beats in a recording go with the song. The recording itself does not travel, so it has to be found again.
+  if (kind === 'strum' && !record) song.record = recordIn(s.record, measures * time[0]);
   for (const key of Object.keys(song) as Array<keyof Song>) if (song[key] === undefined) delete song[key];
   return song;
+}
+
+/** What a song keeps of the recording it was written out from, when it fits the song: one place in time for each counted beat, each after the one before. */
+function recordIn(v: unknown, beats: number): RecordMap | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const r = v as Record<string, unknown>;
+  const at = r.beats;
+  if (!Array.isArray(at) || at.length !== beats || !at.every((t, i) => typeof t === 'number' && Number.isFinite(t) && t >= 0 && (i === 0 || t > (at[i - 1] as number)))) return undefined;
+  if (typeof r.end !== 'number' || !Number.isFinite(r.end) || r.end <= (at[at.length - 1] as number)) return undefined;
+  if (typeof r.tuning !== 'number' || !(r.tuning > 380 && r.tuning < 480)) return undefined;
+  const out: RecordMap = { beats: at as number[], end: r.end, tuning: r.tuning, key: wholeIn(r.key, -7, 8) ?? 0, kept: false };
+  const bars = Array.isArray(r.others) ? r.others : [];
+  if (bars.length > 0 && bars.every((b) => Array.isArray(b) && b.every((c) => typeof c === 'string' && isChordSymbol(c)))) out.others = bars as string[][];
+  const unsure = r.unsure;
+  if (Array.isArray(unsure) && unsure.length > 0 && unsure.every((n) => wholeIn(n, 0, beats) !== undefined)) out.unsure = unsure as number[];
+  return out;
 }
 
 /**

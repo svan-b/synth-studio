@@ -27,8 +27,8 @@ mkdir -p "$dest/guitar"
 cp out-app/guitar.html "$dest/"
 [ -f out-app/guitar.txt ] && cp out-app/guitar.txt "$dest/"
 cp -R out-app/_next "$dest/_next"
-cp -R out-app/guitar/icons "$dest/guitar/"
-cp out-app/guitar/capture-worklet.js out-app/guitar/manifest.webmanifest "$dest/guitar/"
+# Everything the app plays, hears and speaks with goes along: the band, the ear, the teacher's voice, the icons.
+cp -R out-app/guitar/. "$dest/guitar/"
 rm -rf out-app
 
 echo "Done. The web app is in $dest ($(du -sh "$dest" | cut -f1)). Now build the app in Xcode."

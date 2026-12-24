@@ -34,6 +34,8 @@ export type Activity =
   | { kind: 'loop'; id: string }
   /** Writing in a song of the learner's own, or changing one. */
   | { kind: 'edit'; id?: string; as?: 'strum' | 'melody' }
+  /** Bringing a song by letting the app hear it. */
+  | { kind: 'bring' }
   | { kind: 'tune' }
   | { kind: 'session'; blocks: Block[]; /** The part to pick up at, when a session begun earlier today is carried on. */ from?: number; opened?: number };
 

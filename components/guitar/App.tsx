@@ -17,6 +17,7 @@ import LessonPlayer from './LessonPlayer';
 import Onboarding from './Onboarding';
 import { LessonsScreen, MethodScreen, PracticeScreen, ProgressScreen, SettingsScreen, TodayScreen, type Activity, type View } from './Screens';
 import BandRoom from './BandRoom';
+import BringSong from './BringSong';
 import LoopRoom from './LoopRoom';
 import SongEditor from './SongEditor';
 import { SongsScreen } from './Songbook';
@@ -408,6 +409,7 @@ export default function App() {
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} opened={activity.opened} onClose={close} />}
       {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
       {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} set={activity.set} onClose={close} />}
+      {activity?.kind === 'bring' && <BringSong onClose={close} onKept={(id) => setActivity({ kind: 'band', id })} />}
       {activity?.kind === 'edit' && (
         <SongEditor
           key={activity.id ?? 'new'}

@@ -148,7 +148,7 @@ export function playStep(step: Step, when: number, secondsPerBeat: number, veloc
     // Strums on the beat are a little firmer than those between.
     const onBeat = Math.abs(ev.start - Math.round(ev.start)) < 1e-6;
     const v = velocity * (ev.dir === 'up' ? 0.85 : onBeat ? 1 : 0.92);
-    const notes = ev.strings.map((string) => ({ string, midi: shapeNoteOn(ev.shape, string) as number }));
+    const notes = ev.strings.map((string) => ({ string, midi: (shapeNoteOn(ev.shape, string) as number) + (ev.capo ?? 0) }));
     return guitar.strum(notes, when, { dir: ev.dir, velocity: v, spread: secondsPerBeat < 0.45 ? 0.009 : 0.012 });
   }
   let ends = when;

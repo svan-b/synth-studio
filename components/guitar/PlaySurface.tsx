@@ -67,7 +67,21 @@ export interface SurfaceProps {
    * own guitar strum along, and `tune` has one of the band play the song's
    * tune over it. Nothing is listened to or judged.
    */
-  band?: { feel?: SongFeel; parts?: SongPart[]; guide: boolean; backing?: Score; tune?: Score | null };
+  band?: {
+    feel?: SongFeel;
+    parts?: SongPart[];
+    guide: boolean;
+    backing?: Score;
+    tune?: Score | null;
+    /** Plays something else in the band's place, such as the song's own recording, and tells of it in the same way. */
+    drive?: (follow: { onStep: (index: number) => void; onPulse: (n: number, accent: boolean, countIn: boolean) => void; onDone: () => void }) => () => void;
+  };
+  /** Let a bar of the chart be touched while nothing plays. It is told the bar, from 0 at the start of the song. */
+  onMeasure?: (measure: number) => void;
+  /** Bars of the song the ear was not sure of. */
+  unsure?: number[];
+  /** Name the parts of the song on the chart. */
+  parts?: SongPart[];
   /** Told the way to start a timed run while it waits to be started, and null otherwise, so the screen's own bar can offer it. */
   onGate?: (start: (() => void) | null) => void;
   /** When the music waits: tries at one step before it is let go. 0 for never. */
@@ -206,21 +220,15 @@ export default function PlaySurface(props: SurfaceProps) {
           // Sound may take a moment to wake. If this run was left meanwhile, it does not play.
           if (cancelled) return;
           if (band) {
-            stop = playAlong(score, {
-              bpm,
-              feel: band.feel,
-              parts: band.parts,
-              guide: band.guide,
-              backing: band.backing,
-              tune: band.tune,
-              onStep: (i) => {
+            const follow = {
+              onStep: (i: number) => {
                 setCurrent(i);
                 setCount(null);
                 const st = score.steps[i];
                 if (st) setSlot(Math.round((st.start - (score.measureStarts[st.measure] ?? 0)) * 2));
                 showStrum(st);
               },
-              onPulse: (n, accent, countIn) => {
+              onPulse: (n: number, accent: boolean, countIn: boolean) => {
                 setPulse({ n, accent });
                 setCount(countIn ? n : null);
                 // The place in the bar goes on through the counts with no strum in them.
@@ -230,7 +238,8 @@ export default function PlaySurface(props: SurfaceProps) {
                 setExampleOver(true);
                 onDoneRef.current(null);
               },
-            });
+            };
+            stop = band.drive ? band.drive(follow) : playAlong(score, { bpm, feel: band.feel, parts: band.parts, guide: band.guide, backing: band.backing, tune: band.tune, ...follow });
             return;
           }
           stop = playSong(score, tuneOn ? (props.melody ?? null) : null, {
@@ -509,6 +518,7 @@ export default function PlaySurface(props: SurfaceProps) {
   }, [current, props.way, score]);
   const move = useMemo(() => (mode === 'tempo' || props.band ? movesIn(score, bar, props.way === 'bar') : undefined), [bar, mode, props.band, props.way, score]);
   const strums = props.pattern && props.way === 'bar' ? strumsIn(score, bar) : props.pattern;
+  const chart = <ChartView score={score} current={chartCurrent} marks={changesOnly ? remap(marks, steps, score) : marks} parts={props.parts} unsure={props.unsure} onMeasure={held ? props.onMeasure : undefined} />;
 
   return (
     <div className={`relative flex h-full min-h-0 flex-col ${props.veil ? 'os-veil' : ''}`}>
@@ -586,6 +596,7 @@ export default function PlaySurface(props: SurfaceProps) {
                     {flash && <div key={flash.key} className={`pointer-events-none absolute inset-0 rounded-[2rem] ${flashClass}`} />}
                     <LiveChord
                       shape={strumNow.shape}
+                      capo={score.capo}
                       width={big ? 300 : 280}
                       pulse={strumPulse}
                       canHear={canHear}
@@ -622,7 +633,7 @@ export default function PlaySurface(props: SurfaceProps) {
                       {props.words && props.lyrics ? (
                         <WordsView lyrics={props.lyrics} measure={current !== null && stepNow ? stepNow.measure + score.measureOffset : null} score={score} beat={beatNow} />
                       ) : (
-                        <ChartView score={score} current={chartCurrent} marks={changesOnly ? remap(marks, steps, score) : marks} />
+                        chart
                       )}
                     </div>
                   </div>
@@ -630,9 +641,7 @@ export default function PlaySurface(props: SurfaceProps) {
               </div>
             )}
             {display === 'chart' && !strumNow && (
-              <div className="os-scroll min-h-0 flex-1">
-                <ChartView score={score} current={chartCurrent} marks={changesOnly ? remap(marks, steps, score) : marks} />
-              </div>
+              <div className="os-scroll min-h-0 flex-1">{chart}</div>
             )}
             {display === 'chord' && stepNow && !stepNow.strum && (
               <div className="flex justify-center">

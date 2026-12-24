@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHAPES, anchorFingers, chordPitchClasses, fingersMoving, parseChord, sayChord, shapeFor, shapeMidis } from './chords';
+import { EASY, SHAPES, anchorFingers, chordPitchClasses, easyShape, fingerCount, fingersMoving, fretSpan, hasBookShape, hasShape, parseChord, playedStrings, sayChord, setHeld, shapeFor, shapeMidis, shapesOf } from './chords';
 import { ONE_A_BAR, bassStrings, changeRoom, changeSteps, changeTip, changesIn, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
 import { OPEN_MIDI, firstPosition, nearestString, noteName, parseNote, pitchClass } from './theory';
 
@@ -75,6 +75,93 @@ describe('chords', () => {
     // A finger only lifted off is still a move to be made.
     expect(fingersMoving(shapeFor('A'), shapeFor('A7'))).toBeGreaterThanOrEqual(1);
     for (const a of SHAPES) for (const b of SHAPES) expect(fingersMoving(a, b)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('has a small way into the first chords, with fewer fingers and the same places', () => {
+    for (const s of EASY) {
+      const whole = shapesOf(s.chord)[0];
+      const want = new Set(chordPitchClasses(s.chord));
+      // The small D, D7 and F leave the thinnest string open.
+      if (['D', 'D7', 'F'].includes(s.chord)) want.add(4);
+      for (const pc of shapeMidis(s).map(pitchClass)) expect(want.has(pc), `small ${s.chord} sounds a note outside the chord`).toBe(true);
+      expect(new Set(shapeMidis(s).map(pitchClass)).size, s.chord).toBeGreaterThanOrEqual(3);
+      expect(fingerCount(s), s.chord).toBeLessThanOrEqual(fingerCount(whole));
+      expect(s.frets.filter((f) => f !== null && f > 0).length, s.chord).toBeLessThan(whole.frets.filter((f) => f !== null && f > 0).length + (s.chord === 'F' ? 1 : 0));
+      // The strings it plays are the thin ones, side by side.
+      const strings = playedStrings(s);
+      expect(strings[strings.length - 1]).toBe(1);
+      expect(strings[0] - strings[strings.length - 1] + 1).toBe(strings.length);
+      if (s.chord === 'C7' || s.chord === 'Bm') continue;
+      s.frets.forEach((f, i) => {
+        if (f !== null && f > 0) expect([whole.frets[i], whole.fingers[i]], `${s.chord} string ${6 - i}`).toEqual([f, s.fingers[i]]);
+      });
+    }
+    // The four chords under most songs, with one finger each and two for D.
+    expect(['G', 'C', 'Em', 'D'].map((c) => fingerCount(easyShape(c)!))).toEqual([1, 1, 1, 2]);
+  });
+
+  it('knows a way to hold every chord there is', () => {
+    const roots = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
+    for (const root of roots) {
+      for (const q of ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', '6', '5', 'dim']) {
+        const chord = root + q;
+        const list = shapesOf(chord).filter((s) => s.variant !== 'easy');
+        expect(list.length, chord).toBeGreaterThan(0);
+        for (const s of list) {
+          const where = `${chord} ${s.variant ?? ''}`;
+          expect(s.chord).toBe(chord);
+          const want = new Set(chordPitchClasses(chord));
+          const got = new Set(shapeMidis(s).map(pitchClass));
+          for (const pc of Array.from(got)) expect(want.has(pc), `${where} sounds a note outside the chord`).toBe(true);
+          const fifth = pitchClass(parseChord(chord).root + 7);
+          for (const pc of Array.from(want)) if (pc !== fifth || q === '' || q === 'm' || q === '5') expect(got.has(pc), `${where} is missing a note`).toBe(true);
+          // A hand can hold it: four frets at most, low on the neck, and a finger in one fret only.
+          const { low, high } = fretSpan(s);
+          expect(high - low, where).toBeLessThanOrEqual(3);
+          expect(high, where).toBeLessThanOrEqual(9);
+          const at = new Map<number, number>();
+          s.fingers.forEach((g, i) => {
+            const f = s.frets[i];
+            expect(f === null ? g === null : f === 0 ? g === 0 : g !== null && g >= 1 && g <= 4, where).toBe(true);
+            if (!g) return;
+            if (at.has(g)) {
+              expect(at.get(g), `${where} finger ${g} is in two frets`).toBe(f);
+              expect(s.barre && s.barre.finger === g && s.barre.fret === f, `${where} finger ${g} lies across strings with no barre drawn`).toBe(true);
+            }
+            at.set(g, f!);
+          });
+          // The first finger never stands above the others.
+          const first = at.get(1);
+          if (first !== undefined) at.forEach((f, g) => g !== 1 && expect(f, `${where} finger ${g}`).toBeGreaterThanOrEqual(first));
+        }
+      }
+    }
+    for (const chord of ['Am/G', 'C/B', 'Em/D', 'Csus2', 'Csus4', 'Gsus4', 'D/F#', 'Bm7', 'Esus4', 'Emaj7']) {
+      const s = shapeFor(chord);
+      const want = new Set(chordPitchClasses(chord));
+      expect(want.has(pitchClass(shapeMidis(s)[0])), chord).toBe(true);
+      for (const m of shapeMidis(s)) expect(want.has(pitchClass(m)), `${chord} sounds a note outside the chord`).toBe(true);
+    }
+    expect(shapeFor('Bb').frets).toEqual([null, null, 3, 3, 3, 1]);
+    expect(shapeFor('Bb', 'full').frets).toEqual([null, 1, 3, 3, 3, 1]);
+    expect(shapeFor('Gbm').frets).toEqual(shapeFor('F#m').frets);
+    expect(shapeFor('C#m')).toBe(shapeFor('C#m'));
+    expect(hasShape('Zz')).toBe(false);
+    expect(hasBookShape('C#m')).toBe(false);
+    expect(hasBookShape('Gbm')).toBe(true);
+  });
+
+  it('holds a chord the way the learner does, unless a way is named', () => {
+    setHeld((c) => (c === 'G' || c === 'D' ? 'easy' : undefined));
+    try {
+      expect(shapeFor('G').frets).toEqual([null, null, 0, 0, 0, 3]);
+      expect(shapeFor('G', 'whole').frets).toEqual([3, 2, 0, 0, 0, 3]);
+      expect(shapeFor('C').frets).toEqual([null, 3, 2, 0, 1, 0]);
+      expect(fingersMoving(shapeFor('D'), shapeFor('G'))).toBe(1);
+    } finally {
+      setHeld(null);
+    }
+    expect(shapeFor('G').frets).toEqual([3, 2, 0, 0, 0, 3]);
   });
 
   it('picks bass notes for a boom chick pattern', () => {

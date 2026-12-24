@@ -31,6 +31,7 @@ import type { Score } from '../music/score';
 import { isCompound, measureBeats, pitchClass, pulseBeats, pulsesPerMeasure, type TimeSig } from '../music/theory';
 import { clamp, mulberry32 } from '../util/emitter';
 import { guitar } from './engine';
+import { bassFor, layerFor, loadKit, type Kit } from './kit';
 import { Biquad, pluck } from './synth';
 import type { TimedEvent } from './transport';
 
@@ -1065,6 +1066,57 @@ export function bassSound(midi: number, sampleRate: number): Float32Array {
   return finish(out, rate, 0, PEAK);
 }
 
+/**
+ * A recorded sound brought to the same level as the made one it stands in
+ * for, so a song sounds as loud with either. The bass is shaped a little on
+ * the way: less of the bottom octave, which a small speaker cannot give, and
+ * more of the range just above it, where its notes can still be told apart.
+ */
+export function levelled(name: string, data: Float32Array, rate: number): Float32Array {
+  const out = data.slice();
+  const voice = name.split(':')[0];
+  if (voice === 'bass') {
+    const top = peakOf(out) || 1;
+    for (let i = 0; i < out.length; i++) out[i] = Math.tanh((1.6 * out[i]) / top);
+    Biquad.lowshelf(rate, 110, -4).process(out);
+    Biquad.peaking(rate, 300, 0.7, 6).process(out);
+    return finish(out, rate, -1.5, PEAK);
+  }
+  // Nothing listens while the band plays, so the cymbals can sit where they do on a record. A real snare and kick are given back some of the edge that the room took off.
+  if (voice === 'snare') Biquad.peaking(rate, 5500, 0.5, 5).process(out);
+  if (voice === 'snare' || voice.startsWith('tom')) {
+    // The very tip of a stick stroke is rounded off, as tape did, and leaves room for the drum itself.
+    const top = peakOf(out) || 1;
+    for (let i = 0; i < out.length; i++) out[i] = Math.tanh((2.2 * out[i]) / top);
+  }
+  if (voice === 'kick') {
+    // The knock of a real kick is brought up beside its boom, and rounded off, so a small speaker gives it too.
+    Biquad.lowshelf(rate, 95, -6).process(out);
+    Biquad.peaking(rate, 260, 0.6, 7).process(out);
+    Biquad.peaking(rate, 3200, 0.6, 5).process(out);
+    const top = peakOf(out) || 1;
+    for (let i = 0; i < out.length; i++) out[i] = Math.tanh((2 * out[i]) / top);
+  }
+  const as = RECORDED_AS[voice] ?? { voice: voice as DrumVoice, db: 0 };
+  const level = VOICE_LEVEL[as.voice];
+  return finish(out, rate, level.db + as.db, as.db > 0 ? 0.45 : level.peak);
+}
+
+/** Which made sound sets the level of each recorded one, and how far from it to sit, in decibels. */
+const RECORDED_AS: Record<string, { voice: DrumVoice; db: number }> = {
+  tom1: { voice: 'tom', db: 0 },
+  tom2: { voice: 'tom', db: 0 },
+  tom3: { voice: 'tom', db: 0 },
+  brush: { voice: 'snare', db: BRUSH_DB },
+  hat: { voice: 'hat', db: 5 },
+  brushhat: { voice: 'hat', db: 3 },
+  openhat: { voice: 'openhat', db: 4 },
+  foot: { voice: 'hat', db: 2 },
+  ride: { voice: 'ride', db: 5 },
+  bell: { voice: 'ride', db: 5 },
+  crash: { voice: 'crash', db: 3 },
+};
+
 /** Seconds a note of the tune can be held. Longer than any note in the songbook lasts at the slowest speed the band plays. */
 const TUNE_SECONDS = 6;
 
@@ -1146,6 +1198,11 @@ const BRUSH_BELOW = 0.65;
 /** Sounds that come again and again are made twice over, and the two are played in turn. */
 const TWO_TAKES: BandVoice[] = ['hat', 'shaker', 'snare'];
 /** The order the sounds are made ready in: what the first bar needs first. */
+const KIT_ORDER = [
+  ...['kick:1', 'kick:2', 'kick:0', 'hat:1', 'hat:2', 'snare:2', 'snare:3', 'snare:1', 'brush:1', 'brush:2', 'brush:3', 'brush:0', 'rim:1', 'crash:1', 'hat:0', 'hat:3'],
+  ...[36, 34, 32, 39, 41, 43, 30, 28, 48].map((n) => `bass:${n}`),
+  ...['ride:1', 'ride:2', 'ride:0', 'ride:3', 'snare:4', 'rim:0', 'rim:2', 'crash:0', 'crash:2', 'openhat:0', 'openhat:1', 'tom1:1', 'tom2:1', 'tom3:1', 'tom1:0', 'tom2:0', 'tom3:0'],
+];
 const WARM_ORDER = ['stick:0', 'kick:0', 'hat:0', 'hat:1', 'snare:0', 'snare:1', 'rim:0', 'crash:0', 'brush:0', 'brush:1', 'shaker:0', 'shaker:1', 'ride:0', 'tom:0', 'openhat:0'];
 
 class BandPlayer {
@@ -1163,6 +1220,10 @@ class BandPlayer {
   private queue: string[] = [];
   private pumping = false;
   private warmed = false;
+  private lastTom = -10;
+  private fill = 0;
+  /** The recorded instruments, once they have been read. */
+  private kit: Kit | null = null;
 
   private context(): AudioContext | null {
     const ctx = guitar.ctx;
@@ -1196,6 +1257,14 @@ class BandPlayer {
   private sound(ctx: AudioContext, key: string): AudioBuffer | null {
     const had = this.sounds.get(key);
     if (had) return had;
+    if (key.startsWith('kit:')) {
+      const rec = this.kit?.get(key.slice(4));
+      if (!rec) return null;
+      const made = ctx.createBuffer(1, rec.data.length, rec.rate);
+      made.copyToChannel(levelled(key.slice(4), rec.data, rec.rate) as Float32Array<ArrayBuffer>, 0);
+      this.sounds.set(key, made);
+      return made;
+    }
     const [name, which] = key.split(':');
     const n = parseInt(which, 10) || 0;
     const rate = ctx.sampleRate;
@@ -1238,7 +1307,34 @@ class BandPlayer {
     const keys = WARM_ORDER.slice();
     for (let midi = ROOT_FROM; midi <= BASS_HIGH; midi++) keys.push(`bass:${midi}`);
     for (let midi = BASS_LOW; midi < ROOT_FROM; midi++) keys.push(`bass:${midi}`);
-    this.need(keys);
+    void loadKit().then((kit) => {
+      this.kit = kit;
+      if (!kit) {
+        this.need(keys);
+        return;
+      }
+      // What was not recorded is still made here: the count in, and the shaker.
+      this.need(KIT_ORDER.filter((name) => kit.has(name)).map((name) => `kit:${name}`).concat(keys.filter((k) => /^(stick|shaker)/.test(k))));
+    });
+  }
+
+  /** The recording for a hit, and how fast to play it, or null to use a made sound. */
+  private recorded(voice: BandVoice, velocity: number, midi: number | undefined, turn: number): { key: string; speed: number } | null {
+    const { kit } = this;
+    if (!kit) return null;
+    if (voice === 'bass') {
+      const note = bassFor(kit, midi as number);
+      return note && { key: `kit:${note.name}`, speed: note.speed };
+    }
+    const name = layerFor(voice === 'snare' && velocity <= BRUSH_BELOW ? 'brush' : voice, velocity, turn);
+    return name !== null && kit.has(name) ? { key: `kit:${name}`, speed: 1 } : null;
+  }
+
+  /** Which drum of the fill this is: hits close together go down the kit, and a new fill starts from the top. */
+  private tomTurn(when: number): number {
+    this.fill = when - this.lastTom < 0.8 && when >= this.lastTom ? this.fill + 1 : 0;
+    this.lastTom = when;
+    return Math.min(2, this.fill);
   }
 
   /** Let a sound go quickly, as a hand on a string or a closing hat does. */
@@ -1265,13 +1361,17 @@ class BandPlayer {
     if (!(v > 0)) return;
     const pitched = voice === 'bass' || voice === 'tune';
     if (pitched && (midi === undefined || !Number.isFinite(midi))) return;
-    const take = TWO_TAKES.includes(voice) ? this.turns++ % 2 : 0;
+    const turn = this.turns++;
+    const take = TWO_TAKES.includes(voice) ? turn % 2 : 0;
     const key = voice === 'bass' ? `bass:${clamp(Math.round(midi as number), 16, 72)}` : voice === 'tune' ? `tune:${clamp(Math.round(midi as number), 48, 96)}` : voice === 'snare' && v <= BRUSH_BELOW ? `brush:${take}` : `${voice}:${take}`;
-    const buf = this.sound(ctx, key);
+    const rec = this.recorded(voice, v, midi === undefined ? undefined : Math.round(midi), voice === 'tom' ? this.tomTurn(when) : turn);
+    const buf = (rec && this.sound(ctx, rec.key)) ?? this.sound(ctx, key);
     if (!buf) return;
     const t = Math.max(when, ctx.currentTime);
     const source = ctx.createBufferSource();
     source.buffer = buf;
+    const speed = rec && this.sounds.get(rec.key) === buf ? rec.speed : 1;
+    if (speed !== 1) source.playbackRate.value = speed;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(Math.pow(v, VELOCITY_CURVE), t);
     source.connect(gain);
@@ -1296,7 +1396,7 @@ class BandPlayer {
     source.start(t);
     if (pitched && seconds !== undefined && Number.isFinite(seconds)) {
       const hold = Math.max(0.04, seconds);
-      if (hold < buf.duration - 0.15) {
+      if (hold < buf.duration / speed - 0.15) {
         gain.gain.setTargetAtTime(0, t + hold, voice === 'tune' ? 0.045 : 0.03);
         source.stop(t + hold + (voice === 'tune' ? 0.4 : 0.25));
       }

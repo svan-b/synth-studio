@@ -62,6 +62,8 @@ const DRIVE = 1.6;
 const BAND_LIFT = 2.5;
 /** Below this the band is rolled away. An iPad's speaker gives nothing down there, and it would only use up room the limiter needs. */
 const BAND_FLOOR_HZ = 70;
+/** How loud a record is played for a setting of the band's volume. At its usual place, as the record was made. */
+const recordLevel = (volume: number): number => Math.min(1.5, (volume * volume) / 0.64);
 /** After the last click, how long the listener still allows for one, in seconds: longer than a beat at the slowest speed. */
 const CLICK_HOLD_S = 2;
 
@@ -86,6 +88,7 @@ class GuitarEngine {
   private guitarBus: GainNode | null = null;
   private clickBus: GainNode | null = null;
   private bandBus: GainNode | null = null;
+  private recordBus: GainNode | null = null;
   private mix: GainNode | null = null;
   private meter: AnalyserNode | null = null;
   private meterBuf: Float32Array | null = null;
@@ -308,6 +311,15 @@ class GuitarEngine {
     floor.Q.value = 0.7;
     this.bandBus.connect(floor);
     floor.connect(this.mix);
+    // A record being played along to. It was mixed and shaped by its makers, so all it is given is its place beside the guitar.
+    this.recordBus = ctx.createGain();
+    this.recordBus.gain.value = recordLevel(this.bandVolume);
+    const under = ctx.createBiquadFilter();
+    under.type = 'highpass';
+    under.frequency.value = BAND_FLOOR_HZ;
+    under.Q.value = 0.7;
+    this.recordBus.connect(under);
+    under.connect(this.mix);
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2;
     limiter.knee.value = 0;
@@ -345,8 +357,14 @@ class GuitarEngine {
     return this.bandBus;
   }
 
+  /** Where a record is played into, or null before sound has started. */
+  get recordInput(): AudioNode | null {
+    return this.recordBus;
+  }
+
   setBandVolume(v: number): void {
     this.bandVolume = clamp(v, 0, 1);
+    if (this.recordBus && this.ctx) this.recordBus.gain.setTargetAtTime(recordLevel(this.bandVolume), this.ctx.currentTime, 0.02);
     if (this.bandBus && this.ctx) this.bandBus.gain.setTargetAtTime(BAND_LIFT * this.bandVolume * this.bandVolume, this.ctx.currentTime, 0.02);
   }
 

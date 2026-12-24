@@ -199,7 +199,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         <div className="grid gap-3 sm:grid-cols-2">
           {song.kind === 'strum' ? (
             <Button size="lg" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={20} />}>
-              Play it with the band
+              {song.record ? 'Play it with the record' : 'Play it with the band'}
             </Button>
           ) : song.loop ? (
             <Button size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
@@ -493,9 +493,22 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
       {open && <SongSheet song={open} onClose={() => setOpenId(null)} onStart={onStart} />}
 
       <Sheet open={adding} onClose={() => setAdding(false)} title="Add a song of your own">
-        <p className="text-[1.1rem] leading-relaxed text-os-muted">Write in a song from music you own, for your own playing. It stays on this iPad. The app then plays it with you like any other song. The band follows your chords, and the coach listens to you play.</p>
-        <div className="mt-5 grid gap-3">
+        <Button
+          size="lg"
+          className="h-20 w-full"
+          icon={<Icon.Record size={26} />}
+          onClick={() => {
+            setAdding(false);
+            onStart({ kind: 'bring' });
+          }}
+        >
+          Let the app hear it
+        </Button>
+        <p className="mt-2 text-[1.1rem] leading-relaxed text-os-muted">Play a record in the room, or open a song from a file. The app finds the chords and writes it out for you.</p>
+        <p className="mt-6 text-[1.1rem] leading-relaxed text-os-muted">Or write one in yourself, from music you own. It stays on this iPad, and the band and the coach play it with you like any other song.</p>
+        <div className="mt-3 grid gap-3">
           <Button
+            variant="soft"
             size="lg"
             onClick={() => {
               setAdding(false);

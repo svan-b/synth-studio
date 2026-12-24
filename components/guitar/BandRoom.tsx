@@ -21,6 +21,9 @@
  * good at three quarters speed, strumming every beat, puts the song on their
  * set list.
  *
+ * A song the learner brought can be played with the record itself in the
+ * band's place, slowed to the same speeds. Everything else stays the same.
+ *
  * A day at the guitar ends with a set: a few of the songs they can play, one
  * after another, each played once. A song left for some days gains most from
  * being called up again, and a set is how a player uses songs.
@@ -30,6 +33,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
+import { playRecord } from '@/lib/guitar/audio/record';
 import { getSong, plainStrum, simpleStrum, songCapo, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { roomFor } from '@/lib/guitar/learn/hands';
@@ -41,7 +45,8 @@ import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
 import { ActionBar, StageMessage, useFocus } from './Stage';
-import { Icon, IconButton, Sheet } from './ui';
+import { BarSheet, ChartTools, useTape } from './Tape';
+import { Button, Icon, IconButton, Sheet } from './ui';
 
 type Felt = 'rough' | 'nearly' | 'good';
 
@@ -86,11 +91,14 @@ export default function BandRoom({ songId, set, minutes, onClose }: { songId: st
 }
 
 function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: string; /** Left out for a song on its own. */ inSetAt?: SetPlace; minutes?: number; onNext?: () => void; onClose: () => void }) {
+  // A song of the learner's own can be changed while it is open here, and is read again when it is.
+  useGuitar((s) => s.mySongs[songId]);
   const song = getSong(songId);
   const record = useGuitar((s) => s.plays[songId]);
   const wasMine = useGuitar((s) => inSet(songId, s.songs, s.plays));
   const guide = useGuitar((s) => s.settings.guide !== false);
   const sung = useGuitar((s) => s.settings.tune !== false);
+  const over = useGuitar((s) => s.settings.overRecord === true);
   const hands = useGuitar((s) => s.hands);
   const setSettings = useGuitar((s) => s.setSettings);
   const recordPlay = useGuitar((s) => s.recordPlay);
@@ -114,6 +122,13 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   const [said, setSaid] = useState<{ felt: Felt; text: string; next: BandPlace; joined: boolean } | null>(null);
   const startedAt = useRef(performance.now());
   const warned = useRef(false);
+  // The song's own recording, where it was written out from one, and whether it is that which plays.
+  const tape = useTape(song);
+  const [withBand, setWithBand] = useState(false);
+  const onTape = song.record !== undefined && !withBand;
+  const [bar, setBar] = useState<number | null>(null);
+  const [mending, setMending] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   // While it waits to begin, the app listens, so a strum can start the band. It lets the microphone go before the band comes in.
   const { status: hearing } = useListening(stage === 'ready' || stage === 'after');
 
@@ -140,12 +155,13 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   const whole = part === null;
 
   const start = useCallback(() => {
+    if (onTape && tape.state !== 'ready') return;
     // Nothing in the sheet of choices can change once the band is playing.
     setChoosing(false);
     setSaid(null);
     setStage('playing');
     setRun((r) => r + 1);
-  }, []);
+  }, [onTape, tape.state]);
 
   const onDone = useCallback(() => {
     setStage((s) => (s === 'playing' ? 'after' : s));
@@ -303,10 +319,14 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
       ) : (
         <>
           <StageMessage
-            text={part ? `${part.name}, with the band.` : 'Play along with the band.'}
+            text={`${part ? `${part.name}, with` : 'Play along with'} the ${onTape ? 'record' : 'band'}.`}
             sub={
               stage === 'ready'
-                ? strummed
+                ? onTape
+                  ? tape.state === 'missing'
+                    ? 'The recording is not on this iPad. Choose the file again, or play it with the band.'
+                    : `${bandWords(way, plain)} If you lose your place, come back in at the next bar. If a chord sounds wrong, touch its bar to change it.`
+                  : strummed
                   ? `${bandWords(way, plain)} If you lose your place, come back in at the next bar. The band will not stop.`
                   : tune
                     ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
@@ -328,10 +348,22 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
               onDone={onDone}
               held={stage !== 'playing'}
               leadIn={150}
-              band={{ feel: song.feel, parts, guide, backing, tune: sung ? melody : null }}
+              band={{
+                feel: song.feel,
+                parts,
+                guide,
+                backing,
+                tune: sung ? melody : null,
+                drive: onTape && tape.player && song.record ? (follow) => playRecord(tape.player!, song.record!, score, { pct, guide: over, ...follow }) : undefined,
+              }}
+              parts={song.record ? song.parts : undefined}
+              unsure={song.record?.unsure}
+              onMeasure={song.record ? setBar : undefined}
             />
           </div>
-          {stage === 'ready' ? (
+          {stage === 'ready' && onTape && tape.state === 'missing' ? (
+            <ActionBar extras={[{ label: 'Find the recording', onClick: () => fileRef.current?.click(), icon: <Icon.Record size={22} /> }]} primary={{ label: 'Play it with the band', onClick: () => setWithBand(true) }} />
+          ) : stage === 'ready' ? (
             <ActionBar
               extras={[
                 slower !== undefined && { label: 'Slower', onClick: () => setPct(slower) },
@@ -339,7 +371,11 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
                 { label: 'More', onClick: () => setChoosing(true) },
               ]}
               // While the choices are open, a strum is trying a chord, not starting the band.
-              primary={{ label: 'Start', onClick: start, icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' && !choosing }}
+              primary={
+                onTape && tape.state === 'loading'
+                  ? { label: 'Getting the record', onClick: start, disabled: true }
+                  : { label: 'Start', onClick: start, icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' && !choosing && bar === null && !mending }
+              }
             />
           ) : (
             <ActionBar skip={{ label: 'Stop', onClick: () => setStage('ready') }} />
@@ -347,8 +383,48 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
         </>
       )}
 
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.flac"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) tape.find(f);
+        }}
+      />
+      <BarSheet song={song} bar={bar} player={tape.player} onClose={() => setBar(null)} />
+      <Sheet open={mending} onClose={() => setMending(false)} title="Put the chart right">
+        <ChartTools song={song} />
+      </Sheet>
       <Sheet open={choosing} onClose={() => setChoosing(false)} title="How to play it">
         <div className="space-y-6">
+          {song.record && (
+            <div>
+              <div className="text-[1.15rem] font-semibold">Play it with</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[
+                  { band: false, label: 'The record' },
+                  { band: true, label: 'The band' },
+                ].map((o) => (
+                  <button key={o.label} onClick={() => setWithBand(o.band)} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${withBand === o.band ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
+                    {o.label}
+                  </button>
+                ))}
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setChoosing(false);
+                    setPart(null);
+                    setMending(true);
+                  }}
+                >
+                  Put the chart right
+                </Button>
+              </div>
+            </div>
+          )}
           {strummed && (
             <div>
               <div className="text-[1.15rem] font-semibold">The strum</div>
@@ -382,14 +458,14 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
             </div>
           )}
           <div>
-            <div className="text-[1.15rem] font-semibold">The guitar in the band</div>
-            <p className="text-[1.05rem] text-os-muted">{tune ? 'It plays the tune with you, to follow. Turn it off, and the tune is yours alone.' : 'It strums the chords with you, to follow. Turn it off, and you are the only guitar.'}</p>
+            <div className="text-[1.15rem] font-semibold">{onTape ? 'A guitar over the record' : 'The guitar in the band'}</div>
+            <p className="text-[1.05rem] text-os-muted">{onTape ? 'The app strums your chords over the record, to follow.' : tune ? 'It plays the tune with you, to follow. Turn it off, and the tune is yours alone.' : 'It strums the chords with you, to follow. Turn it off, and you are the only guitar.'}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {[
                 { on: true, label: 'Plays along' },
                 { on: false, label: 'Off: I am the guitar' },
               ].map((o) => (
-                <button key={o.label} onClick={() => setSettings({ guide: o.on })} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${guide === o.on ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
+                <button key={o.label} onClick={() => setSettings(onTape ? { overRecord: o.on } : { guide: o.on })} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${(onTape ? over : guide) === o.on ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
                   {o.label}
                 </button>
               ))}

@@ -187,19 +187,237 @@ export const SHAPES: Shape[] = [
   shape('D5', 'xx023x', 'xx013x', { tip: 'The same shape again, a string higher, with the third fret note.' }),
 ];
 
-/** The shape a chord is taught with, or a named variant of it. */
-export function shapeFor(chord: string, variant?: string): Shape {
-  const list = SHAPES.filter((s) => s.chord === chord);
-  if (list.length === 0) throw new Error(`No shape for chord "${chord}"`);
-  if (variant) {
-    const v = list.find((s) => s.variant === variant);
-    if (v) return v;
-  }
-  return list[0];
+/**
+ * The small way into a chord: the one or two fingers that matter most, on the
+ * thin strings, with the open strings doing the rest. Each is a real chord
+ * with its own sound, and the band has the bass, so a song played this way is
+ * the song. The fingers stand where they stand in the whole shape, C7 and B
+ * minor apart, so growing into it only ever adds a finger, and nothing has to
+ * be learned twice. The small D, D7 and F let the thinnest string ring open,
+ * which gives them a colour of their own.
+ */
+export const EASY: Shape[] = [
+  shape('Em', 'xx2000', 'xx3000', { variant: 'easy', tip: 'One finger, on the D string at the second fret. Strum the four thin strings.' }),
+  shape('E', 'xxx100', 'xxx100', { variant: 'easy', tip: 'One finger, on the G string at the first fret. Strum the three thin strings.' }),
+  shape('E7', 'xx0100', 'xx0100', { variant: 'easy', tip: 'One finger, on the G string at the first fret. Strum the four thin strings.' }),
+  shape('Am', 'xxx210', 'xxx310', { variant: 'easy', tip: 'Two fingers, on the G and B strings. Strum the three thin strings.' }),
+  shape('A', 'xxx220', 'xxx230', { variant: 'easy', tip: 'Two fingers side by side on the second fret, G and B strings. Strum the three thin strings.' }),
+  shape('A7', 'xxx020', 'xxx030', { variant: 'easy', tip: 'One finger, on the B string at the second fret. Strum the three thin strings. The bass player has the A.' }),
+  shape('D', 'xx0230', 'xx0130', { variant: 'easy', tip: 'Two fingers, on the G and B strings, and the thinnest string open. Strum the four thin strings.' }),
+  shape('D7', 'xx0210', 'xx0210', { variant: 'easy', tip: 'Two fingers, on the G and B strings, and the thinnest string open. Strum the four thin strings.' }),
+  shape('G', 'xx0003', 'xx0003', { variant: 'easy', tip: 'One finger, on the thinnest string at the third fret. Strum the four thin strings.' }),
+  shape('G7', 'xx0001', 'xx0001', { variant: 'easy', tip: 'One finger, on the thinnest string at the first fret. Strum the four thin strings.' }),
+  shape('C', 'xxx010', 'xxx010', { variant: 'easy', tip: 'One finger, on the B string at the first fret. Strum the three thin strings.' }),
+  shape('C7', 'xxx310', 'xxx310', { variant: 'easy', tip: 'Two fingers, on the G and B strings. Strum the three thin strings.' }),
+  shape('F', 'xx3210', 'xx3210', { variant: 'easy', tip: 'Three fingers stepping down, and the thinnest string open. Strum the four thin strings.' }),
+  shape('B7', 'xx1202', 'xx1304', { variant: 'easy', tip: 'B7 without its lowest note. Three fingers, with the B string open. Strum the four thin strings.' }),
+  shape('Bm', 'xxx432', 'xxx321', { variant: 'easy', tip: 'Three fingers stepping down the thin strings. Strum only those three.' }),
+  shape('F#m', 'xxx222', 'xxx111', { variant: 'easy', barre: { fret: 2, from: 1, to: 3, finger: 1 }, tip: 'One finger laid flat across the three thin strings at the second fret.' }),
+  shape('Em7', 'xx0000', 'xx0000', { variant: 'easy', tip: 'No fingers at all. The four thin strings, open, are E minor seven.' }),
+  shape('G6', 'xx0000', 'xx0000', { variant: 'easy', tip: 'No fingers at all. The four thin strings, open.' }),
+];
+
+/** Shapes that no lesson teaches and no song in the book asks for, for the songs learners bring. */
+const EXTRA: Shape[] = [
+  shape('Bm7', 'x20202', 'x10203', { tip: 'Three fingers on the second fret, a string between each, and the open strings ring among them. A soft way out of Bm.' }),
+  shape('Esus4', '022200', '023400', { tip: 'E with the little finger on the G string, second fret.' }),
+  shape('Emaj7', '021100', '031200', { tip: 'E with the finger on the D string moved back a fret.' }),
+  shape('Gsus4', '3x0013', '3x0014', { tip: 'G with the first finger on the B string. The A string is kept quiet by the finger beside it.' }),
+  shape('D/F#', '2x0232', '1x0243', { tip: 'D with its F sharp in the bass, a step between G and Em. The A string is kept quiet.' }),
+  shape('Csus2', 'x30033', 'x10034', { tip: 'The first finger low, and two more on the thin strings.' }),
+  shape('Csus4', 'x3301x', 'x3401x', { tip: 'C with the little finger on the D string, third fret. The thinnest string stays quiet.' }),
+  shape('Am/G', '302210', '402310', { tip: 'A minor with the little finger on the low E string, third fret.' }),
+  shape('C/B', 'x22010', 'x23010', { tip: 'C with the ring finger moved in, for a step down to Am.' }),
+  shape('Em/D', 'xx0000', 'xx0000', { tip: 'The four thin strings, open. No fingers at all.' }),
+];
+
+/** A shape that can be moved up and down the neck, written for its root at the first fret of the string it hangs from. */
+interface Movable {
+  /** The string the root is found on. */
+  root: 6 | 5 | 4;
+  variant: 'small' | 'full';
+  /** Frets above the root's own, low E first. */
+  frets: string;
+  fingers: string;
+  /** Strings a finger lies across, how far above the root's fret, and which finger when it is not the first. */
+  barre?: [up: number, from: StringNo, to: StringNo, finger?: number];
 }
 
+/** The shapes that move, by kind of chord. In these the letters a to e stand for 0 to 4 frets above the root, and "-" for one below. */
+const MOVABLE: Partial<Record<Quality, Movable[]>> = {
+  '': [
+    { root: 6, variant: 'small', frets: 'xxcbaa', fingers: 'xx3211', barre: [0, 1, 2] },
+    { root: 5, variant: 'small', frets: 'xxccca', fingers: 'xx2341' },
+    { root: 4, variant: 'small', frets: 'xxacdc', fingers: 'xx1243' },
+    { root: 6, variant: 'full', frets: 'accbaa', fingers: '134211', barre: [0, 1, 6] },
+    { root: 5, variant: 'full', frets: 'xaccca', fingers: 'x12341', barre: [0, 1, 5] },
+  ],
+  m: [
+    { root: 6, variant: 'small', frets: 'xxcaaa', fingers: 'xx3111', barre: [0, 1, 3] },
+    { root: 5, variant: 'small', frets: 'xxccba', fingers: 'xx3421' },
+    { root: 4, variant: 'small', frets: 'xxacdb', fingers: 'xx1342' },
+    { root: 6, variant: 'full', frets: 'accaaa', fingers: '134111', barre: [0, 1, 6] },
+    { root: 5, variant: 'full', frets: 'xaccba', fingers: 'x13421', barre: [0, 1, 5] },
+  ],
+  '7': [
+    { root: 6, variant: 'small', frets: 'xxabaa', fingers: 'xx1211', barre: [0, 1, 4] },
+    { root: 5, variant: 'small', frets: 'xxcccd', fingers: 'xx1112', barre: [2, 1, 4] },
+    { root: 4, variant: 'small', frets: 'xxacbc', fingers: 'xx1324' },
+    { root: 6, variant: 'full', frets: 'acabaa', fingers: '131211', barre: [0, 1, 6] },
+    { root: 5, variant: 'full', frets: 'xacaca', fingers: 'x13141', barre: [0, 1, 5] },
+  ],
+  m7: [
+    { root: 6, variant: 'small', frets: 'xxaaaa', fingers: 'xx1111', barre: [0, 1, 4] },
+    { root: 5, variant: 'small', frets: 'xxccbd', fingers: 'xx2314' },
+    { root: 6, variant: 'full', frets: 'acaaaa', fingers: '131111', barre: [0, 1, 6] },
+    { root: 5, variant: 'full', frets: 'xacaba', fingers: 'x13121', barre: [0, 1, 5] },
+  ],
+  maj7: [
+    { root: 6, variant: 'small', frets: 'xxcba-', fingers: 'xx4321' },
+    { root: 5, variant: 'small', frets: 'xxccce', fingers: 'xx1113', barre: [2, 1, 4] },
+    { root: 4, variant: 'small', frets: 'xxaccc', fingers: 'xx1333', barre: [2, 1, 3, 3] },
+    { root: 5, variant: 'full', frets: 'xacbca', fingers: 'x13241', barre: [0, 1, 5] },
+  ],
+  sus4: [
+    { root: 6, variant: 'small', frets: 'xxccaa', fingers: 'xx3411', barre: [0, 1, 2] },
+    { root: 5, variant: 'small', frets: 'xxccda', fingers: 'xx2341' },
+    { root: 6, variant: 'full', frets: 'acccaa', fingers: '123411', barre: [0, 1, 6] },
+    { root: 5, variant: 'full', frets: 'xaccda', fingers: 'x12341', barre: [0, 1, 5] },
+  ],
+  // The full one runs out of neck for some roots, and the small one stands in for it.
+  sus2: [
+    { root: 5, variant: 'small', frets: 'xxccaa', fingers: 'xx3411', barre: [0, 1, 2] },
+    { root: 4, variant: 'small', frets: 'xxacda', fingers: 'xx1341', barre: [0, 1, 4] },
+    { root: 5, variant: 'full', frets: 'xaccaa', fingers: 'x13411', barre: [0, 1, 5] },
+  ],
+  '6': [
+    { root: 6, variant: 'small', frets: 'xxcbca', fingers: 'xx3241' },
+    { root: 5, variant: 'small', frets: 'xxcccc', fingers: 'xx1111', barre: [2, 1, 4] },
+  ],
+  '5': [
+    { root: 6, variant: 'full', frets: 'accxxx', fingers: '134xxx' },
+    { root: 5, variant: 'full', frets: 'xaccxx', fingers: 'x134xx' },
+  ],
+  dim: [
+    { root: 5, variant: 'small', frets: 'xxbcbx', fingers: 'xx132x' },
+    { root: 4, variant: 'small', frets: 'xxabdb', fingers: 'xx1243' },
+  ],
+};
+
+const UP: Record<string, number> = { '-': -1, a: 0, b: 1, c: 2, d: 3, e: 4 };
+
+/** The black keys have two names each, and a shape under one serves for the other. */
+const OTHER_NAME: Record<string, string> = { 'A#': 'Bb', 'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', Bb: 'A#', Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Cb: 'B', Fb: 'E', 'E#': 'F', 'B#': 'C' };
+
+function otherName(chord: string): string {
+  return chord
+    .split('/')
+    .map((part) => {
+      const root = /^[A-G](?:#|b)?/.exec(part)?.[0] ?? '';
+      return OTHER_NAME[root] ? OTHER_NAME[root] + part.slice(root.length) : part;
+    })
+    .join('/');
+}
+
+/** Worked out once for each chord, so a shape is the same object every time it is asked for. */
+const worked = new Map<string, Shape[]>();
+
+function fromMovable(chord: string): Shape[] {
+  if (!isChordSymbol(chord)) return [];
+  const c = parseChord(chord);
+  if (c.bass !== null) return [];
+  const out: Shape[] = [];
+  for (const want of ['small', 'full'] as const) {
+    let best: { at: number; form: Movable } | null = null;
+    for (const form of MOVABLE[c.quality] ?? []) {
+      if (form.variant !== want) continue;
+      const at = pitchClass(c.root - OPEN_MIDI[form.root]);
+      // Shapes that reach a fret below the root need a fret there to reach.
+      if (form.frets.includes('-') && at < 2) continue;
+      if (!best || at < best.at) best = { at, form };
+    }
+    if (!best) continue;
+    const { at, form } = best;
+    if (want === 'full' && out.length > 0 && at > 6) continue;
+    const frets = form.frets.split('').map((ch) => (ch === 'x' ? null : at + UP[ch]));
+    const fingers = parseFrets(form.fingers).map((f, i) => (frets[i] === 0 ? 0 : f));
+    const barreAt = form.barre ? at + form.barre[0] : 0;
+    out.push({
+      chord,
+      variant: want,
+      frets,
+      fingers,
+      barre: form.barre && barreAt > 0 ? { fret: barreAt, from: form.barre[1], to: form.barre[2], finger: form.barre[3] ?? 1 } : undefined,
+      tip: tipFor(form, at),
+    });
+  }
+  return out;
+}
+
+function tipFor(form: Movable, at: number): string {
+  const strings = form.frets.split('').filter((ch) => ch !== 'x').length;
+  const strum = strings === 6 ? 'Strum all six strings.' : `Strum ${['', '', 'two', 'three', 'four', 'five'][strings]} strings${form.frets.endsWith('x') ? '' : ', the thin ones'}.`;
+  if (!form.barre || at + form.barre[0] === 0) return `Its lowest finger is at fret ${Math.max(1, at)}. ${strum}`;
+  const across = form.barre[2] - form.barre[1] + 1;
+  return `The ${form.barre[3] === 3 ? 'third' : 'first'} finger lies flat across ${['', '', 'two', 'three', 'four', 'five', 'six'][across]} strings at fret ${at + form.barre[0]}. ${strum}`;
+}
+
+/** Every way the app knows to hold a chord, the usual one first. Empty when it knows none. */
+export function shapesOf(chord: string): Shape[] {
+  const had = worked.get(chord);
+  if (had) return had;
+  const other = otherName(chord);
+  let list: Shape[] = [];
+  for (const book of [SHAPES, EXTRA]) {
+    if (list.length === 0) list = book.filter((s) => s.chord === chord);
+    if (list.length === 0) list = book.filter((s) => s.chord === other).map((s) => ({ ...s, chord }));
+  }
+  if (list.length === 0) list = fromMovable(chord);
+  const easy = EASY.filter((s) => s.chord === chord || s.chord === other).map((s) => (s.chord === chord ? s : { ...s, chord }));
+  const all = [...list, ...easy];
+  if (worked.size > 2000) worked.clear();
+  worked.set(chord, all);
+  return all;
+}
+
+/** How the learner holds a chord now, when they hold it some other way than the usual one. Set from what is known of the learner. */
+let held: (chord: string) => string | undefined = () => undefined;
+
+/**
+ * Say how the learner holds each chord: the name of a variant, or nothing for
+ * the usual shape. Everything that asks for a chord without naming a variant
+ * then gets the shape their hand really makes: the pictures, the listening
+ * and the count of fingers that move.
+ */
+export function setHeld(fn: ((chord: string) => string | undefined) | null): void {
+  held = fn ?? (() => undefined);
+}
+
+/**
+ * The shape a chord is played with. With a variant named, that one. Without,
+ * the one the learner holds it in now, which is the usual shape unless they
+ * are still on the small one.
+ */
+export function shapeFor(chord: string, variant?: string): Shape {
+  const list = shapesOf(chord);
+  if (list.length === 0) throw new Error(`No shape for chord "${chord}"`);
+  const want = variant ?? held(chord);
+  return (want && list.find((s) => s.variant === want)) || list[0];
+}
+
+/** The small shape for a chord, when there is one that asks less of the hand than the usual one. */
+export function easyShape(chord: string): Shape | null {
+  return shapesOf(chord).find((s) => s.variant === 'easy') ?? null;
+}
+
+/** Does the app know a way to hold this chord? */
 export function hasShape(chord: string): boolean {
-  return SHAPES.some((s) => s.chord === chord);
+  return shapesOf(chord).length > 0;
+}
+
+/** Is it one of the chords the app has written out by hand, and not only one it can work out from a shape that moves? */
+export function hasBookShape(chord: string): boolean {
+  return SHAPES.some((s) => s.chord === chord || s.chord === otherName(chord));
 }
 
 /** The strings a shape plays, from the lowest string up. */

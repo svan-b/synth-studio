@@ -28,7 +28,7 @@
  * be read is skipped, and the warnings say so in plain sentences.
  */
 
-import { hasShape } from './chords';
+import { hasBookShape, hasShape } from './chords';
 import { measureBeats, noteLetter, noteName, pulsesPerMeasure, type TimeSig } from './theory';
 
 export interface AbcTune {
@@ -351,8 +351,8 @@ function chordName(text: string, semis: number, flats: boolean): { symbol: strin
   const full = `${root}${kind}${bass ? `/${bass}` : ''}`;
   const tries = [full, `${root}${kind}`];
   if (PLAINER[kind] !== undefined) tries.push(`${root}${PLAINER[kind]}`);
-  let symbol = `${root}${kind}`;
-  for (let i = tries.length - 1; i >= 0; i--) if (hasShape(tries[i])) symbol = tries[i];
+  // A chord with a shape of its own comes before one that needs a barre worked out for it, even where it says a little less.
+  const symbol = tries.find(hasBookShape) ?? tries.find(hasShape) ?? `${root}${kind}`;
   const written = `${root}${m[3]}${bass ? `/${bass}` : ''}`;
   return { symbol, said: exact && symbol === full ? null : `${written} as ${symbol}` };
 }

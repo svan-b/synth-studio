@@ -366,6 +366,7 @@ export function LiveChord({
   chord,
   variant,
   shape: given,
+  capo = 0,
   width = 270,
   name = false,
   words = true,
@@ -380,6 +381,8 @@ export function LiveChord({
   chord?: string;
   variant?: string;
   shape?: Shape;
+  /** The fret a capo sits at, so that what is heard is what the guitar gives. */
+  capo?: number;
   width?: number;
   name?: boolean;
   /** Spell the picture out underneath. */
@@ -426,7 +429,8 @@ export function LiveChord({
     (s: StringNo) => {
       if (!canHear) return;
       quiet();
-      const midi = shapeNoteOn(shape, s);
+      const open = shapeNoteOn(shape, s);
+      const midi = open === null ? null : open + capo;
       if (midi === null) {
         setLit(null);
         onNote?.(`The ${STRING_NAME[s]} string is left out of ${shape.chord}. Start the strum on the ${STRING_NAME[playedStrings(shape)[0]]} string.`);
@@ -436,7 +440,7 @@ export function LiveChord({
       stopSound.current = instrument.string(midi, s, well);
       timers.current.push(setTimeout(() => setLit((now) => (now === s ? null : now)), 2200));
     },
-    [canHear, onNote, quiet, shape, well],
+    [canHear, capo, onNote, quiet, shape, well],
   );
 
   const walk = useCallback(() => {
@@ -446,7 +450,7 @@ export function LiveChord({
       return;
     }
     quiet();
-    const notes = playedStrings(shape).map((s) => ({ string: s, midi: shapeNoteOn(shape, s) as number }));
+    const notes = playedStrings(shape).map((s) => ({ string: s, midi: (shapeNoteOn(shape, s) as number) + capo }));
     setWalking(true);
     stopSound.current = instrument.walk(notes, well, (gap, strumAt) => {
       // The picture keeps step with the sound: each string as it is picked, then the strum.
@@ -462,7 +466,7 @@ export function LiveChord({
       );
       timers.current.push(setTimeout(() => setWalking(false), 50 + strumAt * 1000 + 1500));
     });
-  }, [canHear, quiet, shape, walking, well]);
+  }, [canHear, capo, quiet, shape, walking, well]);
 
   const marks = lit !== null ? ({ [lit]: 'now' } as Partial<Record<StringNo, StringMark>>) : undefined;
   return (

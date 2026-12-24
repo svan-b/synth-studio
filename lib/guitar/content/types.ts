@@ -2,6 +2,24 @@ import type { ScoreSource, StrumWay } from '../music/score';
 import type { StringNo, TimeSig } from '../music/theory';
 
 /** A song or tune in the songbook: what the practice coach teaches. */
+/** What a song keeps of the recording it was heard in, so its chart can follow the recording. */
+export interface RecordMap {
+  /** When each counted beat of the chart falls in the recording, in milliseconds, bar after bar. */
+  beats: number[];
+  /** When the last bar ends. */
+  end: number;
+  /** What the recording takes A to be, in Hz. */
+  tuning: number;
+  /** The place on the line of fifths of the key it sounds in, before any capo: C is 0, G is 1, F is -1. */
+  key: number;
+  /** What each bar might be instead, as chords as they sound, likeliest first. */
+  others?: string[][];
+  /** The bars the app was least sure of, counted from 0. */
+  unsure?: number[];
+  /** Is the recording itself kept on this device? False for one heard through the microphone and not kept. */
+  kept: boolean;
+}
+
 export interface Song {
   id: string;
   title: string;
@@ -62,6 +80,8 @@ export interface Song {
   parts?: SongPart[];
   /** How the band plays it. Left out, the band picks a feel that suits the time signature. */
   feel?: SongFeel;
+  /** For a song the app wrote out from a recording: where its bars fall in the recording. */
+  record?: RecordMap;
   /** How hard it is for a beginner, 1 to 5. */
   level?: number;
   /** A piece to be played round and round, a little faster each clean time, with the best speed kept. */
