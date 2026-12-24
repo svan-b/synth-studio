@@ -146,6 +146,11 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
             Switch the piano on and run a USB cable from its socket marked USB TO HOST to the iPad. The piano appears here by itself, usually
             within a few seconds.
           </p>
+          <p className="mt-2 text-[1.1rem] text-mc-muted">
+            <strong className="font-semibold text-mc-ink">No cable yet?</strong> Look at that socket first. A square one takes the kind of cable
+            printers use, USB B at one end and USB C at the other. A small flat one takes USB C at both ends. An iPad with a Lightning socket needs
+            Apple&apos;s Lightning to USB Camera Adapter as well.
+          </p>
         </div>
       )}
       {!native && m.state === 'connected' && m.inputs.length === 0 && (
@@ -223,7 +228,7 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
       {/* During setup, once the piano is connected there is nothing left to choose. The other ways stay in Settings. */}
       <div className={`grid gap-3 sm:grid-cols-2 ${compact && mode === 'midi' ? 'hidden' : ''}`}>
         {native && (
-          <button onClick={() => pairBluetooth()} className="rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
+          <button onClick={() => pairBluetooth()} className="flex flex-col justify-start rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
             <div className="flex items-center gap-2 font-semibold">
               <Icon.Bluetooth size={20} />
               Pair a Bluetooth piano
@@ -235,7 +240,7 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
           </button>
         )}
         {!native && m.webMidi && (
-          <button onClick={() => void connectMidi()} className="rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
+          <button onClick={() => void connectMidi()} className="flex flex-col justify-start rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
             <div className="flex items-center gap-2 font-semibold">
               <Icon.Cable size={20} />
               Connect by cable or Bluetooth
@@ -245,7 +250,7 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
           </button>
         )}
         {m.bluetooth && (
-          <button onClick={() => void connectBluetooth()} className="rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
+          <button onClick={() => void connectBluetooth()} className="flex flex-col justify-start rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
             <div className="flex items-center gap-2 font-semibold">
               <Icon.Bluetooth size={20} />
               Pair over Bluetooth
@@ -254,13 +259,15 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
             <p className="mt-1 text-[1.1rem] text-mc-muted">A direct Bluetooth MIDI link to a piano that has it built in.</p>
           </button>
         )}
-        <button onClick={() => void (l.state === 'listening' ? listener.stop() : listen())} className="rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
+        <button onClick={() => void (l.state === 'listening' ? listener.stop() : listen())} className="flex flex-col justify-start rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
           <div className="flex items-center gap-2 font-semibold">
             <Icon.Mic size={20} />
             {l.state === 'listening' ? 'Stop listening' : 'Listen through the microphone'}
             {l.state === 'listening' && <Pill tone="accent">On</Pill>}
           </div>
-          <p className="mt-1 text-[1.1rem] text-mc-muted">No cable needed. Stand the iPad on the piano and it hears what you play.</p>
+          <p className="mt-1 text-[1.1rem] text-mc-muted">
+            No cable needed. Stand the iPad on the piano and it hears what you play. It cannot play along with you this way, since it would hear itself.
+          </p>
         </button>
         {mode !== 'touch' && !native && (
           <button
@@ -270,7 +277,7 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
               // A deliberate choice, so the piano is not reconnected behind the learner's back.
               setSettings({ autoMidi: false });
             }}
-            className="rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised"
+            className="flex flex-col justify-start rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised"
           >
             <div className="flex items-center gap-2 font-semibold">
               <Icon.Piano size={20} />

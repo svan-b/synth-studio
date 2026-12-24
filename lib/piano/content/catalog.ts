@@ -147,8 +147,10 @@ export function partLabel(entry: BookEntry, id: string): string {
   return i === entry.parts.length - 1 ? (findPiece(id)?.work?.label ?? 'Together') : `Part ${i + 1}`;
 }
 
-export function bookShelves(): Array<{ id: Shelf; title: string; note: string }> {
-  return SHELVES;
+/** The shelves of the songbook, in the order they stand. In December the music for the winter stands in front. */
+export function bookShelves(now: Date = new Date()): Array<{ id: Shelf; title: string; note: string }> {
+  if (now.getMonth() !== 11) return SHELVES;
+  return [...SHELVES].sort((a, b) => Number(b.id === 'winter') - Number(a.id === 'winter'));
 }
 
 export function allLessons(): Lesson[] {

@@ -213,7 +213,7 @@ export function Button({ variant = 'primary', size = 'md', hint, icon, className
       {/* Which key of the piano does the same, beside the words and lighter than they are, so that the two are not read as one phrase. */}
       <span className={hint ? 'flex flex-wrap items-baseline justify-center gap-x-2 leading-tight' : undefined}>
         <span>{children}</span>
-        {hint && <span className="whitespace-nowrap text-[1.05rem] font-normal opacity-65">{hint}</span>}
+        {hint && <span className="whitespace-nowrap text-[1.15rem] font-normal opacity-80">{hint}</span>}
       </span>
     </button>
   );

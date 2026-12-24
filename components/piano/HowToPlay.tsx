@@ -18,6 +18,13 @@ export interface Own {
   tempoPct: number;
 }
 
+/** All of the piece in both hands, with nothing left to the app and no beat to keep. */
+export const EVERY_NOTE: Own = { section: -1, hands: 'both', mode: 'wait', tempoPct: 70 };
+
+export function isEveryNote(own: Own | null): boolean {
+  return own !== null && own.section === EVERY_NOTE.section && own.hands === EVERY_NOTE.hands && own.mode === EVERY_NOTE.mode;
+}
+
 /** Who decides what is on the stand: the coach, the learner by way of a part or an aim, or the learner in full. */
 export type Way = { kind: 'coach' } | { kind: 'part'; id: PartId } | { kind: 'aim'; id: Aim } | { kind: 'own' };
 
@@ -139,10 +146,12 @@ export default function HowToPlay({
   children?: ReactNode;
 }) {
   // What is being chosen on their own, until they say play. Null while the sheet shows the ways alone.
-  const [draft, setDraft] = useState<Own | null>(own);
+  const [draft, setDraft] = useState<Own | null>(null);
+  const whole = parts.length > 0 && !state.learned;
+  const everyNote = whole && isEveryNote(own);
   useEffect(() => {
-    if (open) setDraft(own);
-  }, [open, own]);
+    if (open) setDraft(everyNote ? null : own);
+  }, [everyNote, open, own]);
   const theirs = info.sections.map((_, i) => i).filter((i) => isSecure(info, state, i));
   const kept = isKept(state);
   const many = info.sections.length > 1;
@@ -150,19 +159,20 @@ export default function HowToPlay({
 
   return (
     <Sheet open={open} onClose={onClose} title="How do you want to play it?" wide>
-      {parts.length > 0 && !state.learned && (
+      {whole && (
         <>
-          <Heading>The whole piece, while the app plays the rest</Heading>
-          {byEar ? (
-            <p className="text-[1.1rem] leading-snug text-mc-muted">
-              This needs a piano on a cable or Bluetooth, or the keys on the screen. Through the microphone the app would take its own playing for yours.
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-2.5">
-              {parts.map((p) => (
+          <Heading>{byEar ? 'The whole piece' : 'The whole piece. Take a part, and the app plays the rest'}</Heading>
+          <div className="grid grid-cols-2 gap-2.5">
+            {!byEar &&
+              parts.map((p) => (
                 <Choice key={p.id} title={PART_TEXT[p.id][0]} detail={PART_TEXT[p.id][1]} on={!draft && way.kind === 'part' && way.id === p.id} onClick={() => onPart(p.id)} />
               ))}
-            </div>
+            <Choice title="Both hands" detail="Every note, and the music waits for you" on={!draft && everyNote} onClick={() => onOwn(EVERY_NOTE)} />
+          </div>
+          {byEar && (
+            <p className="mt-2.5 text-[1.05rem] leading-snug text-mc-muted">
+              To take one part while the app plays the rest, connect the piano or use the keys on the screen. Through the microphone the app would take its own playing for yours.
+            </p>
           )}
         </>
       )}

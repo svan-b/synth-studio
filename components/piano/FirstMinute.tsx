@@ -7,7 +7,7 @@
  * until a whole piano is there. Nothing is explained, asked or judged.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { OneKey } from '@/lib/piano/audio/onekey';
 import { noteBus } from '@/lib/piano/input/bus';
@@ -80,8 +80,8 @@ function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   ctx.closePath();
 }
 
-/** `again` is for someone who comes back to it later, from the letter in the corner. */
-export default function FirstMinute({ onDone, again = false }: { onDone: () => void; again?: boolean }) {
+/** `again` is for someone who comes back to it later, from the letter in the corner. `children` is what it leads to, in place of a button to go on. */
+export default function FirstMinute({ onDone, again = false, children }: { onDone: () => void; again?: boolean; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const words = useRef<HTMLParagraphElement>(null);
   const states = useRef(new Map<number, KeyState>());
@@ -231,8 +231,9 @@ export default function FirstMinute({ onDone, again = false }: { onDone: () => v
       white: colour('--mc-key-white'),
       edge: colour('--mc-key-white-edge'),
       black: colour('--mc-key-black'),
-      theirs: colour('--mc-accent'),
-      ours: colour('--mc-hint'),
+      // As everywhere in the app: amber is the learner's key, and blue is what the app plays.
+      theirs: colour('--mc-hint'),
+      ours: colour('--mc-accent'),
       shadow: colour('--mc-shadow'),
     };
     let W = 0;
@@ -272,7 +273,7 @@ export default function FirstMinute({ onDone, again = false }: { onDone: () => v
       for (const g of KEYS) {
         const k = states.current.get(g.midi);
         if (!k || k.shown < 0.02 || k.light < 0.02) continue;
-        // A little light goes up from a key that sounds, and has no edge of its own.
+        // A little light spreads from the head of a key that sounds, and has no edge of its own. The keys lie over its lower half.
         const x = at.x(g.x) + (at.white * (g.black ? 0.6 : 1)) / 2;
         const wide = at.white * 1.25;
         if (x + wide < 0 || x - wide > W) continue;
@@ -286,7 +287,7 @@ export default function FirstMinute({ onDone, again = false }: { onDone: () => v
         ctx.translate(x, at.top);
         ctx.scale(wide, 46 + at.height * 0.42);
         ctx.fillStyle = glow;
-        ctx.fillRect(-1, -1, 2, 1);
+        ctx.fillRect(-1, -1, 2, 2);
         ctx.restore();
       }
 
@@ -398,9 +399,13 @@ export default function FirstMinute({ onDone, again = false }: { onDone: () => v
             {/* How many keys their own piano has is not known yet. */}
             {keys === 1 ? 'That was you, on one key.' : `That was you, on ${inWords(keys)} keys.`} {mode === 'midi' ? 'Now for the others.' : `There are ${88 - keys} more.`}
           </p>
-          <Button size="lg" onClick={onDone} className="pointer-events-auto mt-9 min-w-[220px]">
-            {again ? 'Done' : 'Begin'}
-          </Button>
+          {children ? (
+            <div className="pointer-events-auto mt-9 w-full max-w-5xl">{children}</div>
+          ) : (
+            <Button size="lg" onClick={onDone} className="pointer-events-auto mt-9 min-w-[220px]">
+              {again ? 'Done' : 'Begin'}
+            </Button>
+          )}
         </div>
       )}
     </div>

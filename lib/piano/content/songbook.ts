@@ -12,8 +12,8 @@ import type { Piece, Shelf } from './types';
  */
 
 export const SHELVES: Array<{ id: Shelf; title: string; note: string }> = [
-  { id: 'moments', title: 'In one sitting', note: 'Famous moments, short enough to learn today.' },
   { id: 'classics', title: 'The famous ones', note: 'Pieces nearly everyone knows by ear, set out so that a learner can play them.' },
+  { id: 'moments', title: 'In one sitting', note: 'Famous moments, short enough to learn today.' },
   { id: 'songs', title: 'Old songs the charts borrowed', note: 'Traditional songs that rock and folk records made famous.' },
   { id: 'today', title: 'In the sound of today', note: 'Written for this course, in the styles of film music, pop and the blues.' },
   { id: 'winter', title: 'For the winter', note: 'Music for the dark end of the year.' },

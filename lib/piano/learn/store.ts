@@ -110,7 +110,7 @@ export function carryOver(lessons: Record<string, LessonProgress>): Record<strin
 }
 
 export interface SessionPart {
-  kind: 'lesson' | 'piece' | 'drill';
+  kind: 'lesson' | 'piece' | 'drill' | 'choose';
   id: string;
   minutes: number;
   title: string;

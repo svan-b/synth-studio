@@ -54,7 +54,7 @@ export type Activity =
 
 function Page({ title, subtitle, right, children }: { title: string; subtitle?: string; right?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mc-scroll h-full">
+    <div className="mc-scroll mc-page h-full">
       <div className="mx-auto w-full max-w-5xl px-8 pb-16 pt-8">
         <div className="mb-7 flex items-end justify-between gap-4">
           <div>
@@ -93,14 +93,16 @@ export function TodayScreen({
   const sound = useSound();
   const hints = useHints();
   const now = useJukebox();
+  const mode = useInputMode();
+  const along = mode !== 'listen';
   // Kept current, so a page left open overnight shows the new day in the morning.
   const today = useToday();
   const doneToday = sessionDoneOn === today;
   const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, pieces, cards, days, drills, song: profile.song, again: doneToday, now: new Date() }),
+    () => planDay({ minutes: profile.minutes, lessons, pieces, cards, days, drills, song: profile.song, along, again: doneToday, now: new Date() }),
     // `today` is a dependency so that the plan is made again when the day turns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profile.minutes, profile.song, lessons, pieces, cards, days, drills, doneToday, today],
+    [profile.minutes, profile.song, lessons, pieces, cards, days, drills, along, doneToday, today],
   );
   const plan = day.blocks;
   const date = noonOf(today).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
@@ -141,13 +143,15 @@ export function TodayScreen({
   useRemote({ primary: begin }, front && parts.length > 0 && !doneToday);
   // A session that was begun, or whose first part is a lesson left part way, is carried on, not started.
   const begun = at > 0 || (next?.kind === 'lesson' && stepOf(next.id) > 0);
-  // The first day keeps both of its lessons at every session length, so it can run over.
+  // The first day keeps both of its parts at every session length, so it can run over.
   const runsLong = firstTime && planMinutes(plan) > profile.minutes + 2;
   const left = planMinutes(parts.slice(at));
   // Lessons opened from the course and left part way, which the day's parts would not lead back to.
   const halfway = lessonOrder().filter((id) => stepOf(id) > 0 && !parts.some((b) => b.kind === 'lesson' && b.id === id));
-  const alone = (b: Block) =>
-    onStart(b.kind === 'lesson' ? { kind: 'lesson', id: b.id } : b.kind === 'piece' ? { kind: 'piece', id: b.id, minutes: b.minutes } : { kind: 'drill', id: b.id });
+  const alone = (b: Block) => {
+    if (b.kind === 'choose') onGo('pieces');
+    else onStart(b.kind === 'lesson' ? { kind: 'lesson', id: b.id } : b.kind === 'piece' ? { kind: 'piece', id: b.id, minutes: b.minutes } : { kind: 'drill', id: b.id });
+  };
   /** A lesson of the day's parts that was finished some other way, as from the course. It is done all the same. */
   const doneElsewhere = (b: Block) => b.kind === 'lesson' && lessons[b.id]?.done === true && lessons[b.id]?.skipped !== true;
   /**
@@ -185,7 +189,7 @@ export function TodayScreen({
     : at > 0
       ? `${partDetail(next).replace(/[.\s]+$/, '')}. About ${left} minutes are left.`
       : firstTime && parts.length > 1
-        ? `Three notes to begin with, and a melody by Beethoven by the end.${runsLong ? ` It is longer than your usual ${profile.minutes} minutes, today only, and you can stop after any part.` : ''}`
+        ? `Three notes to begin with, and ${parts.some((b) => b.kind === 'lesson' && b !== next) ? 'a melody by Beethoven by the end' : 'then a piece you choose yourself'}.${runsLong ? ` It is longer than your usual ${profile.minutes} minutes, today only, and you can stop after any part.` : ''}`
         : main && lesson
           ? `${partDetail(main).replace(/[.\s]+$/, '')}. ${main === next ? 'With a new lesson after it, about' : 'A new lesson comes first, and it is about'} ${planMinutes(parts)} minutes in all.`
           : `${partDetail(main ?? next).replace(/[.\s]+$/, '')}. About ${planMinutes(parts)} minutes in all.`;
@@ -196,8 +200,12 @@ export function TodayScreen({
   const chosen = currentSong(profile.song, pieces) !== null;
   const line = 'flex items-center justify-between gap-4 border-t border-mc-line py-3.5 text-[1.2rem] leading-snug text-mc-muted';
 
+  // What the day opens with is named above, large. The list is of what follows it, and once the day is under way it shows all of it.
+  const named = at === 0 && !doneToday && parts[0]?.title === heading;
+
   return (
-    <Page title="Today" subtitle={date} right={<ConnectionChip onClick={() => onGo('settings')} />}>
+    // The piano is spoken of only while it is not connected.
+    <Page title="Today" subtitle={date} right={mode === 'midi' ? undefined : <ConnectionChip onClick={() => onGo('settings')} />}>
       {sound?.route === 'bluetooth' && (
         <button onClick={() => onGo('settings')} className="mb-5 block w-full rounded-2xl border border-mc-hint/40 bg-mc-hint/10 px-5 py-3.5 text-left">
           <span className="font-semibold text-mc-hint-ink">The iPad&apos;s sound is going over Bluetooth{sound.name ? ` to ${sound.name}` : ''}, which makes it late.</span>{' '}
@@ -228,8 +236,9 @@ export function TodayScreen({
             </Button>
           )}
         </div>
-        <ol className="mt-8 divide-y divide-mc-line border-t border-mc-line">
+        <ol className={`mt-8 divide-y divide-mc-line border-mc-line ${parts.length > (named ? 1 : 0) ? 'border-t' : ''}`}>
           {parts.map((b, i) => {
+            if (named && i === 0) return null;
             const behind = !doneToday && i < at;
             // A part that was passed over is behind, and it is not done.
             const passed = behind && (resume?.skipped ?? []).includes(i);

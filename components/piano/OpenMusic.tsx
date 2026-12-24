@@ -128,7 +128,7 @@ export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => voi
           the rest.
         </p>
         <p className="mt-3 text-[1.1rem] leading-relaxed text-mc-muted">
-          MuseScore, which is free, and most other notation programs can save such a file. Choose Export there, and then MusicXML.
+          On a computer, MuseScore, which is free, and most other notation programs can save such a file. Choose Export there, and then MusicXML.
         </p>
         <Button className="mt-6 w-full" onClick={choose}>
           Choose a file

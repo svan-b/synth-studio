@@ -8,8 +8,9 @@ import { musicDone } from '@/lib/piano/learn/music';
 import { currentSong, nextPart } from '@/lib/piano/learn/planner';
 import { usePiano, type LessonProgress } from '@/lib/piano/learn/store';
 import { PART_NAME, togetherOf } from '@/lib/piano/learn/together';
-import { useInputMode } from './hooks';
-import { Button, Card, Icon, ProgressBar } from './ui';
+import { useInputMode, useJukebox } from './hooks';
+import OpenMusic from './OpenMusic';
+import { Button, Card, Icon, IconButton, ProgressBar } from './ui';
 
 /**
  * The songbook: music the learner chooses for themselves. Nothing in it is
@@ -219,7 +220,7 @@ export function Shelves({ now, onOpen }: { now: string | null; onOpen: Open }) {
           <section key={shelf.id}>
             <h2 className="mb-3 font-mc-serif text-2xl">{shelf.title}</h2>
             {/* The row runs to the edge of the page, so the card cut off at the right says there is more. */}
-            <div className="-mx-8 flex snap-x scroll-px-8 gap-3 overflow-x-auto px-8 pb-2">
+            <div className="mc-bleed flex snap-x gap-3 overflow-x-auto pb-2">
               {shelf.entries.map((e) => (
                 <EntryCard key={e.id} entry={e} now={now} onOpen={onOpen} within={within} />
               ))}
@@ -227,6 +228,40 @@ export function Shelves({ now, onOpen }: { now: string | null; onOpen: Open }) {
           </section>
         ))}
     </>
+  );
+}
+
+/**
+ * The first evening, after the first tune: the learner picks the piece they
+ * want most, and plays a part of it there and then.
+ */
+export function ChoosePiece({ onPick, onLessons, onClose }: { onPick: Open; onLessons: () => void; onClose: () => void }) {
+  const now = useJukebox();
+  return (
+    <div className="absolute inset-0 z-40 flex flex-col bg-mc-bg mc-safe-top mc-safe-bottom">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 px-4">
+        <IconButton label="Close" onClick={onClose}>
+          <Icon.Close />
+        </IconButton>
+        <Button variant="ghost" onClick={onLessons}>
+          Go on with the lessons
+        </Button>
+      </header>
+      <div className="mc-scroll mc-page min-h-0 flex-1">
+        <div className="mx-auto w-full max-w-5xl px-8 pb-16 pt-2">
+          <div className="mb-8 flex items-end justify-between gap-6">
+            <div>
+              <h1 className="font-mc-serif text-[2.6rem] leading-none">Choose your piece</h1>
+              <p className="mt-3 max-w-2xl text-[1.25rem] leading-snug text-mc-muted">Something you have always wanted to play. You take a part you can, and the app plays the rest and waits for you.</p>
+            </div>
+            <OpenMusic onOpen={onPick} />
+          </div>
+          <div className="space-y-9">
+            <Shelves now={now} onOpen={onPick} />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

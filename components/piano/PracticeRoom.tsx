@@ -34,7 +34,7 @@ import { applyTogether, LISTEN_FOR, sharedParts, takePart, togetherCopy, togethe
 import { sliceScore } from '@/lib/piano/music/score';
 import type { Hand } from '@/lib/piano/music/theory';
 import { playersCan, readingMs, useHints, useInputMode, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
-import HowToPlay, { OwnMusic, type Own, type Way } from './HowToPlay';
+import HowToPlay, { isEveryNote, OwnMusic, type Own, type Way } from './HowToPlay';
 import PlaySurface from './PlaySurface';
 import { useOnward } from './session';
 import TouchPicture from './TouchPicture';
@@ -696,9 +696,12 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const way: Way = free ? { kind: 'own' } : aim ? { kind: 'aim', id: aim } : together ? { kind: 'part', id: together.part } : { kind: 'coach' };
   // Until the lesson that explains it, a beat comes with a word on what it does.
   const asks = task && task.mode === 'tempo' && !lessons['steady-beat']?.done ? 'It counts you in, and you play along with the clicks. Keep going even if a note slips.' : task?.prompt;
-  const title = free ? 'Your own practice' : modelOnce ? 'Listen' : (words?.title ?? task?.title ?? '');
+  const everyNote = info.hands.length === 2 && isEveryNote(free);
+  const title = free ? (everyNote ? 'Both hands' : 'Your own practice') : modelOnce ? 'Listen' : (words?.title ?? task?.title ?? '');
   const prompt = free
-    ? 'You choose what to play. The coach waits until you switch back.'
+    ? everyNote
+      ? 'All of it, as slowly as you like. The music waits for you.'
+      : 'You choose what to play. The coach waits until you switch back.'
     : modelOnce
       ? aim === 'voice'
         ? 'Hear how the tune stands out from the other hand. Then it is your turn again.'

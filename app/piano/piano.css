@@ -88,6 +88,21 @@ html:has(.mc-root[data-theme='dark']) body {
   display: none;
 }
 
+/* A row to swipe along, which runs from one edge of the page to the other however wide the page is. The text on a page is 64rem wide at the most, with 2rem of room at its sides. */
+.mc-page {
+  container-type: inline-size;
+}
+.mc-bleed {
+  --bleed: max(2rem, calc(50cqw - 30rem));
+  margin-inline: calc(-1 * var(--bleed));
+  padding-inline: var(--bleed);
+  scroll-padding-inline: var(--bleed);
+  scrollbar-width: none;
+}
+.mc-bleed::-webkit-scrollbar {
+  display: none;
+}
+
 /* Safe areas for a home screen web app on iPad. */
 .mc-safe-top {
   padding-top: env(safe-area-inset-top, 0px);
@@ -105,6 +120,7 @@ html:has(.mc-root[data-theme='dark']) body {
 .mc-kb {
   position: relative;
   width: 100%;
+  container-type: inline-size;
   touch-action: none;
   border-radius: 0 0 10px 10px;
   overflow: hidden;
@@ -190,16 +206,17 @@ html:has(.mc-root[data-theme='dark']) body {
   background: rgb(var(--mc-bad));
 }
 
+/* What is written on a key is read from the bench, so it is as large as the key has room for. `--whites` is how many white keys there are. */
 .mc-key-label {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 8px;
+  bottom: 9px;
   text-align: center;
-  font-size: 12px;
+  font-size: clamp(12px, calc(100cqw / var(--whites, 40) * 0.42), 20px);
+  line-height: 1;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: rgb(84 79 71);
+  color: rgb(74 69 62);
   pointer-events: none;
 }
 .mc-key-b .mc-key-label {
@@ -211,16 +228,17 @@ html:has(.mc-root[data-theme='dark']) body {
 .mc-key-badge {
   position: absolute;
   left: 50%;
-  bottom: 26px;
+  bottom: 34px;
   transform: translateX(-50%);
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 13px;
+  font-size: clamp(15px, calc(100cqw / var(--whites, 40) * 0.42), 20px);
+  min-width: 1.7em;
+  height: 1.7em;
+  padding: 0 0.35em;
+  border-radius: 1em;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  line-height: 1;
   font-weight: 800;
   /* A dark figure on amber. White on it could not be read. */
   color: rgb(30 28 25);
@@ -230,9 +248,7 @@ html:has(.mc-root[data-theme='dark']) body {
 }
 .mc-key-b .mc-key-badge {
   bottom: 12px;
-  min-width: 22px;
-  height: 22px;
-  font-size: 12px;
+  font-size: clamp(13px, calc(100cqw / var(--whites, 40) * 0.3), 18px);
   background: white;
   color: rgb(30 28 25);
 }
@@ -546,6 +562,13 @@ html:has(.mc-root[data-theme='dark']) body {
 
 .mc-keys-mini .mc-key-label {
   display: none;
+}
+/* It has no letters to leave room for, and its white keys show only a short foot below the black ones. */
+.mc-keys-mini .mc-key-w .mc-key-badge {
+  bottom: 8px;
+}
+.mc-keys-mini .mc-key-b .mc-key-badge {
+  bottom: 8px;
 }
 /* On the small mirror keyboard, a dot marks middle C. */
 .mc-keys-mini [data-midi='60']::after {

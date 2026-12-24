@@ -9,10 +9,11 @@ import { noteBus } from '@/lib/piano/input/bus';
 import { input } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
 import { getLesson, pieceInfo } from '@/lib/piano/content/catalog';
-import { pieceProgress, standing } from '@/lib/piano/learn/coach';
+import { pieceProgress, standing, type PieceState } from '@/lib/piano/learn/coach';
 import { AIMS, aimCopy } from '@/lib/piano/learn/music';
-import { currentPiece, planDay, planSession, type Block } from '@/lib/piano/learn/planner';
+import { chooseBlock, chosenBlock, currentPiece, lessonBlock, nextLesson, planDay, planSession, type Block } from '@/lib/piano/learn/planner';
 import { daysThisWeek, saveTrouble, usePiano, type SessionBase } from '@/lib/piano/learn/store';
+import { PART_NAME } from '@/lib/piano/learn/together';
 import { addDays, dayKey, noonOf } from '@/lib/piano/util/emitter';
 import Drill from './Drills';
 import { useApplySettings, useHints, useQuietRemote, useRemote, useTheme, useWakeLock } from './hooks';
@@ -21,6 +22,7 @@ import FirstMinute from './FirstMinute';
 import Onboarding from './Onboarding';
 import PracticeRoom from './PracticeRoom';
 import { SessionContext, type SessionLink } from './session';
+import { ChoosePiece } from './Songbook';
 import { LearnScreen, MethodScreen, PiecesScreen, ProgressScreen, SettingsScreen, TodayScreen, TrainScreen, type Activity, type View } from './Screens';
 import { Button, Icon } from './ui';
 
@@ -33,13 +35,32 @@ const NAV: Array<{ view: View; label: string; icon: (p: { size?: number }) => JS
   { view: 'settings', label: 'Settings', icon: Icon.Settings },
 ];
 
-function BlockActivity({ block, onClose }: { block: Block; onClose: (finished: boolean) => void }) {
+function BlockActivity({ block, onClose, onChange }: { block: Block; onClose: (finished: boolean) => void; onChange: (to: Block) => void }) {
+  if (block.kind === 'choose') {
+    return (
+      <ChoosePiece
+        onPick={(id) => onChange(chosenBlock(id, block.minutes))}
+        onLessons={() => {
+          const next = nextLesson(usePiano.getState().lessons);
+          if (next) onChange(lessonBlock(next));
+          else onClose(true);
+        }}
+        onClose={() => onClose(false)}
+      />
+    );
+  }
   if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} onClose={(completed) => onClose(completed)} />;
   if (block.kind === 'piece') return <PracticeRoom pieceId={block.id} minutes={block.minutes} onClose={(finished) => onClose(finished === true)} />;
   return <Drill kind={block.id} onClose={(finished) => onClose(finished === true)} />;
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** Whether a piece was played since the session began, and not only opened. */
+function playedSince(was: PieceState | null | undefined, is: PieceState | undefined): boolean {
+  const today = dayKey();
+  return is !== undefined && is.lastOn === today && (was?.lastOn !== today || is.tasksToday > (was?.tasksToday ?? 0));
+}
 
 /** What a session changed, as a short list for the screen that closes it. */
 function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
@@ -59,9 +80,7 @@ function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
     const is = now.pieces[b.id];
     if (!is) continue;
     // Only what was played in this session is spoken for. A piece that was opened and left alone says nothing.
-    const today = dayKey();
-    const played = is.lastOn === today && (was?.lastOn !== today || is.tasksToday > (was?.tasksToday ?? 0));
-    if (!played) continue;
+    if (!playedSince(was, is)) continue;
     // What was done with a learned piece today says more than that it is still there.
     const fresh = AIMS.filter((aim) => is.music?.[aim] && !was?.music?.[aim]);
     if (is.learned && !was?.learned) rows.push([info.title, fresh.length > 0 ? `Learned, and ${lower(aimCopy(fresh[0], info).done)}` : 'Learned']);
@@ -69,6 +88,7 @@ function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
     else if (is.learned) rows.push([info.title, is.wholeRung >= 3 ? 'Still in your fingers' : 'A little rusty, and coming back']);
     else {
       if (pieceProgress(info, is) > pieceProgress(info, was)) rows.push([info.title, standing(info, is) === 'Under way' ? 'A step further' : standing(info, is)]);
+      else if (is.part && is.part.id !== was?.part?.id) rows.push([info.title, `You played ${PART_NAME[is.part.id]}`]);
     }
   }
   const week = daysThisWeek(now.days);
@@ -146,6 +166,8 @@ function SessionRunner({
   const done = index >= blocks.length;
   const marked = useRef(false);
   const base = useRef<SessionBase>(began ?? baseOf(planned));
+  // The part in which the learner chose their piece, so that they can turn back and choose another.
+  const chosen = useRef<number | null>(null);
   const blockStarted = useRef(performance.now());
   // The day the session belongs to. One that runs past midnight is still the day it began.
   const startedOn = useRef(dayKey());
@@ -182,7 +204,16 @@ function SessionRunner({
       // A part closed before its end is not finished, whatever it is. The session stays on it,
       // to be picked up again, passed over, or left for today.
       const lessonDone = block?.kind === 'lesson' && state.lessons[block.id]?.done === true;
-      if (block?.kind === 'lesson' ? !lessonDone : !finished) {
+      if (!finished && block?.kind === 'piece' && chosen.current === index && !state.pieces[block.id]) {
+        // The piece they had just chosen, closed before they played any of it. So they look for another.
+        chosen.current = null;
+        state.setProfile({ song: undefined });
+        setBlocks((list) => list.map((b, i) => (i === index ? chooseBlock(b.minutes) : b)));
+        return;
+      }
+      // With nothing left after it, a piece that was played and then closed is the end of a good session, and is called that.
+      const lastMusic = block?.kind === 'piece' && partFrom(blocks, index + 1) >= blocks.length && playedSince(base.current.pieces[block.id], state.pieces[block.id]);
+      if (block?.kind === 'lesson' ? !lessonDone : !finished && !lastMusic) {
         setBetween('left');
         return;
       }
@@ -209,6 +240,22 @@ function SessionRunner({
       setBetween(extra ? 'next' : null);
     },
     [blocks, index],
+  );
+  /** What the learner chose goes in the place of the part that asked them. */
+  const change = useCallback(
+    (to: Block) => {
+      const state = usePiano.getState();
+      if (to.kind === 'piece') {
+        chosen.current = index;
+        state.setProfile({ song: to.id });
+        base.current.pieces[to.id] = state.pieces[to.id] ?? null;
+      } else {
+        base.current.lessons[to.id] = state.lessons[to.id]?.done === true;
+      }
+      setBlocks((list) => list.map((b, i) => (i === index ? to : b)));
+      blockStarted.current = performance.now();
+    },
+    [index],
   );
   const skip = useCallback(() => {
     setSkipped((list) => (list.includes(index) ? list : [...list, index]));
@@ -240,7 +287,7 @@ function SessionRunner({
   if (!done && !between) {
     return (
       <SessionContext.Provider value={link}>
-        <BlockActivity key={index} block={blocks[index]} onClose={afterBlock} />
+        <BlockActivity key={`${index}-${blocks[index].id}`} block={blocks[index]} onClose={afterBlock} onChange={change} />
       </SessionContext.Provider>
     );
   }
@@ -293,7 +340,9 @@ function SessionRunner({
                   ? at > 0
                     ? `You were at step ${at + 1} of ${steps}. It opens there.`
                     : 'You closed it at its first step.'
-                  : 'You closed it before its end.'
+                  : block.kind === 'choose'
+                    ? `${block.detail}.`
+                    : 'You closed it before its end.'
                 : `${block.detail.replace(/[.\s]+$/, '')}. About ${block.minutes} minutes.`}
             </p>
           </div>
@@ -434,7 +483,7 @@ export default function App() {
       return;
     }
     setView('today');
-    const { blocks } = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, now: new Date() });
+    const { blocks } = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, along: input.mode !== 'listen', now: new Date() });
     if (blocks.length > 0) setActivity({ kind: 'session', blocks });
   }, []);
   // Whatever was being listened to on a page stops when something is opened to be played.

@@ -3,12 +3,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { instrument } from '@/lib/piano/audio/instrument';
 import { jukebox } from '@/lib/piano/audio/jukebox';
-import { getLesson, getPiece, lessonOrder, resolveMusic } from '@/lib/piano/content/catalog';
+import { allStages, getLesson, getPiece, lessonOrder, resolveMusic } from '@/lib/piano/content/catalog';
 import type { Lesson, Step } from '@/lib/piano/content/types';
 import { notAttempted, type FlowResult, type Take } from '@/lib/piano/engine/flow';
 import { noteBus } from '@/lib/piano/input/bus';
 import { ANSWER_KEYS, answerKeys } from '@/lib/piano/learn/answers';
-import { diagnose, waitSummary } from '@/lib/piano/learn/coach';
+import { diagnose, inWords, waitSummary } from '@/lib/piano/learn/coach';
 import { judgeShape, judgeVoice, modelStrength, type Picture } from '@/lib/piano/learn/music';
 import { input, isRemoteKey } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
@@ -771,11 +771,17 @@ function Complete({ lesson, onDone }: { lesson: Lesson; onDone: (then?: Activity
   // The tune the lesson ended on, as the learner played it. Hearing it from the outside is the reward for it.
   const mine = useContext(LastTuneContext).current;
   const now = useJukebox();
+  // Until it has been heard once it is the main thing to do here, for the piano's keys as well.
+  const [heard, setHeard] = useState(false);
   const hear = useCallback(() => {
-    if (mine) jukebox.take('lesson', mine.take, mine.score);
+    if (!mine) return;
+    setHeard(true);
+    jukebox.take('lesson', mine.take, mine.score);
   }, [mine]);
-  useEffect(() => () => jukebox.stop(), []);
-  useRemote({ primary: onward, secondary: mine ? hear : undefined, pedal: true });
+  const hearFirst = mine !== null && !heard;
+  useRemote({ primary: hearFirst ? hear : onward, secondary: hearFirst ? onward : mine ? hear : undefined, pedal: true });
+  // The last lesson of a stage closes more than itself.
+  const stage = allStages().find((s) => s.lessons[s.lessons.length - 1] === lesson.id && s.lessons.every((id) => id === lesson.id || lessons[id]?.done));
   // The screen that closes a lesson is there to be seen. A second press hard on the first does not take it away.
   useQuietRemote();
   useEffect(() => {
@@ -787,7 +793,7 @@ function Complete({ lesson, onDone }: { lesson: Lesson; onDone: (then?: Activity
         <Icon.Check size={44} />
       </div>
       <div className="mc-fade-up">
-        <div className="text-[1.1rem] font-semibold uppercase tracking-widest text-mc-muted">Lesson complete</div>
+        <div className="text-[1.1rem] font-semibold uppercase tracking-widest text-mc-muted">{stage ? `The end of stage ${inWords(stage.id)}` : 'Lesson complete'}</div>
         <h2 className="mt-2 font-mc-serif text-5xl">{lesson.title}</h2>
       </div>
       {(lesson.pieces?.length || lesson.cards?.length) && (
@@ -801,7 +807,13 @@ function Complete({ lesson, onDone }: { lesson: Lesson; onDone: (then?: Activity
         </div>
       )}
       {mine && (
-        <Button variant="soft" size="lg" onClick={hear} icon={now === 'lesson' ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />} hint={hints.bottom}>
+        <Button
+          variant={hearFirst ? 'primary' : 'soft'}
+          size="lg"
+          onClick={hear}
+          icon={now === 'lesson' ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />}
+          hint={hearFirst ? hints.onward : hints.bottom}
+        >
           {now === 'lesson' ? 'Stop' : 'Hear yourself play it'}
         </Button>
       )}
@@ -820,7 +832,7 @@ function Complete({ lesson, onDone }: { lesson: Lesson; onDone: (then?: Activity
             </Button>
           )
         )}
-        <Button size="lg" onClick={onward} className="min-w-[260px]" hint={hints.onward}>
+        <Button size="lg" variant={hearFirst ? 'soft' : 'primary'} onClick={onward} className="min-w-[260px]" hint={hearFirst ? hints.bottom : hints.onward}>
           {follow ? follow.label : label}
         </Button>
       </div>

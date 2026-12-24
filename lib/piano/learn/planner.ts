@@ -16,7 +16,9 @@ export type DrillKind = 'reading' | 'rhythm' | 'ear' | 'sight' | 'chords' | 'tec
 export type Block =
   | { kind: 'lesson'; id: string; minutes: number; title: string; detail: string }
   | { kind: 'piece'; id: string; minutes: number; title: string; detail: string }
-  | { kind: 'drill'; id: DrillKind; minutes: number; title: string; detail: string };
+  | { kind: 'drill'; id: DrillKind; minutes: number; title: string; detail: string }
+  /** The learner picks the piece they want most, and it takes the place of this part. */
+  | { kind: 'choose'; id: 'song'; minutes: number; title: string; detail: string };
 
 export interface PlanInput {
   minutes: number;
@@ -29,6 +31,8 @@ export interface PlanInput {
   drills?: Record<string, { lastOn?: string } | undefined>;
   /** The song the learner chose from the songbook: a piece's id, or a longer work's. */
   song?: string;
+  /** The app can play with the learner: it has their keys from a cable, from Bluetooth or from the screen, and not through the microphone. */
+  along?: boolean;
   /** The day's session is already done. This is extra practice, with nothing new in it. */
   again?: boolean;
   now?: Date;
@@ -216,6 +220,28 @@ export const DRILL_LABEL: Record<DrillKind, [string, string]> = {
   technique: ['Scales and arpeggios', 'Smooth, even runs with the right fingers'],
 };
 
+/** A lesson as a part of the day. */
+export function lessonBlock(id: string): Block {
+  const l = getLesson(id);
+  return { kind: 'lesson', id, minutes: l.minutes, title: l.title, detail: l.summary };
+}
+
+/** A piece the learner has just chosen, as a part of the day. */
+export function chosenBlock(id: string, minutes: number): Block {
+  return { kind: 'piece', id, minutes, title: pieceInfo(id).title, detail: 'The piece you chose' };
+}
+
+/** What the first day ends with, where the app can play along: the learner's own choice of music. */
+export function chooseBlock(minutes: number): Block {
+  return { kind: 'choose', id: 'song', minutes, title: 'Choose your piece', detail: 'You take a part you can play, and the app plays the rest' };
+}
+
+/** The lesson that comes next, with everything before it taken or marked as known. */
+export function nextLesson(lessons: Record<string, LessonProgress>): string | undefined {
+  const isDone = done(lessons);
+  return lessonOrder().find((id) => !isDone(id) && lessonUnlocked(id, isDone));
+}
+
 export function planSession(input: PlanInput): Block[] {
   return planDay(input).blocks;
 }
@@ -262,16 +288,18 @@ export function planDay(input: PlanInput): {
         }
       : null;
 
-  // One new lesson, early, while attention is fresh. Never more than one a day,
-  // with one exception: the very first lesson is short, a tune for three
-  // fingers, so the second follows on the same day and the first day ends with
-  // a melody worth coming back to.
+  // One new lesson, early, while attention is fresh. Never more than one a day.
+  // The very first is short, a tune for three fingers, and the first day must
+  // end with music worth coming back to. So the learner picks the piece they
+  // want most and plays a part of it, with the app on all the rest. Where the
+  // app hears them through the microphone it cannot play along, and the second
+  // lesson, with a melody by Beethoven, follows on the same day.
   const order = lessonOrder();
   const taken = Object.values(input.lessons).filter((l) => l.done && !l.skipped && l.doneOn);
   const lessonToday = taken.some((l) => l.doneOn === today);
   const takenIds = order.filter((id) => input.lessons[id]?.done && !input.lessons[id]?.skipped);
   const onlyTheFirst = takenIds.length === 1 && takenIds[0] === order[0];
-  const upNext = order.find((id) => !isDone(id) && lessonUnlocked(id, isDone));
+  const upNext = nextLesson(input.lessons);
   const lastLesson = taken.map((l) => l.doneOn as string).sort().pop();
   // A learner who placed themselves and has taken no lesson since counts from the day they placed themselves.
   const placedOn = Object.values(input.lessons)
@@ -307,14 +335,21 @@ export function planDay(input: PlanInput): {
     return { blocks: [block], upNext, held: upNext ? held : null, waiting, comesIn: null, toLearn: 1, piece: home };
   }
 
-  const lessonBlock = (id: string): Block => {
-    const l = getLesson(id);
-    return { kind: 'lesson', id, minutes: l.minutes, title: l.title, detail: l.summary };
-  };
   let lesson: Block | null = upNext && !held ? lessonBlock(upNext) : null;
+  const firstDay = lesson !== null && upNext === order[0];
+  const songId = currentSong(input.song, input.pieces);
   // The lesson that follows the first: the next one not already taken, which may have been opened from the course.
   const afterFirst = order.find((id) => id !== order[0] && !isDone(id) && lessonUnlocked(id, (x) => x === order[0] || isDone(x)));
-  const second: Block | null = lesson && upNext === order[0] && afterFirst ? lessonBlock(afterFirst) : null;
+  // A song they have picked already is in the plan by itself, and leaves nothing to choose.
+  const second: Block | null = !firstDay
+    ? null
+    : input.along
+      ? songId
+        ? null
+        : chooseBlock(Math.max(5, Math.min(10, budget - (lesson?.minutes ?? 0))))
+      : afterFirst
+        ? lessonBlock(afterFirst)
+        : null;
 
   // Work on a piece with the coach.
   // A learner who skipped ahead has met no piece in a lesson yet. Until they have one, the last
@@ -338,7 +373,6 @@ export function planDay(input: PlanInput): {
 
   // The song the learner chose for themselves has a place in every session. What a learner picks is
   // what they practise longest, so it is never crowded out for good by the course's own pieces.
-  const songId = currentSong(input.song, input.pieces);
   let song: Block | null = null;
   if (songId && songId !== pieceId) {
     song = {
@@ -386,7 +420,7 @@ export function planDay(input: PlanInput): {
   // With little time, a new lesson and a piece do not both fit. They take the
   // days in turn: when the last day of practice brought a new lesson, today
   // belongs to the piece, so that what was taught gets played.
-  if (lesson && !second && piece && lesson.minutes + piece.minutes > budget + OVER) {
+  if (lesson && !firstDay && piece && lesson.minutes + piece.minutes > budget + OVER) {
     const lastDay = practised[practised.length - 1];
     if (lastLesson && lastDay && lastLesson >= lastDay) {
       lesson = null;
@@ -421,7 +455,7 @@ export function planDay(input: PlanInput): {
   const crowded = reading && lesson && reading.minutes + lesson.minutes > budget + OVER;
   add(crowded ? null : reading);
   add(lesson);
-  // The first day ends with that melody at every session length, so its second lesson is not left out for time.
+  // The first day ends with that music at every session length, so it is not left out for time.
   if (lesson && second && blocks.includes(lesson)) {
     blocks.push(second);
     total += second.minutes;
@@ -482,9 +516,9 @@ export function planDay(input: PlanInput): {
       spare -= 1;
     }
   }
-  // Played in this order. The learner's own song opens the day, except on the very first, which is a lesson and its tune.
+  // Played in this order. The learner's own song opens the day, except on the very first, which begins with three notes.
   const mine = blocks.findIndex((b) => b.kind === 'piece' && b.id === songId);
-  if (mine > 0 && !second) blocks.unshift(...blocks.splice(mine, 1));
+  if (mine > 0 && !firstDay) blocks.unshift(...blocks.splice(mine, 1));
   // The notes that are due come once there has been music, ahead of the other exercises.
   const notes = blocks.findIndex((b) => b.kind === 'drill' && b.id === 'reading');
   if (notes >= 0) {

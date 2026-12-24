@@ -940,7 +940,7 @@ import {
   SIGHT_LEVELS,
   TECH_LEVELS,
 } from './generators';
-import { currentPiece, introducedPieces, openDrills, pieceToEndOn, planDay, planSession, readsStaff, skippedPieces } from './planner';
+import { currentPiece, introducedPieces, openDrills, pieceToEndOn, planDay, planMinutes, planSession, readsStaff, skippedPieces } from './planner';
 import { startingLevel } from './placement';
 import { answerKeys, namedKey } from './answers';
 import { carryOver } from './store';
@@ -1123,7 +1123,25 @@ describe('daily plan', () => {
   const order = lessonOrder();
   const doneUpTo = (n: number) => Object.fromEntries(order.slice(0, n).map((id) => [id, { done: true, step: 0 }]));
 
-  it('gives a brand new learner the first two lessons, so the first day ends with a tune', () => {
+  it('ends the first day with a piece the learner chooses, where the app can play along', () => {
+    const now = new Date('2026-03-02T09:00:00');
+    for (const minutes of [10, 20, 30]) {
+      const day = planDay({ minutes, lessons: {}, pieces: {}, cards: {}, along: true, now });
+      expect(day.blocks.map((b) => `${b.kind}:${b.id}`)).toEqual([`lesson:${order[0]}`, 'choose:song']);
+      expect(planMinutes(day.blocks)).toBeLessThanOrEqual(minutes + 2);
+    }
+    // A song picked before the first lesson is that piece, and there is nothing left to choose.
+    const picked = planDay({ minutes: 20, lessons: {}, pieces: {}, cards: {}, along: true, song: 'moonlight-1', now });
+    expect(picked.blocks.map((b) => `${b.kind}:${b.id}`)).toEqual([`lesson:${order[0]}`, 'piece:moonlight-1']);
+    // It is asked on the first day only. The next day opens with what they chose, and the second lesson follows.
+    const lessons = { [order[0]]: { done: true, doneOn: '2026-03-02', step: 0 } };
+    const next = planDay({ minutes: 20, lessons, pieces: {}, cards: {}, days: { '2026-03-02': {} }, along: true, song: 'moonlight-1', now: new Date('2026-03-03T09:00:00') });
+    expect(next.blocks[0]).toMatchObject({ kind: 'piece', id: 'moonlight-1' });
+    expect(next.blocks[1]).toMatchObject({ kind: 'lesson', id: order[1] });
+    expect(next.blocks.some((b) => b.kind === 'choose')).toBe(false);
+  });
+
+  it('gives a brand new learner heard by microphone the first two lessons, so the first day ends with a tune', () => {
     const now = new Date('2026-03-02T09:00:00');
     const plan = planSession({ minutes: 20, lessons: {}, pieces: {}, cards: {}, now });
     expect(plan.map((b) => `${b.kind}:${b.id}`)).toEqual([`lesson:${order[0]}`, `lesson:${order[1]}`]);
@@ -1220,7 +1238,7 @@ describe('daily plan', () => {
     // Without one, the day is about the piece their lessons brought.
     const plain = planDay({ minutes: 20, lessons, pieces: {}, cards: {}, now });
     expect(plain.piece).toBe(currentPiece(lessons, {}));
-    // The very first day stays as it is: a lesson, and the tune that follows from it.
+    // The very first day begins with three notes all the same, and by microphone the tune that follows from them.
     const first = planDay({ minutes: 20, lessons: {}, pieces: {}, cards: {}, song: 'moonlight-1', now });
     expect(first.blocks[0]).toMatchObject({ kind: 'lesson', id: order[0] });
     expect(first.blocks[1]).toMatchObject({ kind: 'lesson', id: order[1] });
