@@ -43,7 +43,7 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 
 **Promotional text** (170)
 
-> Play the opening of the Moonlight Sonata tonight. You take the bass, one key at a time, and Keyward plays the rest and waits for you.
+> Play the opening of the Moonlight Sonata tonight, on whatever piano you have. You take the bass, one key at a time, and Keyward plays the rest and waits for you.
 
 **Keywords** (100, separated by commas, with no words repeated from the name or subtitle)
 
@@ -55,7 +55,7 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 
 > Play the opening of the Moonlight Sonata tonight, on your own piano or on the screen. You take the bass, one key at a time, and Keyward plays the rest and waits where you wait. Phrase by phrase more of it becomes yours, until the app has nothing left to play.
 >
-> Keyward is a piano teacher for the music stand. Connect a digital piano by cable or Bluetooth MIDI and it follows every key you play, while your hands stay on the piano and your eyes on the music.
+> Keyward is a piano teacher for the music stand, and it works with the piano you have. It listens to an upright or a grand and plays along in tune with it. A digital piano or keyboard of any maker it follows key by key, over a cable or Bluetooth. Your hands stay on the piano and your eyes on the music.
 >
 > A PIECE YOU CHOOSE
 > After your first tune you pick a piece, and every session opens with it until you have learned it. The songbook has the opening of the Moonlight Sonata, the part of Für Elise that everyone knows, the opening of Clair de lune, all of Chopin's Prelude in E minor, the tunes everyone can hum from The Entertainer and the Turkish March, and more. The longer ones come in parts you learn one at a time, and some famous openings take one sitting.
@@ -76,7 +76,7 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > Once a piece is learned, bring its tune out over the other hand, shape its phrases and play it by heart. The app shows how strongly you played each hand and says where to change it.
 >
 > YOUR HANDS STAY ON THE KEYS
-> The top key of the piano means go on and the bottom key means again. The pedals and Bluetooth page turners work too. A question about a note is answered by playing it.
+> On a connected piano the top key means go on and the bottom key means again. The pedals and Bluetooth page turners work too. A question about a note is answered by playing it.
 >
 > A SESSION FOR TODAY
 > One button starts it. Your own piece comes first, and then a lesson or an exercise for the time you have. If you are called away, it picks up where you stopped. If you were away for weeks, it welcomes you back with your piece, a step easier than you left it.
@@ -88,7 +88,7 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > Note reading with spaced review, rhythm, playing by ear, sight reading, scales and arpeggios, and chords from symbols. Each opens once a lesson has prepared you for it.
 >
 > WHAT YOU NEED
-> A digital piano or keyboard with USB or Bluetooth MIDI, of any size. The app can play on the piano itself, as firmly as you do. Without MIDI it can listen through the microphone, or you can play on the screen. Through the microphone the app teaches but does not play along, because it would hear itself.
+> Any piano. An upright, a grand or an old electric piano is heard through the iPad's microphone, even when it is well out of tune. A digital piano or keyboard with USB or Bluetooth MIDI is followed exactly, and the app can play on the piano itself, as firmly as you do. Sixty one keys are enough for the whole course, and a keyboard with no sound of its own can sound from the iPad. Hearing your own playing back, shaping by touch and running the app from the keys need a piano that is connected. No piano yet? Play on the screen.
 >
 > PRIVATE
 > No account, no advertising, no tracking. Your progress and your music stay on your iPad.
@@ -97,7 +97,9 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 
 > No account or sign in is needed, and the app works without an internet connection.
 >
-> The app is meant to be used with a digital piano connected over MIDI, by USB cable or Bluetooth. Without one, every part of it can be reviewed with the keys on the screen. On first launch there is one large key. Tap it about sixteen times and it becomes a short piece of music, or tap Skip. Then choose No, this is new, and on the Connect your piano page tap Play on the screen for now. The first lesson opens by itself. The connection is under Settings, Your piano. The microphone option listens to an acoustic piano and asks for permission only when chosen.
+> The app is meant to be used at a piano, a digital one connected over MIDI by USB cable or Bluetooth, or an acoustic one heard through the microphone. Without a piano, the whole course can be reviewed with the keys on the screen. On first launch there is one large key. Tap it about sixteen times and it becomes a short piece of music, or tap Skip. Then choose No, this is new, and on the page What will you play on? choose No piano yet. The first lesson opens by itself. The connection is under Settings, Your piano.
+>
+> The microphone is used only to work out which notes are played on an acoustic piano. The app asks for permission only when the learner chooses that way of playing. The sound is worked on as it arrives, on the iPad, and is never recorded or sent anywhere.
 >
 > All music in the app is traditional, in the public domain, or written for the app. Under Pieces, Open your own music, a learner can open a sheet music file of their own (MusicXML or MIDI) with the system's file picker. The app offers no music to download and has no way to search for or share any. A file is read on the iPad and goes nowhere else.
 >
@@ -115,9 +117,9 @@ For the update's "What's New in This Version" field.
 >
 > The app plays more like a pianist. The pedal lets the harmony ring, and it plays as softly or as firmly as you do.
 >
-> A calmer page. The music is larger, finger numbers keep clear of the notes, and Today is about one thing, your piece.
+> Your piano, whichever it is. Stand the iPad on an upright or a grand and the app hears what you play, plays along, and tunes itself to your piano. Digital pianos and keyboards of every maker work too, down to a small one with no sound of its own, and Settings has help for each kind.
 >
-> Playing along with the app needs a piano connected by cable or Bluetooth, or the keys on the screen.
+> A calmer page. The music is larger, finger numbers keep clear of the notes, and Today is about one thing, your piece.
 
 ## What's new in 1.2
 

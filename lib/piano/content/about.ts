@@ -28,7 +28,7 @@ export const PRIVACY: AboutSection[] = [
   {
     heading: 'The microphone',
     text:
-      'If you choose to have the app listen to your piano through the microphone, it uses the sound to work out which notes you play. The sound is worked on as it arrives, and it is never recorded, kept or sent anywhere. The iPad asks your permission first, and you can turn it off again in the iPad’s Settings.',
+      'If you choose to have the app listen to your piano through the microphone, it uses the sound to work out which notes you play. From then on it listens while the app is open, until you stop it in the app’s Settings or connect a piano another way. The sound is worked on as it arrives, and it is never recorded, kept or sent anywhere. What the app remembers is how your piano is tuned. The iPad asks your permission first, and you can take it back at any time in the iPad’s own Settings.',
   },
   {
     heading: 'Bluetooth and MIDI',

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CREDITS, LICENCES_PATH, PRIVACY, PRIVACY_INTRO, PRIVACY_UPDATED, type AboutSection } from '@/lib/piano/content/about';
+import { PIANO_HELP } from '@/lib/piano/content/help';
 import { Button, Prose } from './ui';
 
 function Sections({ sections }: { sections: AboutSection[] }) {
@@ -38,6 +39,11 @@ export function PrivacyText() {
       </div>
     </div>
   );
+}
+
+/** Help with a piano of any kind, as shown where the piano is connected and on the support page. */
+export function PianoHelp() {
+  return <Sections sections={PIANO_HELP} />;
 }
 
 /** Credit for the work of others the app contains, with the full licence texts a tap away. */

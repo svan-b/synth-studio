@@ -24,14 +24,18 @@ On a Mac with an Apple chip you can also choose **My Mac (Designed for iPad)** a
 
 ## Using it
 
-Plug the piano's USB TO HOST socket into the iPad and open the app. It finds the piano by itself. A cable is the surest link and has the least delay.
+Plug the piano's USB TO HOST socket into the iPad and open the app. It finds the piano by itself, whoever made it. A cable is the surest link and has the least delay.
+
+An acoustic piano needs no cable. Stand the iPad on it and choose **An acoustic piano** in setup, or **Listen through the microphone** in Settings. Two keys tell the app how the piano is tuned. After that it hears you, plays along in tune with your piano, and listens again each time you open it.
+
+Settings, Your piano, has **Help with your piano**, for every kind of piano and what can get in its way.
 
 ### Bluetooth
 
-A piano such as the Yamaha P-525 has two separate Bluetooth links, and they are easy to mix up.
+Many digital pianos have two separate Bluetooth links, and they are easy to mix up. On a Yamaha P-525 they are called P-525 MIDI and P-525 AUDIO.
 
-- **Bluetooth MIDI** carries the keys. This is the one the app needs. It is joined inside the app: Settings, **Pair a Bluetooth piano**, then choose the entry that ends in MIDI, such as P-525 MIDI. Bluetooth has to be switched on at the piano first. This link never appears in the iPad's own Settings.
-- **Bluetooth audio** carries sound from the iPad to the piano's speakers. This is what the iPad's own Settings shows, as P-525 AUDIO. The app does not need it, and it makes the iPad's sound arrive late, so the click lags behind your hands. If the app says the iPad's sound is going over Bluetooth, switch that link off in the iPad's Settings.
+- **Bluetooth MIDI** carries the keys. This is the one the app needs. It is joined inside the app: Settings, **Pair a Bluetooth piano**, then choose the entry that has MIDI in its name. Bluetooth has to be switched on at the piano first. This link never appears in the iPad's own Settings.
+- **Bluetooth audio** carries sound from the iPad to the piano's speakers. This is what the iPad's own Settings shows. The app does not need it, and it makes the iPad's sound arrive late, so the click lags behind your hands. If the app says the iPad's sound is going over Bluetooth, switch that link off in the iPad's Settings.
 
 If the piano is connected by cable and by Bluetooth at the same time, the app uses the cable and says so in Settings. Each key is heard once and each demonstration note is played once.
 

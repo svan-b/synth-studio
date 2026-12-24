@@ -54,7 +54,7 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Keyward can listen to your piano through the microphone when the piano is not connected by cable.</string>
+	<string>Keyward listens to your piano through the microphone, so that it can follow the notes you play. The sound is not recorded.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Keyward uses Bluetooth to connect to a piano that has Bluetooth MIDI.</string>
 	<key>UTImportedTypeDeclarations</key>
