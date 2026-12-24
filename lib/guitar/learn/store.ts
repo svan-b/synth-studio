@@ -42,6 +42,8 @@ export interface Profile {
   twentyIn?: number;
   /** False until they have been asked when and for how long they mean to play, which is after the first session. Left out for anyone who was asked before that. */
   planAsked?: boolean;
+  /** The version whose news they have seen. Whoever starts with this one has nothing to be told. */
+  news?: string;
   /** Until this day, as YYYY-MM-DD, Today does not offer songs to choose from: the learner said not now. */
   songOfferFrom?: string;
 }
@@ -60,8 +62,10 @@ export interface Settings {
   bigText: boolean;
   /** Text size, chosen from where the learner sits: 0 standard, 1 large, 2 largest. */
   textSize?: 0 | 1 | 2;
-  /** Read the coach's words aloud. */
+  /** The teacher's voice reads out what to do and how it went. */
   speak?: boolean;
+  /** The voice names each chord a beat ahead, while the band plays. */
+  callChords?: boolean;
   /** A reminder at the time to play, inside the iPad app. */
   reminder: boolean;
   /** The band that plays along, 0 to 1. */
@@ -250,7 +254,10 @@ interface State {
   resetAll: () => void;
 }
 
-const defaultProfile: Profile = { onboarded: false, experience: 'new', minutes: 15, startedOn: dayKey(), playAt: null, guitarOut: true };
+/** The version that has something new to tell of. */
+export const NEWS = '2.0';
+
+const defaultProfile: Profile = { onboarded: false, experience: 'new', minutes: 15, startedOn: dayKey(), playAt: null, guitarOut: true, news: NEWS };
 
 const defaultSettings: Settings = {
   theme: 'auto',
@@ -262,12 +269,18 @@ const defaultSettings: Settings = {
   bigText: false,
   // Read from a chair with a guitar on the lap, so it starts a size up. The welcome screens ask.
   textSize: 1,
-  speak: false,
+  // Eyes are wanted on the hands. The first pages say so, with a button beside them to turn it off.
+  speak: true,
   reminder: false,
   bandVolume: 0.8,
   guide: true,
   tune: true,
 };
+
+/** Settings from a saved copy. The voice was off, or not there at all, before it had recordings of its own, and it stays off until it is asked for. */
+function settingsFrom(saved: Partial<Settings> | undefined | null, usual: Settings): Settings {
+  return saved ? { ...usual, ...saved, speak: saved.speak === true } : usual;
+}
 
 /** The text size in use: the chosen one, or what the older setting meant. */
 export function textSizeOf(settings: Settings): 0 | 1 | 2 {
@@ -624,7 +637,7 @@ export const useGuitar = create<State>()(
           ...eveningsOf(data),
           profile: { ...defaultProfile, ...data.profile },
           // How this iPad hears and reminds belongs to this iPad, not to the one the backup came from.
-          settings: { ...defaultSettings, ...(data.settings ?? {}), latencyMs: here.latencyMs, reminder: here.reminder },
+          settings: { ...settingsFrom(data.settings, defaultSettings), latencyMs: here.latencyMs, reminder: here.reminder },
           lessons: lessonsBefore(record(data.lessons)),
           shapes: shapesFrom(data),
           songs: songsFrom(only(record(data.songs), hasSong)),
@@ -680,8 +693,8 @@ export const useGuitar = create<State>()(
         return {
           ...current,
           ...old,
-          profile: { ...current.profile, ...(old.profile ?? {}) },
-          settings: { ...current.settings, ...(old.settings ?? {}) },
+          profile: { ...current.profile, ...(old.profile ?? {}), ...(old.profile && !old.profile.news ? { news: '1' } : null) },
+          settings: settingsFrom(old.settings, current.settings),
           lessons: lessonsBefore(record(old.lessons)),
           shapes: shapesFrom(old),
           songs: songsFrom(old.songs),

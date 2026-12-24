@@ -10,7 +10,7 @@
  */
 
 import type { SongFeel, SongPart } from '../content/types';
-import type { Score, Step } from '../music/score';
+import { callsFor, type Score, type Step } from '../music/score';
 import { shapeNoteOn } from '../music/chords';
 import type { StringNo } from '../music/theory';
 import { listener } from '../input/listen';
@@ -52,6 +52,10 @@ function example(play: (finished: () => void) => number | void): () => void {
     finish();
   };
 }
+
+/** Seconds of a chime worth hearing. Its last ring may be talked over. */
+const CHIME = 0.75;
+let chimed = -Infinity;
 
 /** The same, for something longer than an example that ends in its own time, such as a record: `play` is given what to call when it has finished. */
 export function hold(play: (finished: () => void) => void): () => void {
@@ -139,7 +143,13 @@ export const instrument = {
 
   chime(): void {
     guitar.chime();
-    listener.suppress(guitar.now() + 0.9);
+    chimed = guitar.now();
+    listener.suppress(chimed + 0.9);
+  },
+
+  /** Seconds until the last chime has been heard out, for whatever would cut it short. */
+  chimeLeft(): number {
+    return Math.max(0, Math.min(CHIME, chimed + CHIME - guitar.now()));
   },
 
   stop(): void {
@@ -352,6 +362,8 @@ export function playAlong(
     onStep?: (index: number) => void;
     onPulse?: (n: number, accent: boolean, countIn: boolean) => void;
     onDone?: () => void;
+    /** Name a chord aloud at a time, a beat or two before it comes. */
+    call?: (symbol: string, when: number) => void;
   } = {},
 ): () => void {
   const bpm = opts.bpm ?? score.tempo;
@@ -402,6 +414,7 @@ export function playAlong(
       },
     });
   }
+  if (opts.call) for (const c of callsFor(score, spb)) events.push({ beat: c.beat, run: (when) => opts.call?.(c.symbol, when) });
   if (guide) for (const c of score.chucks ?? []) events.push({ beat: lean(c.start), run: (when) => void playChuck(c, when, 0.66) });
   // The guitar lands on the last chord with the band.
   const last = score.steps.filter((st) => st.strum).pop()?.strum;

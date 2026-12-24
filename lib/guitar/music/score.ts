@@ -49,7 +49,7 @@
  */
 
 import { fullShape, hasShape, parseChord, playedStrings, shapeFor, shapeMark, shapeNoteOn, type Shape } from './chords';
-import { changeWords } from './hand';
+import { changeWords, landingWords } from './hand';
 import {
   DUR_BEATS,
   OPEN_MIDI,
@@ -586,6 +586,30 @@ export function heldAt(score: Score, beat: number): { now: ChordMark | null; nex
   return { now, next };
 }
 
+/** How long before a chord its name has to be said, in seconds, to be heard and still leave time to move. */
+const CALL_AHEAD_S = 0.7;
+
+/**
+ * Where to call out each chord ahead of its change, as somebody at a dance
+ * calls the next figure: on a beat, one beat before it or two when they go by
+ * quickly. Where the chords come so close together that the name of the next
+ * would fall on top of the last one, it is left out. In beats of the score,
+ * the first of them before it begins.
+ */
+export function callsFor(score: Score, secondsPerBeat: number): Array<{ symbol: string; beat: number }> {
+  const pulse = pulseBeats(score.time);
+  const ahead = pulse * Math.max(1, Math.ceil((CALL_AHEAD_S / secondsPerBeat - EPS) / pulse));
+  const out: Array<{ symbol: string; beat: number }> = [];
+  let last: ChordMark | null = null;
+  for (const c of score.chords) {
+    if (last && last.symbol === c.symbol) continue;
+    const beat = c.start - ahead;
+    if (!last || beat >= last.start + pulse / 2 - EPS) out.push({ symbol: c.symbol, beat });
+    last = c;
+  }
+  return out;
+}
+
 export function parseScore(src: ScoreSource): Score {
   const time = src.time ?? [4, 4];
   const tempo = src.tempo ?? 80;
@@ -838,6 +862,13 @@ export function changesIn(score: Score): Array<{ from: string; to: string; count
 /** What links two chords for the hand: fingers that stay, a shape that moves over, a finger that slides. Said plainly, or null. */
 export function changeTip(from: string, to: string): string | null {
   return changeWords(shapeFor(from), shapeFor(to));
+}
+
+/** What to tell somebody about to practise a change: what links the two chords, or which finger to aim with. */
+export function changeAdvice(from: string, to: string, variants?: Record<string, string>): string {
+  const a = shapeFor(from, variants?.[from]);
+  const b = shapeFor(to, variants?.[to]);
+  return changeWords(a, b) ?? landingWords(b) ?? landingWords(a) ?? 'Look at the next shape before you move, then move all the fingers at once.';
 }
 
 /** Every string a strum touches, for drawing which strings to hit. */

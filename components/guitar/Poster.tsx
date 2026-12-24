@@ -69,7 +69,7 @@ export function SplitPage({ songId, title, text, children }: { songId: string; t
           <PosterTitle as="h2" max={5.6}>
             {title}
           </PosterTitle>
-          {text && <div className="mt-5 text-[1.25rem] font-medium leading-snug portrait:mt-3">{text}</div>}
+          {text && <div className="mt-5 text-balance text-[1.25rem] font-medium leading-snug portrait:mt-3">{text}</div>}
         </div>
         <div className="shrink-0 landscape:h-[42%] portrait:w-[34%]">
           <SleeveArt song={songId} print />

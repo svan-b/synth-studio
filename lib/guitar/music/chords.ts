@@ -72,9 +72,10 @@ export function chordPitchClasses(symbol: string): number[] {
 /** How to say a chord's name: "E minor", "A seven", "D". */
 export function sayChord(symbol: string): string {
   const c = parseChord(symbol);
-  const root = symbol.match(/^[A-G](#|b)?/)![0].replace('#', ' sharp').replace(/^([A-G])b$/, '$1 flat');
+  const letter = (s: string) => s.replace('#', ' sharp').replace(/^([A-G])b$/, '$1 flat');
+  const root = letter(symbol.match(/^[A-G](#|b)?/)![0]);
   const q = c.quality === '' ? '' : ` ${QUALITY_WORDS[c.quality]}`;
-  const bass = c.bass !== null ? ` over ${symbol.split('/')[1]}` : '';
+  const bass = c.bass !== null ? ` over ${letter(symbol.split('/')[1])}` : '';
   return `${root}${q}${bass}`;
 }
 

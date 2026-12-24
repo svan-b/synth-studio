@@ -12,6 +12,11 @@ export interface Credit {
 
 export const CREDITS: Credit[] = [
   {
+    what: 'The voice',
+    who: 'Made ahead of time with Kokoro, an open speech model by hexgrad, huggingface.co/hexgrad/Kokoro-82M. It is not the voice of a real person.',
+    terms: 'Apache License 2.0',
+  },
+  {
     what: 'The drums',
     who: 'DRSKit 2.1 by DrumGizmo.org and DRSDrums, drumgizmo.org. The sounds were mixed down, trimmed, evened in level and made smaller for this app.',
     terms: 'Creative Commons Attribution 4.0, creativecommons.org/licenses/by/4.0',

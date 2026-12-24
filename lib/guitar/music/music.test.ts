@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EASY, SHAPES, anchorFingers, chordPitchClasses, easyShape, fingerCount, fingersMoving, fretSpan, hasBookShape, hasShape, parseChord, playedStrings, sayChord, setHeld, shapeFor, shapeMidis, shapesOf } from './chords';
-import { ONE_A_BAR, bassStrings, changeRoom, changeSteps, changeTip, changesIn, heldAt, isSlurred, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
+import { ONE_A_BAR, bassStrings, callsFor, changeRoom, changeSteps, changeTip, changesIn, heldAt, isSlurred, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
 import { OPEN_MIDI, firstPosition, nearestString, noteName, parseNote, pitchClass } from './theory';
 
 describe('the guitar', () => {
@@ -495,5 +495,23 @@ describe('strumming less, and room to move', () => {
     const cut = sliceScore(makeRoom(every('A | D | E7 | A'), () => 2), 1, 2);
     expect(Array.from(movesIn(cut, 0).values())[0]).toBe('E7');
     expect(movesIn(cut, 1).size).toBe(0);
+  });
+});
+
+describe('chords called out ahead', () => {
+  const calls = (chart: string, bpm: number, time?: [number, number]) => callsFor(parseScore({ time, chart, strum: 'D.D.D.D.' }), 60 / bpm).map((c) => `${c.symbol} ${c.beat}`);
+
+  it('come a beat before each change, and before the first', () => {
+    expect(calls('G | G | C | D', 80)).toEqual(['G -1', 'C 7', 'D 11']);
+  });
+
+  it('come two beats ahead where one would leave no time to move', () => {
+    expect(calls('G | C', 120)).toEqual(['G -2', 'C 2']);
+  });
+
+  it('are left out where the next would fall on top of the last', () => {
+    // Two chords in a bar, two beats each: at an easy speed there is room between them, at a quick one there is not.
+    expect(calls('G . C . | D', 70)).toEqual(['G -1', 'C 1', 'D 3']);
+    expect(calls('G . C . | D', 130)).toEqual(['G -2']);
   });
 });

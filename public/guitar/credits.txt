@@ -30,6 +30,14 @@ Bass from the FluidR3 GM SoundFont by Frank Wen, used under the MIT licence:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+THE VOICE (public/guitar/voice)
+
+Made ahead of time with Kokoro 82M, an open speech model by hexgrad, used
+under the Apache License 2.0. It is not the voice of a real person, and nothing
+of the model itself is in the app.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://www.apache.org/licenses/LICENSE-2.0
+
 THE APPLAUSE (public/guitar/applause.mp3 and ovation.mp3)
 
 Mixed for this app from recordings of real audiences, all given to the public

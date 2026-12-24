@@ -4,22 +4,24 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
+import { readyToSay, whenQuiet } from '@/lib/guitar/audio/speech';
 import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songBacking, songFit, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { lessonLines } from '@/lib/guitar/content/spoken';
 import type { Music, Step } from '@/lib/guitar/content/types';
 import { Follower, notAttempted, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
-import { ACROSS, diagnose, slurWord, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
+import { ACROSS, diagnose, inWords, slurWord } from '@/lib/guitar/learn/coach';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { CONCERT_SONGS, billChoices, billOf } from '@/lib/guitar/learn/concert';
 import { bandStart, bandWords } from '@/lib/guitar/learn/songbook';
 import { setTeaching, useGuitar } from '@/lib/guitar/learn/store';
 import { isSmall, playedStrings, sayChord, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
-import { chordsUsed, parseScore, type StrumWay } from '@/lib/guitar/music/score';
+import { changeAdvice, chordsUsed, parseScore, type StrumWay } from '@/lib/guitar/music/score';
 import { OPEN_MIDI, STRING_NAME, noteLetter, noteName, sayLetter, type StringNo } from '@/lib/guitar/music/theory';
 import { dayWords } from './Bill';
 import { ChordDiagram, type StringMark } from './ChordDiagram';
 import FigureView, { StringsFigure } from './Figures';
-import { HandChanges, changeAdvice } from './Hand';
-import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, useToday, useWakeLock, weighRun } from './hooks';
+import { HandChanges } from './Hand';
+import { readingMs, useHears, useListenStatus, useListening, usePracticeTimer, useShapes, useToday, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
 import { ConcertPlan } from './Concert';
@@ -27,7 +29,7 @@ import JamRoom from './JamRoom';
 import { Players, stageFor, useStage } from './Players';
 import { soloLook, SoloStep } from './Solo';
 import { Sleeve } from './Sleeve';
-import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
+import { ActionBar, Said, StageMessage, VoiceButton, useFocus, useSpoken, type PrimaryAction, type Spoken } from './Stage';
 import Tuner from './Tuner';
 import { Button, Icon, IconButton, Pill, Prose, Scroll } from './ui';
 
@@ -51,7 +53,12 @@ function Why({ text }: { text: string }) {
         Why it is taught this way
         <span className="ml-auto text-base">{open ? 'Hide' : 'Show'}</span>
       </button>
-      {open && <p className="px-4 pb-4 text-[1.2rem] leading-relaxed text-os-muted">{text}</p>}
+      {open && (
+        <p className="px-4 pb-4 text-[1.2rem] leading-relaxed text-os-muted">
+          <Said line={text} />
+          {text}
+        </p>
+      )}
     </div>
   );
 }
@@ -91,7 +98,7 @@ function MicStart({ start }: { start: () => void }) {
 }
 
 /** A page to read: words on one side, a picture on the other where there is one. */
-function TextStep({ title, children, figure, roomy = false, primary, skip, extras, say }: { title?: string; children: ReactNode; figure?: ReactNode; /** The picture is what this page is about, and has the larger half. */ roomy?: boolean; primary: PrimaryAction | null; skip?: { label: string; onClick: () => void } | null; extras?: Array<{ label: string; onClick: () => void; icon?: ReactNode }>; say?: string }) {
+function TextStep({ title, children, figure, roomy = false, primary, skip, extras, say }: { title?: string; children: ReactNode; figure?: ReactNode; /** The picture is what this page is about, and has the larger half. */ roomy?: boolean; primary: PrimaryAction | null; skip?: { label: string; onClick: () => void } | null; extras?: Array<{ label: string; onClick: () => void; icon?: ReactNode }>; say?: Spoken }) {
   const back = useBack();
   useSpoken(say);
   return (
@@ -114,7 +121,7 @@ function TextStep({ title, children, figure, roomy = false, primary, skip, extra
 
 function SayStep({ step, onNext }: { step: StepOf<'say'>; onNext: () => void }) {
   return (
-    <TextStep title={step.title} primary={{ label: 'Continue', onClick: onNext }} figure={step.figure ? <FigureView figure={step.figure} large /> : undefined} roomy={step.figure?.kind === 'chord' || step.figure?.kind === 'chords'} say={`${step.title ? `${step.title}. ` : ''}${step.text}`}>
+    <TextStep title={step.title} primary={{ label: 'Continue', onClick: onNext }} figure={step.figure ? <FigureView figure={step.figure} large /> : undefined} roomy={step.figure?.kind === 'chord' || step.figure?.kind === 'chords'} say={[step.title, step.text]}>
       <Prose text={step.text} className="os-say" />
       {step.why && <Why text={step.why} />}
     </TextStep>
@@ -123,7 +130,7 @@ function SayStep({ step, onNext }: { step: StepOf<'say'>; onNext: () => void }) 
 
 function CheckStep({ step, onNext }: { step: StepOf<'check'>; onNext: () => void }) {
   return (
-    <TextStep title={step.title} primary={{ label: 'I am set', onClick: onNext }} say={`${step.title ? `${step.title}. ` : ''}${step.text ?? ''} ${step.items.join(' ')}`}>
+    <TextStep title={step.title} primary={{ label: 'I am set', onClick: onNext }} say={[step.title, step.text, ...step.items]}>
       {step.text && <Prose text={step.text} className="os-say mb-4" />}
       <ul className="space-y-2.5 landscape:space-y-2">
         {step.items.map((item, i) => (
@@ -195,12 +202,8 @@ function ListenStep({ step, onNext }: { step: StepOf<'listen'>; onNext: () => vo
 }
 
 function describe(result: FollowResult): string {
-  if (result.mode === 'wait') {
-    if (result.clean) return result.totalSteps === 1 ? 'That is the one.' : result.kind === 'strum' ? 'Every chord right the first time.' : 'Every note right the first time.';
-    if (result.totalSteps === 1) return result.accuracy > 0 ? 'You found it on a later try.' : 'Not quite yet.';
-    return `${waitSummary(result)}.`;
-  }
-  return `${tempoSummary(result)}.`;
+  if (result.mode === 'wait' && result.totalSteps === 1) return result.clean ? 'That is the one.' : result.accuracy > 0 ? 'You found it on a later try.' : 'Not quite yet.';
+  return inWords(result);
 }
 
 /** The strum a lesson's music shows above it, for music that has one. */
@@ -396,7 +399,7 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
       <div className="flex shrink-0 items-end pr-7">
         <div className="min-w-0 flex-1 self-start">
           <StageMessage
-            text={stage === 'after' ? `That was **${song.title}**, start to finish, with a band.` : step.text}
+            text={stage === 'after' ? `**${song.title}**, start to finish, with a band.` : step.text}
             sub={stage === 'after' ? 'If you lost your place and came back in, that counts too. It is what players do.' : `${part} Nobody is listening now.`}
             tone={stage === 'after' ? 'ok' : undefined}
           />
@@ -475,6 +478,7 @@ function ConcertStep({ step, onOpen, onNext }: { step: StepOf<'concert'>; onOpen
       <StageMessage
         text={set ? (step.after ?? 'It has a date now.') : step.text}
         sub={set ? `${dayWords(concert.on, concert.at)}.` : enough ? undefined : 'Once there are three songs you are happy with, you will find this on the Today page.'}
+        say={set ? (step.after ?? 'It has a date now.') : undefined}
         tone={set ? 'ok' : undefined}
       />
       <div className="flex min-h-0 flex-1 items-center justify-center px-7">
@@ -508,6 +512,7 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
   const strings = useMemo(() => playedStrings(shape), [shape]);
   const score = useMemo(() => parseScore({ line: strings.map((s) => `${noteName(shapeNoteOn(shape, s) as number)}q@${s}`).join(' '), time: [strings.length, 4] as [number, number], tempo: 60 }), [shape, strings]);
   const { status, start, ask } = useListening(true);
+  const hears = useHears(status);
   const [marks, setMarks] = useState<Partial<Record<StringNo, StringMark>>>({});
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState<string | null>(null);
@@ -518,7 +523,7 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
   triesRef.current = tries;
 
   useEffect(() => {
-    if (status.state !== 'listening') return;
+    if (!hears) return;
     setMarks({ [strings[0]]: 'now' });
     setIndex(0);
     setNote(null);
@@ -568,7 +573,7 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
       off();
       f.stop();
     };
-  }, [run, score, shape, status.state, strings]);
+  }, [hears, run, score, shape, strings]);
 
   const message = result === 'all' ? `Every string rang. That is a clean ${sayChord(step.chord)}.` : result === 'some' ? 'Done. The red strings needed another try. They will ring more easily each day.' : (note ?? step.text);
   return (
@@ -619,10 +624,11 @@ function FindStep({ step, onNext, onPass }: { step: StepOf<'find'>; onNext: () =
   const [at, setAt] = useState(0);
   const [done, setDone] = useState(false);
   const { status, start, ask } = useListening(true);
+  const hears = useHears(status);
   const [note, setNote] = useState<string | null>(null);
   const [hinted, setHinted] = useState(false);
   useEffect(() => {
-    if (status.state !== 'listening') return;
+    if (!hears) return;
     setAt(0);
     setDone(false);
     setNote(null);
@@ -647,7 +653,7 @@ function FindStep({ step, onNext, onPass }: { step: StepOf<'find'>; onNext: () =
       off();
       f.stop();
     };
-  }, [run, score, status.state]);
+  }, [hears, run, score]);
   const s = step.strings[Math.min(at, step.strings.length - 1)];
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -758,6 +764,14 @@ function EchoStep({ step, onNext, onPass }: { step: StepOf<'echo'>; onNext: () =
   );
 }
 
+const SECONDS = ['', 'one second', 'two seconds', 'three seconds', 'four seconds', 'five seconds', 'six seconds', 'seven seconds', 'eight seconds', 'nine seconds'];
+
+/** How long a change takes, as it is said aloud. */
+export function secondsSaid(s: number): string {
+  if (s < 0.75) return 'Less than a second for each change.';
+  return Math.round(s) < SECONDS.length ? `About ${SECONDS[Math.round(s)]} for each change.` : 'About ten seconds for each change, or a little more.';
+}
+
 /** Back and forth between two chords, one strum each, with how quick the changes were. */
 function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext: () => void; onPass: () => void }) {
   const passed = useRef(onPass);
@@ -770,12 +784,14 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
   }, [shapes, step.from, step.to, step.times, step.variants]);
   const [run, setRun] = useState(0);
   const [current, setCurrent] = useState(0);
+  const [took, setTook] = useState(0);
   const [verdict, setVerdict] = useState<string | null>(null);
   const { status, start, ask } = useListening(true);
+  const hears = useHears(status);
   const [note, setNote] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
   useEffect(() => {
-    if (status.state !== 'listening') return;
+    if (!hears) return;
     setCurrent(0);
     setVerdict(null);
     setNote(null);
@@ -795,6 +811,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
         useGuitar.getState().noteHands(ev.result.changes);
         passed.current();
         instrument.chime();
+        setTook(avg);
         setVerdict(avg > 0 ? `Your changes took about ${avg.toFixed(1)} seconds each, the quickest ${best.toFixed(1)}. With practice they shrink toward a single beat.` : 'Done.');
       }
     });
@@ -803,7 +820,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
       off();
       f.stop();
     };
-  }, [run, score, status.state]);
+  }, [hears, run, score]);
   const now = current % 2 === 0 ? step.from : step.to;
   // A chord asked for in a shape by name is held that way here. Any other is theirs to choose.
   const free = [step.from, step.to].filter((c) => !step.variants?.[c] && hasChoice(c));
@@ -812,6 +829,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
       <StageMessage
         text={verdict ?? note ?? step.text}
         sub={verdict || note || /finger/i.test(step.text) ? null : changeAdvice(step.from, step.to, step.variants)}
+        say={verdict && took > 0 ? [secondsSaid(took), 'With practice they shrink toward a single beat.'] : undefined}
         tone={verdict ? 'ok' : note ? 'hint' : undefined}
         right={
           !verdict ? (
@@ -860,10 +878,13 @@ function QuizStep({ step, onNext }: { step: StepOf<'quiz'>; onNext: () => void }
     stopHear.current = () => {
       cancelled = true;
     };
-    void guitar.unlock().then(() => {
-      if (cancelled) return;
-      stopHear.current = playScore(hear, {});
-    });
+    void guitar
+      .unlock()
+      .then(() => whenQuiet())
+      .then(() => {
+        if (cancelled) return;
+        stopHear.current = playScore(hear, {});
+      });
   }, [hear]);
   useEffect(() => {
     if (!hear) return;
@@ -883,7 +904,7 @@ function QuizStep({ step, onNext }: { step: StepOf<'quiz'>; onNext: () => void }
       primary={picked === null ? null : { label: 'Continue', onClick: onNext, auto: right ? 4 : undefined }}
       extras={hear ? [{ label: 'Hear it', onClick: play, icon: <Icon.Ear size={20} /> }] : undefined}
       figure={step.figure ? <FigureView figure={step.figure} large /> : undefined}
-      say={step.question}
+      say={picked === null ? step.question : [right ? 'Right.' : null, step.explain]}
     >
       <div className="space-y-3">
         {step.choices.map((c, i) => {
@@ -944,6 +965,11 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
   // The microphone is held for the whole lesson, not opened and closed at each step. It still steps aside for every example.
   useListening(true);
   usePracticeTimer((seconds, first) => logPractice(seconds, 0, first ? 1 : 0));
+  // With the voice on, the lesson's lines are made ready while the first is being said.
+  const speaks = useGuitar((s) => s.settings.speak === true);
+  useEffect(() => {
+    if (speaks) readyToSay(lessonLines(lesson));
+  }, [lesson, speaks]);
   const step = lesson.steps[index];
   const goTo = useCallback(
     (i: number) => {
@@ -1000,6 +1026,7 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
     body = (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
+          <Said line={['A good place to stop.', 'That is a part of this lesson, and enough of it for one day. The rest comes next time, from right here.']} />
           <h2 className="os-fade-up os-title text-[3.4rem] leading-tight">A good place to stop</h2>
           <p className="os-say os-fade-up max-w-2xl">That is a part of this lesson, and enough of it for one day. The rest comes next time, from right here.</p>
         </div>
@@ -1011,6 +1038,7 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
     const chords = [...(lesson.small ?? []), ...(lesson.chords ?? [])];
     body = (
       <div className="flex h-full min-h-0 flex-col">
+        <Said line={known ? null : ['Lesson done.', songs.length === 0 ? null : songs.length === 1 ? 'A new song has joined your songs.' : 'New songs have joined your songs.']} />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
           <div className="os-pop flex h-24 w-24 items-center justify-center rounded-full bg-os-ok text-white">
             <Icon.Check size={54} />
@@ -1097,6 +1125,7 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
             ))}
           </nav>
         </div>
+        <VoiceButton />
       </header>
       <BackContext.Provider value={back}>
         <div className="min-h-0 flex-1">{body}</div>

@@ -13,6 +13,7 @@ import { milestones } from '@/lib/guitar/learn/milestones';
 import { DRILL_LABEL, DRILL_LESSON, planDay, planMinutes, sessionLeft, type Block, type DrillKind } from '@/lib/guitar/learn/planner';
 import { ERAS, eraLabel } from '@/lib/guitar/learn/songbook';
 import { canSpeak, speak, stopSpeaking } from '@/lib/guitar/audio/speech';
+import { SAMPLE } from '@/lib/guitar/content/spoken';
 import { pairOf } from '@/lib/guitar/learn/hands';
 import { shapeWay, type ShapeWay } from '@/lib/guitar/learn/shapes';
 import { isSmall } from '@/lib/guitar/music/chords';
@@ -375,7 +376,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
               value={settings.speak === true}
               onChange={(v) => {
                 setSettings({ speak: v });
-                if (v) speak('This is how the app sounds when it reads to you.');
+                if (v) speak(SAMPLE);
                 else stopSpeaking();
               }}
             />

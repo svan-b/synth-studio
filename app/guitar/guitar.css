@@ -179,6 +179,17 @@ html:has(.os-root[data-size='2']) {
   animation: os-pulse-ring 1.6s ease-out infinite;
 }
 
+/* The voice is speaking. */
+@keyframes os-talking {
+  50% {
+    transform: scale(1.14);
+    color: rgb(var(--os-accent));
+  }
+}
+.os-talking {
+  animation: os-talking 1.1s ease-in-out infinite;
+}
+
 @keyframes os-count {
   0% {
     transform: scale(1.35);
@@ -289,6 +300,7 @@ html:has(.os-root[data-size='2']) {
   .os-fade-up,
   .os-pop,
   .os-pulse,
+  .os-talking,
   .os-count,
   .os-heard {
     animation: none;

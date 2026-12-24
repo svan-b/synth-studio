@@ -91,43 +91,43 @@ describe('what a teacher says about a change', () => {
   const say = (a: string, b: string, how?: string) => changeWords(shapeFor(a, how), shapeFor(b, how));
 
   it('names the fingers that stay', () => {
-    expect(say('C', 'Am')).toBe('Your first and second fingers stay where they are from C to Am. Only the third moves.');
-    expect(say('Em', 'E')).toBe('Your second and third fingers stay where they are from Em to E. Just add the first.');
-    expect(say('A', 'A7')).toBe('Just lift your second finger from A to A7. The rest of the hand stays where it is.');
+    expect(say('C', 'Am')).toBe('From C to Am, your first and second fingers stay where they are. Only the third moves.');
+    expect(say('Em', 'E')).toBe('From Em to E, your second and third fingers stay where they are. Just add the first.');
+    expect(say('A', 'A7')).toBe('From A to A7, just lift your second finger. The rest of the hand stays where it is.');
   });
 
   it('sees a shape that moves over whole', () => {
-    expect(say('E', 'Am')).toBe('The shape stays the same from E to Am. Move all three fingers over one string, toward the thin strings.');
+    expect(say('E', 'Am')).toBe('From E to Am, the shape stays the same. Move all three fingers over one string, toward the thin strings.');
     expect(say('Am', 'E')).toMatch(/toward the thick strings/);
   });
 
   it('sees a whole hand that slides, as shapes up the neck do', () => {
     const at = (chord: string) => shapeFor(chord, 'barre6');
-    expect(changeWords(at('G'), at('A'))).toBe('The whole hand slides up two frets from G to A, and nothing else changes. Ease off as you go, and press again when you are there.');
+    expect(changeWords(at('G'), at('A'))).toBe('From G to A, the whole hand slides up two frets, and nothing else changes. Ease off as you go, and press again when you are there.');
     expect(changeWords(at('F'), shapeFor('E'))).not.toMatch(/whole hand/);
-    expect(changeWords(shapeFor('A5', 'barre6'), shapeFor('G5', 'barre6'))).toMatch(/^The whole hand slides down two frets from A5 to G5/);
+    expect(changeWords(shapeFor('A5', 'barre6'), shapeFor('G5', 'barre6'))).toMatch(/^From A5 to G5, the whole hand slides down two frets/);
   });
 
   it('knows a finger that lies flat in both, whatever is left to it', () => {
-    expect(changeWords(shapeFor('A', 'barre6'), shapeFor('Am', 'barre6'))).toBe('Just lift your second finger from A to Am. The rest of the hand stays where it is.');
+    expect(changeWords(shapeFor('A', 'barre6'), shapeFor('Am', 'barre6'))).toBe('From A to Am, just lift your second finger. The rest of the hand stays where it is.');
     expect(changeWords(shapeFor('Am', 'barre6'), shapeFor('A', 'barre6'))).toMatch(/Just add the second\.$/);
     expect(changeWords(shapeFor('C'), shapeFor('F'))).toMatch(/leans over to lie flat across two strings/);
   });
 
   it('sees a finger that slides along its string', () => {
-    expect(say('A', 'D')).toBe('Your third finger stays on the B string from A to D. Let it slide up one fret, and the others follow.');
+    expect(say('A', 'D')).toBe('From A to D, your third finger stays on the B string. Let it slide up one fret, and the others follow.');
     expect(say('D', 'A')).toMatch(/slide down one fret/);
   });
 
   it('sees fingers that keep to their frets and cross the strings, together or alone', () => {
-    expect(say('A', 'E')).toBe('Your second and third fingers keep their shape from A to E. Move them together, two strings over, toward the thick strings.');
-    expect(say('G7', 'C')).toBe('Your second and third fingers keep their shape from G7 to C. Move them together, one string over, toward the thin strings.');
-    expect(say('G', 'D')).toBe('Your third finger stays at the third fret from G to D. It only crosses to the next string, and the others land around it.');
+    expect(say('A', 'E')).toBe('From A to E, your second and third fingers keep their shape. Move them together, two strings over, toward the thick strings.');
+    expect(say('G7', 'C')).toBe('From G7 to C, your second and third fingers keep their shape. Move them together, one string over, toward the thin strings.');
+    expect(say('G', 'D')).toBe('From G to D, your third finger stays at the third fret. It only crosses to the next string, and the others land around it.');
   });
 
   it('has words for a chord of one finger', () => {
-    expect(say('G', 'Em', 'easy')).toBe('One finger does it all from G to Em. Your third moves over to the D string.');
-    expect(say('G', 'C', 'easy')).toBe('Your third finger comes up from G to C, and the first goes down on the B string.');
+    expect(say('G', 'Em', 'easy')).toBe('From G to Em, one finger does it all. Your third moves over to the D string.');
+    expect(say('G', 'C', 'easy')).toBe('From G to C, your third finger comes up, and the first goes down on the B string.');
   });
 
   it('says nothing where nothing links the two, and then which finger to aim first', () => {
@@ -136,7 +136,7 @@ describe('what a teacher says about a change', () => {
     expect(landingWords(shapeFor('G'))).toMatch(/Aim your second finger first, for the low E string/);
     expect(landingWords(shapeFor('D'))).toBeNull();
     // Where the first finger lies flat there is no string to aim for. The shape comes first, as the lesson says.
-    expect(landingWords(shapeFor('A', 'barre6'))).toBe('Your first finger lies flat across the strings for A. Let the other three take their shape, and lay it down behind them.');
+    expect(landingWords(shapeFor('A', 'barre6'))).toBe('For A, your first finger lies flat across the strings. Let the other three take their shape, and lay it down behind them.');
     expect(landingWords(shapeFor('Am', 'barre6'))).toMatch(/the other two take their shape/);
   });
 
@@ -146,14 +146,14 @@ describe('what a teacher says about a change', () => {
       for (const b of everyShape) {
         const w = changeWords(a, b);
         if (!w) continue;
-        const stays = /^Your (.*?) fingers? stays? where/.exec(w);
+        const stays = /, your (.*?) fingers? stays? where/.exec(w);
         if (stays)
           for (const n of [1, 2, 3, 4]) {
             const said = new RegExp(`\\b${names[n]}\\b`).test(stays[1]);
             const same = STRINGS.some((_, i) => a.fingers[i] === n && b.fingers[i] === n && a.frets[i] === b.frets[i]);
             expect(said, `${a.chord} to ${b.chord}: ${w}`).toBe(same);
           }
-        const crosses = /^Your (\w+) finger stays at the (\w+) fret/.exec(w);
+        const crosses = /, your (\w+) finger stays at the (\w+) fret/.exec(w);
         if (crosses) {
           const n = names.indexOf(crosses[1]);
           const at = (s: Shape) => STRINGS.map((_, i) => i).filter((i) => s.fingers[i] === n);

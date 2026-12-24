@@ -208,18 +208,26 @@ function places(s: Shape): Map<number, { string: StringNo; fret: number }> {
   return out;
 }
 
+/** A finger named without the word: "the third", but "the little finger". */
+const alone = (n: number): string => (n === 4 ? 'little finger' : NAMES[n]);
+
 /**
  * What a teacher would say about going from one chord to another: which
  * fingers stay, or that the whole shape moves over, or which finger slides
  * along its string or keeps to its fret. Null when nothing links the two.
  */
 export function changeWords(a: Shape, b: Shape): string | null {
+  const what = linkWords(a, b);
+  return what && `From ${a.chord} to ${b.chord}, ${what}`;
+}
+
+/** The same without the names of the chords. They stand in a clause of their own, since the voice says the two apart. */
+function linkWords(a: Shape, b: Shape): string | null {
   const from = places(a);
   const to = places(b);
-  const way = `from ${a.chord} to ${b.chord}`;
-  if (to.size === 0) return from.size === 0 ? null : `Just lift your ${fingersOf(Array.from(from.keys()).sort())} ${way}.`;
+  if (to.size === 0) return from.size === 0 ? null : `just lift your ${fingersOf(Array.from(from.keys()).sort())}.`;
   const along = slidesBy(a, b);
-  if (along !== 0 && to.size > 1) return `The whole hand slides ${along > 0 ? 'up' : 'down'} ${Math.abs(along) === 1 ? 'one fret' : `${COUNTS[Math.abs(along)] ?? Math.abs(along)} frets`} ${way}, and nothing else changes. Ease off as you go, and press again when you are there.`;
+  if (along !== 0 && to.size > 1) return `the whole hand slides ${along > 0 ? 'up' : 'down'} ${Math.abs(along) === 1 ? 'one fret' : `${COUNTS[Math.abs(along)] ?? Math.abs(along)} frets`}, and nothing else changes. Ease off as you go, and press again when you are there.`;
   const stay = Array.from(new Set(anchorFingers(a, b).map((k) => k.finger))).sort();
   const move = Array.from(to.keys())
     .filter((n) => !stay.includes(n))
@@ -231,34 +239,34 @@ export function changeWords(a: Shape, b: Shape): string | null {
   const turn = stay.find((n) => flat(a, n) !== flat(b, n));
   if (turn !== undefined) {
     return flat(b, turn)
-      ? `Your ${NAMES[turn]} finger keeps its place ${way}, and leans over to lie flat across ${over(b, turn) === 2 ? 'two' : over(b, turn) === 3 ? 'three' : 'the'} strings.`
-      : `Your ${NAMES[turn]} finger keeps its place ${way}, and comes up onto its tip.`;
+      ? `your ${NAMES[turn]} finger keeps its place, and leans over to lie flat across ${over(b, turn) === 2 ? 'two' : over(b, turn) === 3 ? 'three' : 'the'} strings.`
+      : `your ${NAMES[turn]} finger keeps its place, and comes up onto its tip.`;
   }
   if (stay.length > 0) {
     const off = Array.from(from.keys())
       .filter((n) => !to.has(n))
       .sort();
-    if (move.length === 0 && off.length > 0) return `Just lift your ${fingersOf(off)} ${way}. The rest of the hand stays where it is.`;
-    const only = move.length === 1 && stay.length > 1 ? (from.has(move[0]) ? ` Only the ${NAMES[move[0]]} moves.` : ` Just add the ${NAMES[move[0]]}.`) : '';
-    if (stay.length === 1) return `Your ${NAMES[stay[0]]} finger stays where it is ${way}. Let it guide the ${move.length === 1 ? 'other' : 'others'}.`;
-    return `Your ${fingersOf(stay)} stay where they are ${way}.${only}`;
+    if (move.length === 0 && off.length > 0) return `just lift your ${fingersOf(off)}. The rest of the hand stays where it is.`;
+    const only = move.length === 1 && stay.length > 1 ? (from.has(move[0]) ? ` Only the ${alone(move[0])} moves.` : ` Just add the ${alone(move[0])}.`) : '';
+    if (stay.length === 1) return `your ${NAMES[stay[0]]} finger stays where it is. Let it guide the ${move.length === 1 ? 'other' : 'others'}.`;
+    return `your ${fingersOf(stay)} stay where they are.${only}`;
   }
-  if (from.size === 0) return `Your ${fingersOf(move)} ${move.length === 1 ? 'goes' : 'go'} down ${way}.`;
+  if (from.size === 0) return `your ${fingersOf(move)} ${move.length === 1 ? 'goes' : 'go'} down.`;
   if (to.size === 1 && from.size === 1) {
     const there = `the ${STRING_NAME[to.get(move[0])!.string]} string`;
-    return from.has(move[0]) ? `One finger does it all ${way}. Your ${NAMES[move[0]]} moves over to ${there}.` : `Your ${NAMES[Array.from(from.keys())[0]]} finger comes up ${way}, and the ${NAMES[move[0]]} goes down on ${there}.`;
+    return from.has(move[0]) ? `one finger does it all. Your ${NAMES[move[0]]} moves over to ${there}.` : `your ${NAMES[Array.from(from.keys())[0]]} finger comes up, and the ${alone(move[0])} goes down on ${there}.`;
   }
   // The same shape, on other strings.
   if (to.size > 1 && to.size === from.size) {
     const by = move.map((n) => (from.has(n) && from.get(n)!.fret === to.get(n)!.fret ? STRINGS.indexOf(to.get(n)!.string) - STRINGS.indexOf(from.get(n)!.string) : NaN));
     if (by.every((d) => d === by[0] && d !== 0))
-      return `The shape stays the same ${way}. Move all ${move.length === 2 ? 'both' : ['', '', '', 'three', 'four'][move.length]} fingers over ${Math.abs(by[0]) === 1 ? 'one string' : `${Math.abs(by[0])} strings`}, toward the ${by[0] > 0 ? 'thin' : 'thick'} strings.`.replace('all both', 'both');
+      return `the shape stays the same. Move all ${move.length === 2 ? 'both' : ['', '', '', 'three', 'four'][move.length]} fingers over ${Math.abs(by[0]) === 1 ? 'one string' : `${Math.abs(by[0])} strings`}, toward the ${by[0] > 0 ? 'thin' : 'thick'} strings.`.replace('all both', 'both');
   }
   const slides = move.filter((n) => from.has(n) && from.get(n)!.string === to.get(n)!.string);
   if (slides.length > 0) {
     const n = slides[slides.length - 1];
     const d = to.get(n)!.fret - from.get(n)!.fret;
-    return `Your ${NAMES[n]} finger stays on the ${STRING_NAME[to.get(n)!.string]} string ${way}. Let it slide ${d > 0 ? 'up' : 'down'} ${Math.abs(d) === 1 ? 'one fret' : `${Math.abs(d)} frets`}${to.size === 1 ? '' : to.size === 2 ? ', and the other follows' : ', and the others follow'}.`;
+    return `your ${NAMES[n]} finger stays on the ${STRING_NAME[to.get(n)!.string]} string. Let it slide ${d > 0 ? 'up' : 'down'} ${Math.abs(d) === 1 ? 'one fret' : `${Math.abs(d)} frets`}${to.size === 1 ? '' : to.size === 2 ? ', and the other follows' : ', and the others follow'}.`;
   }
   // Fingers that keep to their frets and only cross the strings: two of them together, or one.
   const cross = move
@@ -268,12 +276,12 @@ export function changeWords(a: Shape, b: Shape): string | null {
   const pair = cross.find((c, i) => cross.some((d, j) => j > i && d.by === c.by));
   if (pair) {
     const both = cross.filter((c) => c.by === pair.by).map((c) => c.n);
-    return `Your ${fingersOf(both)} keep their shape ${way}. Move them together, ${Math.abs(pair.by) === 1 ? 'one string' : 'two strings'} over, toward the ${pair.by > 0 ? 'thin' : 'thick'} strings.`;
+    return `your ${fingersOf(both)} keep their shape. Move them together, ${Math.abs(pair.by) === 1 ? 'one string' : 'two strings'} over, toward the ${pair.by > 0 ? 'thin' : 'thick'} strings.`;
   }
   const lead = cross.sort((x, y) => Math.abs(x.by) - Math.abs(y.by) || y.n - x.n)[0];
   if (lead) {
     const rest = to.size > 1 ? (to.size === 2 ? 'the other lands beside it' : 'the others land around it') : from.size === 2 ? 'the other comes off' : 'the others come off';
-    return `Your ${NAMES[lead.n]} finger stays at the ${FRETS[to.get(lead.n)!.fret] ?? 'same'} fret ${way}. It only crosses ${Math.abs(lead.by) === 1 ? 'to the next string' : 'two strings'}, and ${rest}.`;
+    return `your ${NAMES[lead.n]} finger stays at the ${FRETS[to.get(lead.n)!.fret] ?? 'same'} fret. It only crosses ${Math.abs(lead.by) === 1 ? 'to the next string' : 'two strings'}, and ${rest}.`;
   }
   return null;
 }
@@ -285,7 +293,7 @@ export function landingWords(b: Shape): string | null {
   if (!n || places(b).size < 2) return null;
   if (b.barre?.finger === n) {
     const others = places(b).size - 1;
-    return `Your ${NAMES[n]} finger lies flat across the strings for ${b.chord}. Let ${others === 1 ? 'the other finger find its place' : `the other ${COUNTS[others]} take their shape`}, and lay it down behind ${others === 1 ? 'it' : 'them'}.`;
+    return `For ${b.chord}, your ${NAMES[n]} finger lies flat across the strings. Let ${others === 1 ? 'the other finger find its place' : `the other ${COUNTS[others]} take their shape`}, and lay it down behind ${others === 1 ? 'it' : 'them'}.`;
   }
-  return `Aim your ${NAMES[n]} finger first, for the ${STRING_NAME[STRINGS[first]]} string. That is the string the strum of ${b.chord} meets first.`;
+  return `Aim your ${NAMES[n]} finger first, for the ${STRING_NAME[STRINGS[first]]} string. That is the string the strum meets first.`;
 }

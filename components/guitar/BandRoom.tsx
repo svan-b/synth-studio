@@ -36,11 +36,13 @@ import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { playRecord } from '@/lib/guitar/audio/record';
 import { getSong, plainStrum, simpleStrum, songBacking, songCapo, songFit, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { titleSaid } from '@/lib/guitar/content/spoken';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { capoWords } from '@/lib/guitar/learn/singing';
 import { BAND_SOLID, BAND_STEPS, bandPlace, bandWords, grownIn, inSet, listOf, type BandPlace } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
+import { sayChord } from '@/lib/guitar/music/chords';
 import { parseScore, sliceScore, type StrumWay } from '@/lib/guitar/music/score';
 import { useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
 import PlaySurface from './PlaySurface';
@@ -48,7 +50,7 @@ import { byLine } from './Songbook';
 import { Players, stageFor, useStage } from './Players';
 import { Yours } from './Poster';
 import { Sleeve } from './Sleeve';
-import { ActionBar, StageMessage, useFocus, useSpoken } from './Stage';
+import { ActionBar, Said, StageMessage, VoiceButton, useFocus, useSpoken } from './Stage';
 import { BarSheet, ChartTools, useTape } from './Tape';
 import { Button, Icon, IconButton, Sheet } from './ui';
 
@@ -92,6 +94,8 @@ interface Night {
 
 const COUNT = ['No songs', 'One song', 'Two songs', 'Three songs', 'Four songs', 'Five songs'];
 
+const TIME_UP = 'That is the time set aside for this song today. It will be there tomorrow, and a night of sleep helps it along.';
+
 /** One song with the band, or a set of them, one after another. */
 export default function BandRoom({ songId, set, minutes, concert, onClose }: { songId: string; set?: string[]; minutes?: number; concert?: Night; onClose: () => void }) {
   const [at, setAt] = useState(0);
@@ -112,6 +116,7 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
   const guide = useGuitar((s) => s.settings.guide !== false);
   const sung = useGuitar((s) => s.settings.tune !== false);
   const over = useGuitar((s) => s.settings.overRecord === true);
+  const calls = useGuitar((s) => s.settings.callChords === true);
   const hands = useGuitar((s) => s.hands);
   const setSettings = useGuitar((s) => s.setSettings);
   const dimmed = useStage(songId);
@@ -277,7 +282,16 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
         : inTab
           ? 'The band plays along. Pick your way through the chords, and if you lose your place, come back in at the next bar.'
           : 'One strum on each beat. If you lose your place, come back in at the next bar.';
-  useSpoken(stage === 'ready' ? `${toCapo ? `${toCapo} ` : ''}${part ? `${part.name}, with` : 'Play along with'} the ${onTape ? 'record' : 'band'}. ${brief}` : null);
+  useSpoken(
+    stage === 'ready'
+      ? [
+          toCapo,
+          `Play along with the ${onTape ? 'record' : 'band'}.`,
+          grown.length === 0 ? null : grown.length === 1 ? `This time with the full ${sayChord(grown[0])}.` : 'This time with the full chords.',
+          nowFull ? brief.slice(nowFull.length) : brief,
+        ]
+      : null,
+  );
 
   // The band stops when the screen is left.
   useEffect(() => () => instrument.stop(), []);
@@ -318,6 +332,7 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
           {concert ? (inSetAt && inSetAt.of > 1 ? `Your concert, song ${inSetAt.at + 1} of ${inSetAt.of}` : 'The encore') : inSetAt ? `Your set, song ${inSetAt.at + 1} of ${inSetAt.of}` : byLine(song)}
         </div>
       </div>
+      <VoiceButton className={`self-start transition-opacity duration-500 landscape:col-start-1 landscape:row-start-2 portrait:hidden ${away ? 'opacity-0' : ''}`} />
       <div className="min-w-0 pt-2 landscape:col-start-2 landscape:row-start-2 portrait:col-span-2">{message}</div>
       <div className="self-end pr-5 landscape:col-start-3 landscape:row-span-2 landscape:row-start-1 portrait:pr-3">
         <Players songId={songId} playing={stage === 'playing'} record={onTape} tune={sung && Boolean(melody)} day={lights === null} className="h-[min(9.6rem,21dvh)] w-auto" />
@@ -330,10 +345,11 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
   if (stage === 'timeup') {
     return (
       <div className={room} style={lights?.style}>
+        <Said line={['A good place to stop.', TIME_UP]} />
         {head()}
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
           <h2 className="os-fade-up os-title text-[3.4rem] leading-tight">A good place to stop</h2>
-          <p className="os-say os-fade-up max-w-2xl">That is the time set aside for this song today. It will be there tomorrow, and a night of sleep helps it along.</p>
+          <p className="os-say os-fade-up max-w-2xl">{TIME_UP}</p>
         </div>
         <ActionBar again={{ label: 'Keep going', onClick: start }} primary={{ label: 'Finish', onClick: onClose, auto: 10 }} />
       </div>
@@ -383,13 +399,17 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
                 <StageMessage
                   text={said ? said.text : 'How did that feel?'}
                   sub={!said || !inSetAt ? null : inSetAt.next ? `Next in your set, ${getSong(inSetAt.next).title}.` : `That was your set. ${COUNT[inSetAt.of] ?? `${inSetAt.of} songs`}, one after another.`}
+                  say={!said || !inSetAt ? undefined : [said.text, inSetAt.next ? `Next in your set, ${titleSaid(inSetAt.next)}.` : `That was your set. ${COUNT[inSetAt.of] ?? 'All of them'}, one after another.`]}
                   tone={said ? (said.felt === 'rough' ? 'hint' : 'ok') : undefined}
                 />
               </div>
             ),
           )}
           {said?.joined ? (
-            <Yours songId={songId}>You can play {song.title} with a band. It is on your set list from today.</Yours>
+            <Yours songId={songId}>
+              <Said line="This one is yours now. You can play it with a band. It is on your set list from today." />
+              You can play {song.title} with a band. It is on your set list from today.
+            </Yours>
           ) : (
           <div className="flex min-h-0 flex-1 items-center justify-center gap-5 px-8 portrait:flex-col">
             {FELT.map((f) => (
@@ -591,6 +611,22 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
               ))}
             </div>
           </div>
+          {!tune && (
+            <div>
+              <div className="text-[1.15rem] font-semibold">A voice that calls the chords</div>
+              <p className="text-[1.05rem] text-os-muted">It names each one just before it comes, so your eyes can stay on your hands.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[
+                  { on: true, label: 'Call them out' },
+                  { on: false, label: 'Off' },
+                ].map((o) => (
+                  <button key={o.label} onClick={() => setSettings({ callChords: o.on })} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${calls === o.on ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {song.parts && song.parts.length > 1 && !tune && (
             <div>
               <div className="text-[1.15rem] font-semibold">How much of it</div>

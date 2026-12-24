@@ -408,7 +408,7 @@ describe('the coach, with a tune', () => {
     const fifty = beats(50);
     expect(fifty.state.learned).toBe(false);
     expect(fifty.tasks.filter((t) => t.mode === 'tempo' && t.tempoPct > 50).length).toBeLessThanOrEqual(3);
-    expect(fifty.said[fifty.said.length - 1]).toMatch(/holds at 50 percent of its speed, and that is a good place to leave it/);
+    expect(fifty.said[fifty.said.length - 1]).toMatch(/holds, at 50 percent of its speed\. It is a good place to leave it/);
     // The lines are joined at the speed they were held at.
     expect(sixty.tasks.find((t) => t.scope.type === 'join')?.tempoPct).toBe(60);
     expect(fifty.tasks.find((t) => t.scope.type === 'join')?.tempoPct).toBe(50);

@@ -23,13 +23,15 @@ import { useFocus } from './Stage';
 import { readingMs, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
-import { ActionBar, StageMessage, type PrimaryAction } from './Stage';
+import { ActionBar, Said, StageMessage, VoiceButton, type PrimaryAction, type Spoken } from './Stage';
 import { Icon, IconButton } from './ui';
 
 /** Beats a minute added after a clean time through, and taken off after two that fell apart. */
 const STEP = 4;
 
-type Verdict = { ok: boolean; text: string; sub: string | null; /** What the button that carries on says. */ go: string };
+const OVERNIGHT = 'It will be a little easier tomorrow. Fingers learn a pattern overnight.';
+
+type Verdict = { ok: boolean; text: string; sub: string | null; /** What is said aloud, where that is not just what is shown. A speed is there to read. */ say?: Spoken; /** What the button that carries on says. */ go: string };
 
 export default function LoopRoom({ songId, onClose }: { songId: string; onClose: () => void }) {
   const song = getSong(songId);
@@ -90,7 +92,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
         if (ok) instrument.chime();
         setVerdict(
           ok
-            ? { ok: true, text: `Those are the ${what}. Now with the click, slowly.`, sub: `It starts at ${slow} beats a minute, and goes up a little each clean time through.`, go: 'Go on' }
+            ? { ok: true, text: `Those are the ${what}. Now with the click, slowly.`, sub: `It starts at ${slow} beats a minute, and goes up a little each clean time through.`, say: `Those are the ${what}. Now with the click, slowly. It goes up a little each clean time through.`, go: 'Go on' }
             : { ok: false, text: `Once more in your own time. The music waits for each ${strummed ? 'chord' : 'note'}.`, sub: null, go: 'Again' },
         );
         if (ok) setStage('speed');
@@ -114,6 +116,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
           ok: true,
           text: reached ? `Clean at ${bpm}. That is the speed it is written at.` : top ? `Clean again at ${bpm}, its full speed.` : best && before > 0 ? `Clean at ${bpm}. A new best, up from ${before}.` : `Clean at ${bpm}.`,
           sub: also(reached ? 'It is yours now, and on your set list.' : top ? null : `Next, ${up}.`),
+          say: [reached ? 'Clean. That is the speed it is written at. It is yours now, and on your set list.' : top ? 'Clean again, at its full speed.' : best && before > 0 ? 'Clean. A new best.' : 'Clean.', top ? null : 'A little quicker now.', delay?.words],
           go: up > bpm ? 'Again, faster' : 'Again',
         });
         setBpm(up);
@@ -132,6 +135,17 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
                   ? `You were in time at ${bpm}, but I could not make out every note. Pick each one a little more firmly.`
                   : `The ${what} were there at ${bpm}, a little off the click.`,
           sub: also(down < bpm ? `Back to ${down} for a moment.` : 'Same speed again.'),
+          say: [
+            result.accuracy < 0.9
+              ? 'Not quite clean.'
+              : !extrasOk
+                ? `The ${what} were all there, with a few extra strums.`
+                : !heardOk
+                  ? 'You were in time, but I could not make out every note. Pick each one a little more firmly.'
+                  : `The ${what} were there, a little off the click.`,
+            down < bpm ? 'A step slower for a moment.' : 'Same speed again.',
+            delay?.words,
+          ],
           go: 'Again',
         });
         setBpm(down);
@@ -150,6 +164,19 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
   if (stopped) {
     return (
       <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
+        <Said
+          line={
+            today === 0
+              ? ask
+                ? null
+                : OVERNIGHT
+              : today > startBest && startBest > 0
+                ? 'That is your fastest clean time through yet.'
+                : startBest > today
+                  ? 'That was your fastest clean time through today.'
+                  : 'That is your speed to beat next time.'
+          }
+        />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
           <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">{song.title}</div>
           {today > 0 ? (
@@ -161,7 +188,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
             </>
           ) : (
             <p className="os-say max-w-2xl">
-              {ask ? 'Nothing was heard this time. Let the app use the microphone, and it can keep your speed.' : 'It will be a little easier tomorrow. Fingers learn a pattern overnight.'}
+              {ask ? 'Nothing was heard this time. Let the app use the microphone, and it can keep your speed.' : OVERNIGHT}
             </p>
           )}
         </div>
@@ -189,6 +216,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
           <div className="truncate os-title text-[1.5rem] leading-tight">{song.title}</div>
           <div className="truncate text-[1.05rem] text-os-muted">{byLine(song)}</div>
         </div>
+        <VoiceButton className={`transition-opacity duration-300 ${away ? 'opacity-0' : ''}`} />
         {stage === 'speed' && (
           <div className="mr-3 flex items-baseline gap-4">
             {best > 0 && <span className="text-[1.05rem] text-os-muted">best {best}</span>}
@@ -209,6 +237,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
                   : `Round again at ${bpm} beats a minute.`
         }
         sub={verdict ? verdict.sub : stage === 'speed' && !hearing && !ask ? (song.note ?? null) : null}
+        say={verdict ? (verdict.say ?? undefined) : hearing || ask ? null : stage === 'notes' ? undefined : 'Now with the click.'}
         tone={verdict ? (verdict.ok ? 'ok' : 'hint') : undefined}
       />
       <div className="min-h-0 flex-1">

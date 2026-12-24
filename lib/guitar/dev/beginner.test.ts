@@ -25,6 +25,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guitar } from '../audio/engine';
+import { VOICE } from '../audio/voice-list';
+import { piecesFor } from '../audio/words';
 import { allSongs, changeLoop, changeScore, chordsKnown, getLesson, getSong, plainStrum, resolveMusic, setToHands, songChords, songFit, songInfo, songInfoFor, songScore } from '../content/catalog';
 import { Follower, notAttempted, type FollowResult } from '../engine/follow';
 import { emitNote, emitStrike, recentNotes, recentStrikes } from '../input/bus';
@@ -163,6 +165,13 @@ interface Diary {
 
 const state = () => useGuitar.getState();
 
+const RECORDED = new Set(VOICE.match(/.{8}/g));
+/** What the coach said that there is no recording of. The voice of the device would have to step in there, in the middle of a lesson. */
+const unsaid = new Set<string>();
+const hear = (...parts: Array<string | null | undefined>) => {
+  for (const line of parts) if (line && !piecesFor(line, (name) => RECORDED.has(name))) unsaid.add(line);
+};
+
 function takeLesson(id: string, hands: Hands, d: Diary): void {
   const lesson = getLesson(id);
   d.lessons.push(id);
@@ -220,6 +229,7 @@ function sitting(id: string, hands: Hands, d: Diary, enough: () => boolean): boo
     const info = songInfoFor(id, state().hands);
     const task = nextTask(info, own, dayKey());
     if (!task) return true;
+    hear(task.title, task.prompt);
     pass(4);
     const whole = task.change ? (task.mode === 'tempo' ? changeLoop(task.change.from, task.change.to, task.way, song) : changeScore(task.change.from, task.change.to, 4, 60, song)) : sliceScore(songScore(id, task.way), task.from, task.to);
     const timed = task.mode === 'tempo' || task.mode === 'band';
@@ -232,6 +242,7 @@ function sitting(id: string, hands: Hands, d: Diary, enough: () => boolean): boo
         d.lines.push(`${id} with the band, ${task.way} at ${task.tempoPct}: ${Math.round(share * 100)} percent left out`);
       } else pass((score.totalBeats * 60) / bpm);
       const out = applyResult(info, own, task, null, dayKey());
+      hear(out.verdict.message, out.verdict.aside);
       own = out.state;
       state().setSong(id, own);
       if (out.verdict.over) return true;
@@ -242,6 +253,7 @@ function sitting(id: string, hands: Hands, d: Diary, enough: () => boolean): boo
     const { result: r, lag } = weigh(played, d);
     if (lag === null) state().noteHands(r.changes);
     const out = applyResult(songInfoFor(id, state().hands), own, task, r, dayKey());
+    hear(out.verdict.message, out.verdict.aside);
     if (task.mode === 'tempo') {
       d.timed++;
       if (out.verdict.passed) d.held++;
@@ -474,5 +486,12 @@ describe('a long sitting with one song', () => {
     }
     if (process.env.REPORT) console.log(`${seconds} seconds, ${some.length} songs, the longest in ${most} runs`);
     expect(open).toEqual([]);
+  });
+});
+
+describe('the coach', () => {
+  // Last of all, so that everything said in the weeks and the sittings above has been heard.
+  it('said nothing that the voice has no recording of', () => {
+    expect(Array.from(unsaid)).toEqual([]);
   });
 });

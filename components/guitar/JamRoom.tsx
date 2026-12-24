@@ -28,7 +28,7 @@ import { boxAt, boxNotes, safeNotes, type Flavour } from '@/lib/guitar/jam/solo'
 import type { ListenStatus } from '@/lib/guitar/input/listen';
 import { newSongId } from '@/lib/guitar/learn/mysongs';
 import { useGuitar } from '@/lib/guitar/learn/store';
-import { hasShape, playedStrings, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
+import { hasShape, playedStrings, sayChord, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
 import { clamp } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
 import { useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
@@ -36,7 +36,7 @@ import { Players, useStage } from './Players';
 import { dayInks, litInks } from './Sleeve';
 import { Cue, Strip, Turn, useBeat, useTrade, type Beat } from './Solo';
 import { SoloNeck, type Lit } from './SoloNeck';
-import { ActionBar, useSpoken } from './Stage';
+import { ActionBar, useSpoken, type Spoken } from './Stage';
 import { Icon, IconButton, Scroll, Segmented, Sheet } from './ui';
 
 /** How a jam begins: by listening, by choosing chords, or on the round of a song, by its id. */
@@ -363,15 +363,18 @@ export default function JamRoom({ start, inLesson = false, onClose }: { start: J
 
   const message =
     phase === 'ready' ? (
-      <Line text={song && !own ? (song.about ?? song.note ?? '') : `${list(chordsIn(round))}, round and round. Slower, faster or another style, whenever you like.`} />
+      <Line
+        text={song && !own ? (song.about ?? song.note ?? '') : `${list(chordsIn(round))}, round and round. Slower, faster or another style, whenever you like.`}
+        say={song && !own ? null : 'Round and round. Slower, faster or another style, whenever you like.'}
+      />
     ) : phase === 'after' ? (
       <Line big text={kept ? 'Kept. It is under Your jams.' : 'That was you, with a band.'} />
     ) : ending ? (
-      <Line big text={`Last time round. Land on ${round.chords[0]}.`} />
+      <Line big text={`Last time round. Land on ${round.chords[0]}.`} say={`Last time round. Land on ${sayChord(round.chords[0])}.`} />
     ) : counting && !own ? (
       <Counting beat={now.beat} per={round.per} ink={ink} />
     ) : now === null || alone ? (
-      <Line big text={own && inAt >= 0 && phase === 'playing' ? `${list(chordsIn(round))}. Here they come.` : ''} />
+      <Line big text={own && inAt >= 0 && phase === 'playing' ? `${list(chordsIn(round))}. Here they come.` : ''} say={null} />
     ) : null;
 
   const onNeck = phase === 'playing' && solo !== null;
@@ -844,8 +847,8 @@ function Counting({ beat, per, ink }: { beat: number; per: number; ink: string }
   );
 }
 
-function Line({ text, big = false }: { text: string; big?: boolean }) {
-  useSpoken(text || null);
+function Line({ text, big = false, say = text }: { text: string; big?: boolean; /** What is said aloud, where it is not just what is shown. */ say?: Spoken }) {
+  useSpoken(say);
   if (!text) return null;
   return (
     <p key={text} className={`os-fade-up ${big ? 'os-title text-[2.1rem] leading-tight' : 'text-[1.25rem] leading-snug'}`} aria-live="polite">

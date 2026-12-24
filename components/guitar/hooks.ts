@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { guitar, type AudioStatus } from '@/lib/guitar/audio/engine';
+import { speaking, voiceBus } from '@/lib/guitar/audio/speech';
 import { chordsKnown } from '@/lib/guitar/content/catalog';
 import type { FollowResult } from '@/lib/guitar/engine/follow';
 import { listener, type ListenStatus } from '@/lib/guitar/input/listen';
@@ -52,6 +53,23 @@ export function useListening(active = true): { status: ListenStatus; start: () =
 /** Must the learner do something before the app can listen: tap to start, or allow the microphone? Not while it is only starting, or resting for an example. */
 export function micAsks(status: ListenStatus): boolean {
   return status.state === 'denied' || status.state === 'error' || (status.state === 'idle' && !listener.agreedTo);
+}
+
+/** Is the voice speaking? */
+export function useSpeaking(): boolean {
+  return useEmitted(voiceBus, speaking);
+}
+
+/**
+ * True from when the microphone opens for as long as it is wanted, through
+ * every rest it takes while the app speaks or plays. For a run that is to go
+ * on after a word of advice, not begin again.
+ */
+export function useHears(status: ListenStatus): boolean {
+  const opened = useRef(false);
+  if (status.state === 'listening') opened.current = true;
+  else if (status.state !== 'resting' && status.state !== 'starting') opened.current = false;
+  return opened.current;
 }
 
 /** The last run that came late, or early, by the same amount from end to end, wherever it was played: in a lesson or in a song. */

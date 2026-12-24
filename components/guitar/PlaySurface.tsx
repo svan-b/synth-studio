@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
-import { whenQuiet } from '@/lib/guitar/audio/speech';
+import { call, readyWords, speaking, stopSpeaking, whenQuiet } from '@/lib/guitar/audio/speech';
 import { instrument, playAlong, playSong } from '@/lib/guitar/audio/instrument';
 import type { SongFeel, SongPart } from '@/lib/guitar/content/types';
 import { Follower, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
@@ -18,7 +18,7 @@ import { ChordDiagram, LiveChord, whereWords, type Sweep } from './ChordDiagram'
 import { ShapeSwitch } from './Shapes';
 import { Neck, PatternView } from './Figures';
 import { HandChanges } from './Hand';
-import { remNow, useDeviceVolume, useListening, useSize } from './hooks';
+import { remNow, useDeviceVolume, useListening, useSize, useSpeaking } from './hooks';
 import { TabView, type StepMark } from './TabView';
 import { setFocus, useRemoteKey } from './Stage';
 import { Button, Icon, Scroll, Segmented } from './ui';
@@ -78,7 +78,7 @@ export interface SurfaceProps {
     backing?: Score;
     tune?: Score | null;
     /** Plays something else in the band's place, such as the song's own recording, and tells of it in the same way. */
-    drive?: (follow: { onStep: (index: number) => void; onPulse: (n: number, accent: boolean, countIn: boolean) => void; onDone: () => void }) => () => void;
+    drive?: (follow: { onStep: (index: number) => void; onPulse: (n: number, accent: boolean, countIn: boolean) => void; onDone: () => void; call?: (chord: string, when: number) => void }) => () => void;
   };
   /** Let a bar of the chart be touched while nothing plays. It is told the bar, from 0 at the start of the song. */
   onMeasure?: (measure: number) => void;
@@ -111,9 +111,11 @@ export default function PlaySurface(props: SurfaceProps) {
   const { score, mode, display = 'chart', tempoPct = 100, hints = 'delay', runId, onDone, held = false } = props;
   const latencyMs = useGuitar((s) => s.settings.latencyMs);
   const metronome = useGuitar((s) => s.settings.metronome);
+  const callChords = useGuitar((s) => s.settings.callChords === true);
   const { status, start: startListening, ask } = useListening(mode !== 'listen');
   const deviceVolume = useDeviceVolume();
   const listening = status.state === 'listening';
+  const talking = useSpeaking();
   const [current, setCurrent] = useState<number | null>(null);
   const [marks, setMarks] = useState<Map<number, StepMark>>(new Map());
   const [hint, setHint] = useState<number | null>(null);
@@ -224,6 +226,10 @@ export default function PlaySurface(props: SurfaceProps) {
     const lead = tuneChanged.current ? 350 : (props.leadIn ?? 350);
     tuneChanged.current = false;
     const band = props.band;
+    // The chords called out ahead, for eyes that are on the hands. The words are unpacked first, so that they fall on the beat.
+    const calling = Boolean(band) && callChords && score.kind !== 'notes';
+    const calls: Array<() => void> = [];
+    if (calling) readyWords(Array.from(new Set(score.chords.map((c) => sayChord(c.symbol)))));
     const t = setTimeout(() => {
       void guitar
         .unlock()
@@ -251,6 +257,7 @@ export default function PlaySurface(props: SurfaceProps) {
                 setExampleOver(true);
                 onDoneRef.current(null);
               },
+              call: calling ? (chord: string, when: number) => void calls.push(call(sayChord(chord), when)) : undefined,
             };
             stop = band.drive ? band.drive(follow) : playAlong(score, { bpm, feel: band.feel, parts: band.parts, guide: band.guide, backing: band.backing, tune: band.tune, ...follow });
             return;
@@ -274,6 +281,7 @@ export default function PlaySurface(props: SurfaceProps) {
       cancelled = true;
       clearTimeout(t);
       stop?.();
+      calls.forEach((takeBack) => takeBack());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId, mode, held, tuneOn]);
@@ -284,6 +292,7 @@ export default function PlaySurface(props: SurfaceProps) {
     const f = followRef.current;
     if (!f || startedRef.current) return;
     startedRef.current = true;
+    stopSpeaking();
     void guitar.unlock();
     f.start();
   }, []);
@@ -311,6 +320,7 @@ export default function PlaySurface(props: SurfaceProps) {
       spare: props.way === 'bar',
     });
     followRef.current = f;
+    let gone = false;
     let recording = false;
     let recStart = 0;
     let cleanupGate: (() => void) | null = null;
@@ -434,7 +444,9 @@ export default function PlaySurface(props: SurfaceProps) {
     if (mode === 'wait') {
       setPhase('playing');
       startedRef.current = true;
-      f.start();
+      // The time to help is counted from when the learner can begin, once the instruction has been read out.
+      if (speaking()) void whenQuiet().then(() => !gone && f.start());
+      else f.start();
     } else {
       // The run waits until the learner strums once, so their hands never leave the guitar. A button does the same.
       setPhase('gate');
@@ -448,6 +460,7 @@ export default function PlaySurface(props: SurfaceProps) {
       cleanupGate = () => clearTimeout(t);
     }
     return () => {
+      gone = true;
       off();
       cleanupGate?.();
       if (recording) void listener.stopRecording();
@@ -580,7 +593,7 @@ export default function PlaySurface(props: SurfaceProps) {
         <div className="min-w-0 flex-1">
           {partNow && <div className="text-[1.55rem] font-semibold leading-tight">{partNow}</div>}
           {/* Waiting to begin: one plain line, large, and a strum is all it takes. */}
-          {gateOpen && !note && (
+          {gateOpen && !note && !talking && (
             <div className="os-fade-up inline-flex items-center gap-3 rounded-full bg-os-accent py-1.5 pl-1.5 pr-6 text-white">
               <span className="os-pulse flex h-9 w-9 items-center justify-center rounded-full bg-white/20">
                 <Icon.Guitar size={22} />

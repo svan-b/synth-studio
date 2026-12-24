@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument } from '@/lib/guitar/audio/instrument';
-import { getLesson, lessonUnlocked, songInfo } from '@/lib/guitar/content/catalog';
+import { getLesson, getSong, lessonUnlocked, songInfo } from '@/lib/guitar/content/catalog';
+import { titleSaid } from '@/lib/guitar/content/spoken';
 import { listener } from '@/lib/guitar/input/listen';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { currentSong, planDay, type Block } from '@/lib/guitar/learn/planner';
 import { inSet, setWords } from '@/lib/guitar/learn/songbook';
 import { pairOf } from '@/lib/guitar/learn/hands';
-import { daysPlayed, daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
+import { NEWS, daysPlayed, daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
 import { isNative, onWake, setReminder } from '@/lib/guitar/native/bridge';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import Drill from './Drills';
 import { useApplySettings, useListening, usePracticeTimer, useTheme, useToday, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
-import Onboarding, { PlanAhead } from './Onboarding';
+import Onboarding, { PlanAhead, WhatsNew } from './Onboarding';
 import { TodayScreen, headline } from './Home';
 import { JamScreen } from './Jam';
 import JamRoom from './JamRoom';
@@ -31,7 +32,7 @@ import LoopRoom from './LoopRoom';
 import SongEditor from './SongEditor';
 import { SongsScreen } from './Songbook';
 import SongRoom from './SongRoom';
-import { ActionBar } from './Stage';
+import { ActionBar, Said } from './Stage';
 import Tuner from './Tuner';
 import { Button, Icon, IconButton } from './ui';
 
@@ -156,6 +157,11 @@ function sleeveOf(b: Block): string {
   return b.kind === 'lesson' || b.kind === 'song' || b.kind === 'band' || b.kind === 'concert' ? headline([b]) : `part ${b.kind} ${b.id}`;
 }
 
+/** What a part of the session is called when its name is said aloud. */
+function partSaid(b: Block): string {
+  return (b.kind === 'song' || b.kind === 'band') && b.title === getSong(b.id).title ? titleSaid(b.id) : b.title;
+}
+
 /** The learner's own sleeve with today's tile just printed. */
 function DaySleeve() {
   const own = ownSleeve(useGuitar((s) => daysPlayed(s.days)));
@@ -264,6 +270,7 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
     <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
       {done ? (
         <>
+          <Said line="That was today. What you worked on keeps settling after you stop." />
           <div className="flex min-h-0 flex-1 items-center justify-center gap-14 px-12 portrait:flex-col portrait:gap-9">
             {/* Today's tile goes onto the sleeve they are printing for themselves, a day at a time. */}
             <DaySleeve />
@@ -288,6 +295,7 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
         </>
       ) : (
         <>
+          <Said line={[`${index === 0 ? 'First' : 'Next'}, ${partSaid(blocks[index])}.`]} />
           <Poster
             songId={sleeveOf(blocks[index])}
             className="min-h-0 flex-1"
@@ -340,6 +348,7 @@ export default function App() {
   const today = useToday();
   const playedToday = useGuitar((s) => (s.days[today]?.seconds ?? 0) >= 60);
   const planAsked = useGuitar((s) => s.profile.planAsked);
+  const news = useGuitar((s) => s.profile.news);
   const [view, setView] = useState<View>('today');
   const [activity, setActivity] = useState<Activity | null>(null);
   // A song just kept in the editor, to open on the Songs screen so it is never lost from sight.
@@ -394,9 +403,9 @@ export default function App() {
       // For checks on a computer: have the microphone step aside for the app's own sound, as it does on an iPad.
       if (window.location.search.includes('osaside')) listener.forceAside = true;
       // Development tools, loaded only when asked for in the address.
-      void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus'), import('@/lib/guitar/audio/band')]).then(
-        ([robot, catalog, follow, bus, { bandBus }]) => {
-          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, bandBus, planDay, go: setActivity, view: setView, song: setSongToShow };
+      void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus'), import('@/lib/guitar/audio/band'), import('@/lib/guitar/audio/speech')]).then(
+        ([robot, catalog, follow, bus, { bandBus }, voice]) => {
+          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, bandBus, voice, planDay, go: setActivity, view: setView, song: setSongToShow };
         },
       );
     }
@@ -478,7 +487,11 @@ export default function App() {
           }}
         />
       )}
-      {onboarded && planAsked === false && playedToday && activity === null && <PlanAhead onDone={() => setView('today')} />}
+      {onboarded && news !== NEWS && activity === null ? (
+        <WhatsNew onDone={() => setView('today')} />
+      ) : (
+        onboarded && planAsked === false && playedToday && activity === null && <PlanAhead onDone={() => setView('today')} />
+      )}
     </div>
   );
 }

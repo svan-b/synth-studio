@@ -34,7 +34,7 @@ import { dayKey } from '@/lib/guitar/util/emitter';
 import { readingMs, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { Yours } from './Poster';
-import { ActionBar, StageMessage, useFocus } from './Stage';
+import { ActionBar, Said, StageMessage, VoiceButton, useFocus } from './Stage';
 import { Button, Icon, IconButton, ProgressBar, Segmented, Sheet } from './ui';
 
 interface Free {
@@ -65,6 +65,14 @@ function readTime(message: string, passed: boolean): number {
   const reading = 1400 + message.length * 45;
   return passed ? Math.min(7500, Math.max(2800, reading)) : Math.min(9000, Math.max(5500, reading));
 }
+
+const FOR_SOMEONE = 'Now play it for someone. A song played for a person, even once, is the best practice there is.';
+
+const ENDINGS = {
+  kept: 'This song is safe in your fingers. It will come back now and then, so it stays there.',
+  rest: 'That is what this song needed today. Hands go on learning after you put the guitar down, and most of all overnight, so the next step will be easier when it comes round again.',
+  time: 'That is the time set aside for this song today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.',
+};
 
 export default function SongRoom({ songId, minutes, onClose }: { songId: string; minutes?: number; onClose: () => void }) {
   const song = useMemo(() => getSong(songId), [songId]);
@@ -445,6 +453,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
 
   useGuitar((s) => s.capos[songId]);
   const capo = songCapo(song) ?? 0;
+  const own = song.rights === 'own';
   const toCapo = capoWords(capo);
   // A song learned is worth a hand. It dies away as soon as there is something else to hear.
   const clapping = useRef<(() => void) | null>(null);
@@ -491,14 +500,16 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           <div className="truncate os-title text-[1.5rem] leading-tight">{song.title}</div>
           <ProgressBar value={progress} tone="ok" className="mt-1 max-w-sm" />
         </div>
+        <VoiceButton className={`transition-opacity duration-300 ${away ? 'opacity-0' : ''}`} />
         {capo > 0 && <span className={`shrink-0 whitespace-nowrap rounded-full bg-os-raised px-4 py-2 text-[1.05rem] font-semibold transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>Capo at fret {capo}</span>}
       </header>
 
       {stage === 'learned' ? (
         <>
+          <Said line={[verdict?.v.message, FOR_SOMEONE]} />
           <Yours songId={songId}>
             <p className="text-os-ink">{verdict?.v.message}</p>
-            <p>Now play it for someone. A song played for a person, even once, is the best practice there is.</p>
+            <p>{FOR_SOMEONE}</p>
             {kept && <p>Your recording is kept on the You page, so you can hear it again later.</p>}
           </Yours>
           <ActionBar
@@ -509,15 +520,10 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
         </>
       ) : stage === 'timeup' ? (
         <>
+          <Said line={ending === 'kept' ? ['Still yours.', ENDINGS.kept] : ['A good place to stop.', ENDINGS[ending === 'rest' ? 'rest' : 'time']]} />
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
             <h2 className="os-fade-up os-title text-[3.4rem] leading-tight">{ending === 'kept' ? 'Still yours' : 'A good place to stop'}</h2>
-            <p className="os-say os-fade-up max-w-2xl">
-              {ending === 'kept'
-                ? 'This song is safe in your fingers. It will come back now and then, so it stays there.'
-                : ending === 'rest'
-                  ? 'That is what this song needed today. Hands go on learning after you put the guitar down, and most of all overnight, so the next step will be easier when it comes round again.'
-                  : 'That is the time set aside for this song today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'}
-            </p>
+            <p className="os-say os-fade-up max-w-2xl">{ENDINGS[ending === 'kept' || ending === 'rest' ? ending : 'time']}</p>
           </div>
           <ActionBar again={{ label: ending === 'kept' ? 'Play it again' : 'Keep going', onClick: proceed }} primary={{ label: 'Finish', onClick: onClose, auto: 10 }} />
         </>
@@ -526,11 +532,13 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           {stage === 'reflect' ? (
             <StageMessage text="How did that go? Decide for yourself before you look." />
           ) : stage === 'verdict' && verdict ? (
-            <StageMessage text={verdict.v.message} sub={[verdict.v.aside, verdict.stats].filter(Boolean).join(' ') || null} tone={verdictTone} />
+            <StageMessage text={verdict.v.message} sub={[verdict.v.aside, verdict.stats].filter(Boolean).join(' ') || null} say={[verdict.v.message, verdict.v.aside]} tone={verdictTone} />
           ) : (
             <StageMessage
               text={title}
               sub={aside ?? (run === 0 && toCapo && !free ? `${toCapo} ${prompt}` : prompt)}
+              // The title of a song of their own has no recording, so it is called just that.
+              say={[own ? title.replace(song.title, 'Your song') : title, !aside && run === 0 && !free ? toCapo : null, aside ?? prompt]}
               right={
                 pips || where ? (
                   <>

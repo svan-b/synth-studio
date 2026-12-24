@@ -64,6 +64,8 @@ const BAND_LIFT = 2.5;
 const BAND_FLOOR_HZ = 70;
 /** How loud a record is played for a setting of the band's volume. At its usual place, as the record was made. */
 const recordLevel = (volume: number): number => Math.min(1.5, (volume * volume) / 0.64);
+/** How loud the teacher's voice is played. Its recordings are all of one loudness, a little under that of a strum in an example. */
+const VOICE_LEVEL = 1;
 /** After the last click, how long the listener still allows for one, in seconds: longer than a beat at the slowest speed. */
 const CLICK_HOLD_S = 2;
 
@@ -94,6 +96,7 @@ class GuitarEngine {
   private clickBus: GainNode | null = null;
   private bandBus: GainNode | null = null;
   private recordBus: GainNode | null = null;
+  private voiceBus: GainNode | null = null;
   private mix: GainNode | null = null;
   private meter: AnalyserNode | null = null;
   private meterBuf: Float32Array | null = null;
@@ -325,6 +328,10 @@ class GuitarEngine {
     under.Q.value = 0.7;
     this.recordBus.connect(under);
     under.connect(this.mix);
+    // The teacher's voice, as it was recorded.
+    this.voiceBus = ctx.createGain();
+    this.voiceBus.gain.value = VOICE_LEVEL;
+    this.voiceBus.connect(this.mix);
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2;
     limiter.knee.value = 0;
@@ -365,6 +372,11 @@ class GuitarEngine {
   /** Where a record is played into, or null before sound has started. */
   get recordInput(): AudioNode | null {
     return this.recordBus;
+  }
+
+  /** Where the teacher's voice is played into, or null before sound has started. */
+  get voiceInput(): AudioNode | null {
+    return this.voiceBus;
   }
 
   setBandVolume(v: number): void {

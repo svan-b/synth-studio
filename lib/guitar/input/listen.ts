@@ -392,6 +392,12 @@ class Listener {
     if (this.tracker) this.tracker.suppressUntil = this.suppressUntil;
   }
 
+  /** What was being played has been cut short: listen again from this audio time, if that is sooner. */
+  unsuppress(from: number): void {
+    if (from < this.suppressUntil) this.suppressUntil = from;
+    if (this.tracker) this.tracker.suppressUntil = this.suppressUntil;
+  }
+
   /** How far the guitar sits from concert pitch, in cents, as heard so far. */
   get tuningCents(): number {
     return this.tracker?.tuningCents ?? 0;

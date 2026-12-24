@@ -13,8 +13,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { anchorFingers, playedStrings, shapeFor, type Shape } from '@/lib/guitar/music/chords';
-import { FRET, KNUCKLES, THICK, between, building, changeWords, fingerPath, fretsFor, handOn, knuckle, landingWords, palmPath, resting, type Moving } from '@/lib/guitar/music/hand';
-import { strumStrings } from '@/lib/guitar/music/score';
+import { FRET, KNUCKLES, THICK, between, building, fingerPath, fretsFor, handOn, knuckle, palmPath, resting, type Moving } from '@/lib/guitar/music/hand';
+import { changeAdvice, strumStrings } from '@/lib/guitar/music/score';
 import { STRINGS, STRING_LETTER, STRING_NAME, type StringNo } from '@/lib/guitar/music/theory';
 import { ChordDiagram, ChordWords, useChordSound, type Sweep } from './ChordDiagram';
 import { useShapes } from './hooks';
@@ -391,14 +391,6 @@ export function HandChord({
     </div>
   );
 }
-
-/** What to say of a change where there is nothing else to say. */
-export function changeAdvice(from: string, to: string, variants?: Record<string, string>): string {
-  const a = shapeFor(from, variants?.[from]);
-  const b = shapeFor(to, variants?.[to]);
-  return changeWords(a, b) ?? landingWords(b) ?? landingWords(a) ?? 'Look at the next shape before you move, then move all the fingers at once.';
-}
-
 
 /**
  * Several chords: the hand goes from each to the next. Their pictures stand

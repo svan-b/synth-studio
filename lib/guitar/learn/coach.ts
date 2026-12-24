@@ -30,7 +30,7 @@ import type { FollowResult } from '../engine/follow';
 import { hardestChange, troubleSpots } from '../engine/follow';
 import { sayChord } from '../music/chords';
 import { changeTip, type StrumWay } from '../music/score';
-import { noteLetter } from '../music/theory';
+import { noteLetter, sayLetter } from '../music/theory';
 import { clamp, dayKey } from '../util/emitter';
 import { delayWords, steadyDelay } from './delay';
 
@@ -472,7 +472,7 @@ export function nextTask(info: SongInfo, state: SongState, today: string = dayKe
     tempoPct: pct,
     way: level.way,
     scope: { type: 'whole' },
-    title: state.wholeRung > learnedLevel(info) ? `${title}, at ${pct} percent` : title,
+    title: state.wholeRung > learnedLevel(info) ? `${title}, at ${pct} percent of its speed` : title,
     prompt: last && state.wholeStreak > 0 ? 'Once more like that, and the song is yours.' : prompt,
     need: level.need,
     have: state.wholeStreak,
@@ -520,7 +520,7 @@ function focusTask(info: SongInfo, state: SongState, f: Focus, today: string): T
       way: 'song',
       scope: { type: 'focus' },
       title: `${f.from} to ${f.to}, on its own`,
-      prompt: `Back and forth between ${f.from} and ${f.to}, one strum each. Look at the next shape before you move. ${changeTip(f.from, f.to) ?? ''}`.trim(),
+      prompt: `Back and forth between the two, one strum each. Look at the next shape before you move. ${changeTip(f.from, f.to) ?? ''}`.trim(),
       need: 2,
       have: 2 - f.left,
       change: { from: f.from, to: f.to },
@@ -529,7 +529,7 @@ function focusTask(info: SongInfo, state: SongState, f: Focus, today: string): T
   if (f.type === 'line') {
     const level = levelsOf(info)[Math.min(state.wholeRung, learnedLevel(info))];
     const [from, to] = info.sections[Math.min(f.index, info.sections.length - 1)];
-    return { mode: 'tempo', from, to, tempoPct: levelPct(info, state, today), way: level.way, scope: { type: 'focus' }, title: `Line ${f.index + 1} on its own`, prompt: 'Just this line, the same way, until it holds. Then back to the whole song.', need: 1, have: 0 };
+    return { mode: 'tempo', from, to, tempoPct: levelPct(info, state, today), way: level.way, scope: { type: 'focus' }, title: `Line ${f.index + 1}, on its own`, prompt: 'Just this line, the same way, until it holds. Then back to the whole song.', need: 1, have: 0 };
   }
   return {
     mode: 'wait',
@@ -538,7 +538,7 @@ function focusTask(info: SongInfo, state: SongState, f: Focus, today: string): T
     tempoPct: 0,
     way: 'song',
     scope: { type: 'focus' },
-    title: f.from === f.to ? `Measure ${f.from + 1} on its own` : `Measures ${f.from + 1} to ${f.to + 1} on their own`,
+    title: f.from === f.to ? `Measure ${f.from + 1}, on its own` : 'A short part, on its own',
     prompt: 'This is the spot that tripped you. Play just this, slowly, until it comes out right twice.',
     need: 2,
     have: 2 - f.left,
@@ -713,8 +713,8 @@ function soundWord(result: FollowResult): string | null {
     return 'Several strums had hardly any note in them, as if the strings were muted. Press with the fingertips, just behind the frets, and let the strings ring.';
   }
   if (result.chordsRight !== null && result.chordsRight < 0.6 && result.quietNotes.length > 0) {
-    const names = result.quietNotes.slice(0, 2).map((pc) => noteLetter(pc));
-    return `The chords did not ring clearly: ${names.join(' and ')} ${names.length === 1 ? 'was' : 'were'} hard to hear. Pick each string of the chord on its own to find the one that is muted.`;
+    const names = result.quietNotes.map((pc) => noteLetter(pc));
+    return `The chords did not ring clearly. One note was hard to hear, ${sayLetter(names[0])}. Pick each string of the chord on its own to find the one that is muted.`;
   }
   return result.across ? ACROSS : slurWord(result);
 }
@@ -730,8 +730,8 @@ export function diagnose(result: FollowResult): string | null {
   if (result.mode === 'wait') {
     const spots = troubleSpots(result, 1);
     const change = hardestChange(result);
-    if (change) return `The change from ${change.from} to ${change.to} took longest.`;
-    if (spots.length > 0 && result.perMeasure.length > 1) return `Most of the slips were in measure ${spots[0].measure + 1}.`;
+    if (change) return `One change took longest, ${change.from} to ${change.to}.`;
+    if (spots.length > 0 && result.perMeasure.length > 1) return `Most of the slips were in one place, measure ${spots[0].measure + 1}.`;
     return soundWord(result);
   }
   return soundWord(result) ?? whyOffTheBeat(result) ?? null;
@@ -751,9 +751,29 @@ export function waitSummary(result: FollowResult): string {
 /** A run with a beat in a few words. */
 export function tempoSummary(result: FollowResult): string {
   const pct = Math.round(result.accuracy * 100);
-  const unit = result.kind === 'strum' ? 'strums' : 'notes';
-  const timing = result.onTime >= 0.8 ? 'well in time' : result.biasMs > 30 ? 'a little behind the beat' : result.biasMs < -30 ? 'a little ahead of the beat' : 'a little uneven';
-  return `${pct} percent of the ${unit}, ${timing}`;
+  return `${pct} percent of the ${result.kind === 'strum' ? 'strums' : 'notes'}, ${timingWords(result)}`;
+}
+
+function timingWords(result: FollowResult): string {
+  return result.onTime >= 0.8 ? 'well in time' : result.biasMs > 30 ? 'a little behind the beat' : result.biasMs < -30 ? 'a little ahead of the beat' : 'a little uneven';
+}
+
+const FEW = ['No', 'One', 'Two', 'Three'];
+
+/** A run as a teacher would put it, with nothing to work out: how much of it came, and how it sat with the beat. */
+export function inWords(result: FollowResult): string {
+  const strums = result.kind === 'strum';
+  if (result.mode === 'wait') {
+    if (result.clean) return strums ? 'Every chord right the first time.' : 'Every note right the first time.';
+    const unit = strums ? 'chord' : 'note';
+    const missed = result.wrongTries + result.unclearTries;
+    const tries = missed === 0 ? `No ${unit}s missed.` : missed === 1 ? `One ${unit} took a second try.` : `${FEW[missed] ?? 'A few'} ${unit}s took another try.`;
+    return result.hintedSteps === 0 ? tries : `${tries} ${result.hintedSteps === 1 ? 'One was shown.' : 'Some were shown.'}`;
+  }
+  const unit = strums ? 'strum' : 'note';
+  const a = result.accuracy;
+  const much = a >= 0.98 ? `Every ${unit}` : a >= 0.88 ? `Nearly every ${unit}` : a >= 0.7 ? `Most of the ${unit}s` : a >= 0.4 ? `Some of the ${unit}s` : `A few of the ${unit}s`;
+  return `${much}, ${timingWords(result)}.`;
 }
 
 function phraseOf(info: SongInfo, measure: number): number {
@@ -799,8 +819,7 @@ function placeFromTrial(info: SongInfo, state: SongState, result: FollowResult):
   if (known.length === levels.length) {
     message = fluent ? `You know ${strum ? 'the changes' : 'the notes'} already. Next, the whole song in time.` : 'The notes are right. Next comes a slow beat.';
   } else if (known.length > 0) {
-    const list = known.length === 1 ? `Line ${known[0]} is` : `Lines ${known.slice(0, -1).join(', ')} and ${known[known.length - 1]} are`;
-    message = `${list} in your fingers already. We will work on the rest.`;
+    message = known.length === 1 ? 'One line of it is in your fingers already. We will work on the rest.' : 'Some of the lines are in your fingers already. We will work on the rest.';
   } else if (levels.some((l) => l === 'nearly')) {
     message = `Nearly there already. A little work on the ${strum ? 'changes' : 'notes'}, then the beat.`;
   } else {
@@ -964,10 +983,10 @@ export function applyResult(info: SongInfo, state: SongState, task: Task, result
       if (strum) next.band = { way: 'bar', pct: barPct(info) };
       return say(false, `It has gone a little rusty, and it will come back. ${strum ? 'Now play it with the band, one strum a bar.' : 'Play it once in your own time, to finish.'}`, { plain: true });
     }
-    if (slower) return say(false, `A step slower, at ${next.held} percent, and it will come back.`);
+    if (slower) return say(false, `A step slower, at ${next.held} percent of its speed, and it will come back.`);
     if (strum && change && n === 1) {
       next.focus = { type: 'change', from: change.from, to: change.to, left: 1 };
-      return say(false, `A little rusty. The change from ${change.from} to ${change.to} is the one to wake up. Just that, then the song again.`);
+      return say(false, `A little rusty. One change needs waking up, ${change.from} to ${change.to}. Just that, then the song again.`);
     }
     return say(false, `${found ?? 'A little rusty.'} Once more. It comes back quickly.`);
   }
@@ -978,9 +997,9 @@ export function applyResult(info: SongInfo, state: SongState, task: Task, result
     if (ok) {
       next.held = task.tempoPct;
       next.wholeRung = speedAbove(info, next.held);
-      return say(true, task.tempoPct >= 100 ? 'Full speed. That is how the song was meant to go.' : `It holds at ${task.tempoPct} percent of its speed now.`, { aside, over: 'kept' });
+      return say(true, task.tempoPct >= 100 ? 'Full speed. That is how the song was meant to go.' : `It holds now, at ${task.tempoPct} percent of its speed.`, { aside, over: 'kept' });
     }
-    return say(false, `That speed will come. The song is still yours at ${state.held ?? LEARNED_AT} percent.`, { plain: true, over: 'kept' });
+    return say(false, `That speed will come. The song is still yours, at ${state.held ?? LEARNED_AT} percent of its speed.`, { plain: true, over: 'kept' });
   }
   return applyWhole(info, state, next, task, result, ok, clean, found, aside, today);
 }
@@ -1021,7 +1040,7 @@ function applySection(info: SongInfo, state: SongState, next: SongState, task: T
   if (strum) {
     if (change && s.fails === 2) {
       next.focus = { type: 'change', from: change.from, to: change.to, left: 2 };
-      return say(false, `The change from ${change.from} to ${change.to} keeps holding you up. Let us practise just that, back and forth.`, { aside: smallWord(info, change) ?? undefined });
+      return say(false, `One change keeps holding you up, ${change.from} to ${change.to}. Let us practise just that, back and forth.`, { aside: smallWord(info, change) ?? undefined });
     }
     if (s.fails >= 3) {
       s.rung += 1;
@@ -1043,7 +1062,7 @@ function applySection(info: SongInfo, state: SongState, next: SongState, task: T
       const m = spots[0].measure;
       next.focus = { type: 'measures', from: m, to: m, left: 2 };
       s.fails = 0;
-      return say(false, `Measure ${m + 1} keeps tripping you. Let us fix it on its own.`);
+      return say(false, `One spot keeps tripping you, measure ${m + 1}. Let us fix it on its own.`);
     }
     return say(false, found ? `${found} Take that part slowly.` : 'Slow down, and pause before any note you are unsure of.');
   }
@@ -1100,7 +1119,7 @@ function applyWhole(info: SongInfo, state: SongState, next: SongState, task: Tas
           // It held, and it is one change that keeps it from going quicker. A round of that, and then on.
           next.focus = { type: 'change', from: info.hard.from, to: info.hard.to, left: 1 };
           next.warm = { ...state.warm, on: today, n: rounds + 1 };
-          return say(true, first ? 'You played the whole song, in time. Now with the band.' : `That held. It is the change from ${info.hard.from} to ${info.hard.to} that sets the pace, so a round of just that.`, { aside });
+          return say(true, first ? 'You played the whole song, in time. Now with the band.' : `That held. One change sets the pace, ${info.hard.from} to ${info.hard.to}. So now a round of just that.`, { aside });
         }
         next.restOn = today;
         if (!first) next.band = { way: 'bar', pct: barPct(info, pct) };
@@ -1124,9 +1143,9 @@ function applyWhole(info: SongInfo, state: SongState, next: SongState, task: Tas
         // The quicker one has been tried today and would not come. The day ends here, on the one that did.
         next.restOn = today;
         if (strum) next.band = { way: task.way, pct };
-        return say(true, `That holds at ${pct} percent of its speed, and that is a good place to leave it. Tomorrow it will go further.${strum ? ' Now with the band.' : ''}`, { aside, over: strum ? undefined : 'rest' });
+        return say(true, `That holds, at ${pct} percent of its speed. It is a good place to leave it. Tomorrow it will go further.${strum ? ' Now with the band.' : ''}`, { aside, over: strum ? undefined : 'rest' });
       }
-      return say(true, `That holds at ${pct} percent of its speed. A little quicker now.`, { aside });
+      return say(true, `That holds, at ${pct} percent of its speed. A little quicker now.`, { aside });
     }
     next.wholeStreak = clean ? level.need : state.wholeStreak + 1;
     if (next.wholeStreak < level.need) return say(true, first ? 'You played the whole song, in time. Now with the band.' : 'Good. Once more like that, to show it was no accident.', { aside });
@@ -1166,7 +1185,7 @@ function applyWhole(info: SongInfo, state: SongState, next: SongState, task: Tas
     // If the hands can make it in the time there is, it is the beat that needs practising with, and if not, the change itself.
     const timed = info.hard === undefined || info.fit === undefined || info.fit[level.way] >= pct * 0.9;
     next.focus = { type: 'change', from: change.from, to: change.to, left: timed ? 1 : 2, timed };
-    return say(false, lateFromStrumming(result) ?? `The change from ${change.from} to ${change.to} came late ${change.times} times. Let us practise just that, then go back.`);
+    return say(false, lateFromStrumming(result) ?? `One change kept coming late, ${change.from} to ${change.to}. Let us practise just that, then go back.`);
   }
   if (level.fit && slower < pct) {
     next.pct = slower;
@@ -1176,11 +1195,11 @@ function applyWhole(info: SongInfo, state: SongState, next: SongState, task: Tas
     const i = phraseOf(info, spots[0].measure);
     if (strum) {
       next.focus = { type: 'line', index: i, left: 1 };
-      return say(false, `Most of the slips were in line ${i + 1}. Let us take that out and fix it.`);
+      return say(false, `Most of the slips were in one place, line ${i + 1}. Let us take that out and fix it.`);
     }
     const m = spots[0].measure;
     next.focus = { type: 'measures', from: m, to: Math.min(info.measures - 1, m + 1), left: 2 };
-    return say(false, `Most of the slips were around measure ${m + 1}. Let us take that out and fix it.`);
+    return say(false, `Most of the slips were in one place, around measure ${m + 1}. Let us take that out and fix it.`);
   }
   return say(false, found ? `${found} Again, and keep the beat steady above all.` : 'Nearly. Again, and keep the beat steady above all.');
 }

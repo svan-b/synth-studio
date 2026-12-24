@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { strikeBus } from '@/lib/guitar/input/bus';
 import { canSpeak, speak, stopSpeaking } from '@/lib/guitar/audio/speech';
-import { textSizeOf, useGuitar, type Experience } from '@/lib/guitar/learn/store';
+import { SAMPLE } from '@/lib/guitar/content/spoken';
+import { NEWS, textSizeOf, useGuitar, type Experience } from '@/lib/guitar/learn/store';
 import { isNative, setReminder } from '@/lib/guitar/native/bridge';
 import { ASKED, lessonsKnown } from '@/lib/guitar/learn/placing';
 import { ChordDiagram } from './ChordDiagram';
@@ -12,6 +13,7 @@ import { useListening } from './hooks';
 import { GlassGuitar, type GlassStage } from './GlassGuitar';
 import { SplitPage } from './Poster';
 import { SoundCheck } from './Screens';
+import { Said, VoiceButton } from './Stage';
 import { Button, Icon, Toggle } from './ui';
 
 const LEVELS: Array<{ value: Experience; title: string; text: string }> = [
@@ -51,6 +53,13 @@ function Choice({ selected, title, text, onClick }: { selected: boolean; title: 
   );
 }
 
+/** What is said on each page of the welcome. */
+const WELCOME = {
+  from: ['Welcome to Fretward. I will talk you through it, so that your eyes can stay on your hands.', 'First, where are you starting from?'],
+  chords: 'Which of these can you play? Touch the ones you know.',
+  read: 'Can you read this from your chair? Stand the iPad in front of you, and sit back as you will with the guitar.',
+};
+
 /** The microphone, and a first strum heard. */
 function Hearing() {
   const { status, start, ask } = useListening(true);
@@ -76,6 +85,7 @@ function Hearing() {
     );
   return (
     <div className="space-y-5">
+      <Said line={strums > 0 ? 'I can hear you. You are ready to start.' : "Now take your guitar, and have the iPad about an arm's length away. Strum all six strings once, any way you like."} />
       <div className="rounded-3xl bg-os-surface p-6">
         <div className="flex items-center gap-4">
           <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full ${strums > 0 ? 'os-pop bg-os-ok text-white' : 'bg-os-raised text-os-muted'}`}>
@@ -169,6 +179,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="absolute inset-0 z-50 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
+      {/* The voice begins here, after the first touch, with the way to quiet it beside the button from the start. */}
+      {page !== 'hear' && <Said line={WELCOME[page]} />}
       <div key={step} className="os-fade-up flex min-h-0 flex-1 flex-col">
         {page === 'from' && (
           <SplitPage songId="slow-train-home" title="Where are you starting from?" text="The course is the same for everyone. It begins with what is new to you.">
@@ -224,14 +236,14 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
               <div className="mt-2 flex items-center justify-between gap-4 rounded-[1.4rem] bg-os-surface px-5 py-4">
                 <div>
                   <div className="text-[1.15rem] font-semibold">Read the lessons aloud</div>
-                  <div className="text-[1.05rem] text-os-muted">So your eyes can stay on your hands.</div>
+                  <div className="text-[1.05rem] text-os-muted">So your eyes can stay on your hands. A button at the top of every lesson turns it on and off.</div>
                 </div>
                 <Toggle
                   label="Read the lessons aloud"
                   value={settings.speak === true}
                   onChange={(v) => {
                     setSettings({ speak: v });
-                    if (v) speak('This is how the app sounds when it reads to you.');
+                    if (v) speak(SAMPLE);
                     else stopSpeaking();
                   }}
                 />
@@ -249,9 +261,12 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
         <Button variant="ghost" size="lg" onClick={() => setStep((s) => s - 1)}>
           Back
         </Button>
-        <Button size="xl" onClick={step < last ? next : finish} className="min-w-[15rem]">
-          {step < last ? 'Continue' : 'Start playing'}
-        </Button>
+        <div className="flex items-center gap-4">
+          <VoiceButton className="bg-os-surface" />
+          <Button size="xl" onClick={step < last ? next : finish} className="min-w-[15rem]">
+            {step < last ? 'Continue' : 'Start playing'}
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -334,6 +349,67 @@ export function PlanAhead({ onDone }: { onDone: () => void }) {
       <div className="flex shrink-0 justify-end px-8 pb-7 pt-4">
         <Button size="xl" onClick={finish} className="min-w-[15rem]">
           {profile.playAt ? 'See you then' : 'Not sure yet'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Shown once to whoever comes from an earlier version: what the app can do now that it could not before. */
+export function WhatsNew({ onDone }: { onDone: () => void }) {
+  const speaks = useGuitar((s) => s.settings.speak === true);
+  const setProfile = useGuitar((s) => s.setProfile);
+  const setSettings = useGuitar((s) => s.setSettings);
+  const rows: Array<{ icon: ReactNode; title: string; text: string }> = [
+    { icon: <Icon.Record size={28} />, title: 'Any song you own', text: 'Choose a recording from Files, and the app works out its chords and teaches you to play along with it.' },
+    { icon: <Icon.Guitar size={28} />, title: 'A real band', text: 'Recorded drums and bass in every song. Or open the Jam, strum any chords you like, and they join in.' },
+    { icon: <Icon.Hand size={28} />, title: 'Smaller chords', text: 'Any chord that is too much for tonight has a small one beside it, with a finger or two.' },
+    { icon: <Icon.Steps size={28} />, title: 'The course goes on', text: 'Four roads after the first stages, from the sound of the records to a guitar on its own.' },
+  ];
+  return (
+    <div className="absolute inset-0 z-50 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
+      <SplitPage songId="open-road" title="A lot is new" text="Everything you have learned is as you left it.">
+        {canSpeak() && (
+          <div className="flex items-center gap-5 rounded-[1.4rem] bg-os-surface px-5 py-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-os-accent text-white">
+              <Icon.Volume size={28} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[1.3rem] font-semibold leading-tight">It can talk you through it</div>
+              <div className="mt-0.5 text-[1.1rem] leading-snug text-os-muted">A voice says what to do and how it went, so your eyes can stay on your hands.{speaks ? '' : ' Turn it on to hear it.'}</div>
+            </div>
+            <Toggle
+              label="Read the lessons aloud"
+              value={speaks}
+              onChange={(v) => {
+                setSettings({ speak: v });
+                if (v) speak(SAMPLE);
+                else stopSpeaking();
+              }}
+            />
+          </div>
+        )}
+        {rows.map((r) => (
+          <div key={r.title} className="flex items-center gap-5 px-5 py-1">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-os-raised">{r.icon}</span>
+            <div className="min-w-0">
+              <div className="text-[1.3rem] font-semibold leading-tight">{r.title}</div>
+              <div className="mt-0.5 text-[1.1rem] leading-snug text-os-muted">{r.text}</div>
+            </div>
+          </div>
+        ))}
+      </SplitPage>
+      <div className="flex shrink-0 justify-end px-8 pb-7 pt-4">
+        <Button
+          size="xl"
+          onClick={() => {
+            stopSpeaking();
+            setProfile({ news: NEWS });
+            onDone();
+          }}
+          className="min-w-[15rem]"
+        >
+          Continue
         </Button>
       </div>
     </div>

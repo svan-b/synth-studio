@@ -12,7 +12,7 @@
 
 import type { RecordMap } from '../content/types';
 import { beatAt, timeOfBeat } from '../ear/edit';
-import type { Score } from '../music/score';
+import { callsFor, type Score } from '../music/score';
 import { hold } from './instrument';
 import { band } from './band';
 import { guitar } from './engine';
@@ -348,6 +348,8 @@ export interface Followed {
   onStep?: (index: number) => void;
   onPulse?: (n: number, accent: boolean, countIn: boolean) => void;
   onDone?: () => void;
+  /** Name a chord aloud at a time, a beat or two before it comes. */
+  call?: (symbol: string, when: number) => void;
 }
 
 /**
@@ -388,7 +390,11 @@ export function playRecord(player: RecordPlayer, map: RecordMap, score: Score, o
     loop: opts.loop,
     fade: whole ? 0.5 : beat,
     count: Array.from({ length: per }, () => gap),
-    cues: opts.guide ? score.steps.map((s) => ({ place: timeOfBeat(map, first + s.start), run: (when: number) => void playStep(s, when, gap, 0.6) })) : [],
+    cues: [
+      ...(opts.guide ? score.steps.map((s) => ({ place: timeOfBeat(map, first + s.start), run: (when: number) => void playStep(s, when, gap, 0.6) })) : []),
+      // The one that would come before the record begins is left out, since the count is not part of it.
+      ...(opts.call ? callsFor(score, gap).flatMap((c) => (c.beat < 0 ? [] : [{ place: timeOfBeat(map, first + c.beat), run: (when: number) => opts.call?.(c.symbol, when) }])) : []),
+    ],
     onCount: (n) => opts.onPulse?.(n, n === 1, true),
     onDone: () => {
       stop();
