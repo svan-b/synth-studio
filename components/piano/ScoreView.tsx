@@ -59,9 +59,14 @@ export interface ScoreViewProps {
   className?: string;
 }
 
+/** From the middle of a note to the edge of the box around it. It stays short of the finger number beyond. */
+const CLEAR = 8.5;
+
 interface NotePos {
   x: number;
   w: number;
+  /** The middle of its head. */
+  y: number;
   system: number;
   head: SVGElement | null;
   group: SVGElement | null;
@@ -424,12 +429,16 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     const step = stepsRef.current[index];
     let x0 = Infinity;
     let x1 = -Infinity;
+    let high = Infinity;
+    let low = -Infinity;
     let system = 0;
     for (const n of step.notes) {
       const p = positions.current.get(n.id);
       if (!p) continue;
       if (p.x < x0) x0 = p.x;
       if (p.x + p.w > x1) x1 = p.x + p.w;
+      high = Math.min(high, p.y - CLEAR);
+      low = Math.max(low, p.y + CLEAR);
       system = p.system;
     }
     if (!Number.isFinite(x0)) {
@@ -439,11 +448,12 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
     const z = zoomRef.current;
     const box = systemBoxes.current[system];
     const left = (x0 - 6) * z;
-    const top = box.top * z;
+    // Over both staves, and as far beyond them as the notes to play are.
+    const top = Math.min(box.top, high);
     cur.style.opacity = '1';
     cur.style.width = `${(x1 - x0 + 12) * z}px`;
-    cur.style.height = `${(box.bottom - box.top) * z}px`;
-    cur.style.transform = `translate(${left}px, ${top}px)`;
+    cur.style.height = `${(Math.max(box.bottom, low) - top) * z}px`;
+    cur.style.transform = `translate(${left}px, ${top * z}px)`;
     // Keep the line being played in view, and the line after it too, so the
     // eye can read ahead. The page moves as the playing moves to a new line,
     // never in the middle of one.
@@ -882,10 +892,11 @@ const ScoreView = forwardRef<ScoreViewHandle, ScoreViewProps>(function ScoreView
       const group = note.getSVGElement() ?? null;
       const x = note.getNoteHeadBeginX();
       const w = Math.max(8, note.getNoteHeadEndX() - x);
+      const ys = note.getYs();
       const system = noteSystem.get(ev) ?? 0;
       ev.noteIds.forEach((id, idx) => {
         const head = (note.noteHeads[idx]?.getSVGElement() as SVGElement | undefined) ?? null;
-        positions.current.set(id, { x, w, system, head, group });
+        positions.current.set(id, { x, w, y: ys[idx] ?? ys[0], system, head, group });
       });
       if (group && focusHand && ev.hand !== focusHand) group.classList.add('mc-note-dim');
       else if (group && focusNotes && !ev.noteIds.every((id) => focusNotes.has(id))) {
