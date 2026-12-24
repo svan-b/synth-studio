@@ -208,7 +208,7 @@ export function TodayScreen({
       <Card className="px-9 pb-5 pt-8">
         {/* One thing to do, said large enough to read from the bench: the music the day is about, and the button that starts it. */}
         <h2 className="font-mc-serif text-[2.9rem] leading-[1.1]">{heading}</h2>
-        <p className="mt-3 max-w-2xl text-[1.35rem] leading-snug text-mc-muted">{text}</p>
+        <p className="mt-3 max-w-3xl text-[1.35rem] leading-snug text-mc-muted">{text}</p>
         <div className="mt-7 flex flex-wrap gap-3">
           {parts.length > 0 && (
             <Button
@@ -578,14 +578,21 @@ export function ProgressScreen() {
   const notes = Object.keys(cards).filter((id) => id.startsWith('read:')).length;
   const week = daysThisWeek(days);
   const minutes = totalMinutes(days);
+  // Only what there is. A nought says nothing that a learner needs to hear.
+  const sums = [
+    done > 0 && `${count(done, 'lesson', 'lessons')} done`,
+    learned > 0 && `${count(learned, 'piece', 'pieces')} learned`,
+    notes > 0 && `${count(notes, 'note', 'notes')} you can read`,
+  ].filter(Boolean);
   const so =
     minutes === 0 && done === 0
       ? 'Everything you play is kept here from the first day, so that later you can hear how far you have come.'
-      : `You have played on ${count(week, 'day', 'days')} of the last seven, and ${count(minutes, 'minute', 'minutes')} in all. ${count(done, 'lesson', 'lessons')} done, ${count(
-          learned,
-          'piece',
-          'pieces',
-        )} learned, ${count(notes, 'note', 'notes')} you can read.`;
+      : [
+          minutes > 0 && (week > 0 ? `You have played on ${count(week, 'day', 'days')} of the last seven, and ${count(minutes, 'minute', 'minutes')} in all.` : `You have played for ${count(minutes, 'minute', 'minutes')} in all.`),
+          sums.length > 0 && `${sums.join(', ')}.`,
+        ]
+          .filter(Boolean)
+          .join(' ');
   return (
     <Page title="Progress">
       <Card className="px-7 py-6">

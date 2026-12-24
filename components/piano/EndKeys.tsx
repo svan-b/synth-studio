@@ -67,7 +67,7 @@ export default function EndKeys({ onDone, last }: { onDone: () => void; /** What
         <h2 className="font-mc-serif text-[2.6rem] leading-tight">
           {asking === 'high' ? 'Press the highest key on your piano' : asking === 'low' ? 'And now the lowest' : 'That is all'}
         </h2>
-        <p className="mx-auto mt-3 max-w-xl text-[1.3rem] leading-snug text-mc-muted">
+        <p className="mx-auto mt-3 max-w-2xl text-[1.3rem] leading-snug text-mc-muted">
           {missed
             ? asking === 'high'
               ? 'That was one further in. The highest is the last key on the right.'

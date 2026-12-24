@@ -3,10 +3,20 @@
 import { useRef, useState } from 'react';
 import { CannotOpen, openMusic } from '@/lib/piano/import/open';
 import { pieceFrom } from '@/lib/piano/import/keep';
-import { defaultChoice, type Choice, type Sheet as Music } from '@/lib/piano/import/sheet';
+import { defaultChoice, type Choice, type Sheet as Music, type SheetStaff } from '@/lib/piano/import/sheet';
 import { MOST_OWN } from '@/lib/piano/content/own';
 import { usePiano } from '@/lib/piano/learn/store';
 import { Button, Sheet } from './ui';
+
+/** What to call each staff. The staves of one instrument share its name, so they are told apart by where they lie. */
+function namesOf(staves: SheetStaff[]): string[] {
+  return staves.map((s) => {
+    const same = staves.filter((x) => x.part === s.part);
+    if (same.length === 1) return s.name;
+    const at = same.indexOf(s);
+    return `${s.name}, ${same.length > 2 ? `staff ${at + 1}` : at === 0 ? 'upper staff' : 'lower staff'}`;
+  });
+}
 
 /** Let the page draw itself before something that keeps it busy. */
 const breathe = () => new Promise((done) => setTimeout(done, 30));
@@ -14,10 +24,13 @@ const breathe = () => new Promise((done) => setTimeout(done, 30));
 /**
  * The learner's own music, from a file. It goes straight onto the stand. Only
  * music for more than two staves, such as a song with a singer or a string
- * quartet, asks which of them the two hands are to play.
+ * quartet, asks which of them the two hands are to play. The first time, it is
+ * said which kind of file to look for.
  */
 export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => void }) {
   const addOwn = usePiano((s) => s.addOwn);
+  const first = usePiano((s) => s.own.length === 0);
+  const [telling, setTelling] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -55,11 +68,13 @@ export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => voi
   };
 
   const staves = asking?.music.staves.filter((s) => s.notes > 0) ?? [];
+  const names = namesOf(staves);
+  const choose = () => input.current?.click();
   const hand = (which: 'right' | 'left', title: string) => (
     <div className="min-w-0 flex-1">
       <div className="mb-2 font-semibold">{title}</div>
       <div className="space-y-2">
-        {[...staves.map((s) => ({ id: s.id as string | null, name: s.name })), { id: null, name: 'Nothing' }].map((s) => {
+        {[...staves.map((s, i) => ({ id: s.id as string | null, name: names[i] })), { id: null, name: 'Nothing' }].map((s) => {
           const on = asking?.choice[which] === s.id;
           return (
             <button
@@ -78,7 +93,7 @@ export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => voi
 
   return (
     <>
-      <Button variant="soft" onClick={() => input.current?.click()} disabled={busy}>
+      <Button variant="soft" onClick={() => (first ? setTelling(true) : choose())} disabled={busy}>
         {busy ? 'Opening it' : 'Open your own music'}
       </Button>
       {/* Every kind of file can be picked: the iPad greys out kinds it has no name for, and these are among them. What cannot be opened is answered in words. */}
@@ -90,9 +105,22 @@ export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => voi
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
+          setTelling(false);
           void read(file);
         }}
       />
+      <Sheet open={telling} onClose={() => setTelling(false)} title="Open your own music">
+        <p className="text-[1.2rem] leading-relaxed">
+          Any piece you have as a MusicXML or MIDI file can go on the stand. The app works out the fingering, finds you a part you can play, and plays
+          the rest.
+        </p>
+        <p className="mt-3 text-[1.1rem] leading-relaxed text-mc-muted">
+          MuseScore, which is free, and most other notation programs can save such a file. Choose Export there, and then MusicXML.
+        </p>
+        <Button className="mt-6 w-full" onClick={choose}>
+          Choose a file
+        </Button>
+      </Sheet>
       <Sheet open={trouble !== null} onClose={() => setTrouble(null)} title="That did not open">
         <p className="text-[1.2rem] leading-relaxed">{trouble}</p>
         <div className="mt-6 flex justify-end">

@@ -20,7 +20,7 @@ const MOST_BYTES = 20_000_000;
 const MOST_MEASURES = 600;
 const MOST_NOTES = 12_000;
 
-const HOW = 'In MuseScore or another notation program, choose Export and then MusicXML, and open that file here.';
+const HOW = 'If you have the piece in MuseScore or another notation program, choose Export there and then MusicXML, and open that file here.';
 
 const starts = (bytes: Uint8Array, text: string) => Array.from(text).every((c, i) => bytes[i] === c.charCodeAt(0));
 
@@ -61,7 +61,7 @@ async function scoreIn(bytes: Uint8Array): Promise<Uint8Array> {
 export async function openMusic(file: string, data: Uint8Array): Promise<Sheet> {
   if (data.length === 0) throw new CannotOpen('This file is empty.');
   if (data.length > MOST_BYTES) throw new CannotOpen('This file is too large to be one piece of sheet music.');
-  if (starts(data, '%PDF')) throw new CannotOpen(`A PDF is a picture of the page, and this app needs the notes themselves. If you have the piece in a notation program, open it there. ${HOW}`);
+  if (starts(data, '%PDF')) throw new CannotOpen(`A PDF is a picture of the page, and this app needs the notes themselves. ${HOW}`);
   if (starts(data, '\x89PNG') || (data[0] === 0xff && data[1] === 0xd8) || starts(data, 'GIF8')) throw new CannotOpen(`This is a picture, and this app needs the notes themselves. ${HOW}`);
   try {
     let bytes = data;

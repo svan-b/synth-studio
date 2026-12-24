@@ -751,8 +751,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
         </div>
       ) : (
         <>
-          <div className="flex min-h-[4.25rem] shrink-0 items-center gap-4 px-7 pb-2">
-            <div className="min-w-0 flex-1">
+          {/* Upright, the reply takes the width of the page and its buttons go below it. */}
+          <div className={`flex min-h-[4.25rem] shrink-0 items-center gap-4 px-7 pb-2 ${stage === 'verdict' ? 'portrait:flex-wrap portrait:justify-end portrait:gap-y-2' : ''}`}>
+            <div className={`min-w-0 flex-1 ${stage === 'verdict' ? 'portrait:basis-full' : ''}`}>
               {stage === 'reflect' ? (
                 <div className="mc-fade-up text-[1.35rem] text-mc-muted">How did that go? Decide for yourself before you look.</div>
               ) : stage === 'verdict' && verdict ? (

@@ -197,7 +197,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
               <p className="mb-6 mt-2 text-[1.2rem] text-mc-muted">
                 {isNative()
                   ? 'Through a cable the app sees exactly which keys you press, how firmly, and the pedals. Plug in now, or carry on and do it later.'
-                  : 'The app works best when it can see exactly which keys you press. Choose how it should follow your playing. You can change this later in Settings.'}
+                  : 'The app works best when it can see exactly which keys you press. You can change this later in Settings.'}
               </p>
               <ConnectionPanel compact />
             </>

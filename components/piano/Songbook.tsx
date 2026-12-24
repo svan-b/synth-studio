@@ -56,7 +56,7 @@ function useWithin(): (id: string, needs: string[]) => string {
     if (state) return musicDone(info, state)[0] ?? standing(info, state);
     const ahead = needs.some((n) => !(lessons as Record<string, LessonProgress>)[n]?.done);
     const share = ahead && !byEar ? togetherOf(info, newPieceState(info), pieceScore(id), stage) : null;
-    return share ? `Today: ${PART_NAME[share.part]}` : size(id);
+    return share ? `Today you play ${PART_NAME[share.part]}` : size(id);
   };
 }
 
@@ -125,8 +125,8 @@ export function YourSong({ now, onOpen }: { now: string | null; onOpen: Open }) 
   const byEar = useInputMode() === 'listen';
   if (!id || !entry) {
     return (
-      <p className="max-w-2xl text-[1.3rem] leading-snug text-mc-muted">
-        {byEar ? 'Pick anything you love. We start with a part you can play.' : 'Pick anything you love. You play a part you can, and the app plays the rest.'}
+      <p className="text-[1.25rem] leading-snug text-mc-muted">
+        {byEar ? 'Pick anything you love. We take it a phrase at a time.' : 'Pick anything you love. You play a part you can, and the app plays the rest.'}
       </p>
     );
   }
