@@ -14,6 +14,7 @@ The name is in a handful of places: the home screen name in `ios/MiddleC/Info.pl
 - **Privacy policy.** In the app under Settings, About, Privacy. On the web at `/piano/privacy` (see below). Both show the same text, from `lib/piano/content/about.ts`.
 - **Credits and licences.** In the app under Settings, About, Acknowledgements, with the full licence texts a tap away. The texts are in `public/piano/licences.txt`, written by `node scripts/piano-notices.mjs` from what the app's code actually includes. The iPad build runs it each time, and a test fails if it falls behind.
 - **Encryption.** `ITSAppUsesNonExemptEncryption` is set to false in `Info.plist`, so App Store Connect will not ask about export compliance for each build.
+- **Files.** `Info.plist` names the two MusicXML file types the way the MusicXML specification asks for, so the iPad's file picker can offer them. The app opens files the learner picks and never looks for any itself.
 - **Nothing from elsewhere in this repository ships in the app.** The build leaves out the code of the site's other pages.
 
 ## App Store Connect
@@ -42,7 +43,7 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 
 **Promotional text** (170)
 
-> A piano teacher for the music stand. Connect your digital piano and learn real music with a coach that hears every key, while your hands stay on the keys.
+> Choose a piece you love and play it tonight. You take a part you can play, the app plays the rest and follows you, and week by week the piece becomes yours.
 
 **Keywords** (100, separated by commas, with no words repeated from the name or subtitle)
 
@@ -52,16 +53,21 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 
 **Description** (4000)
 
-> Keyward is a piano teacher that sits on your music stand. Connect a digital piano by cable or Bluetooth MIDI and it follows every key you play, so you learn with your hands on the keys and your eyes on the music.
+> Choose a piece you love and play it tonight. You take a part you can play, even one low note at a time, and Keyward plays all the rest and waits where you wait. Phrase by phrase the piece becomes yours, until the app has nothing left to play.
 >
-> LEARN FROM THE FIRST NOTE
-> A course of 39 short lessons takes you from finding middle C to Bach, Beethoven and Satie. You learn tunes by ear and by shape first, then read them on the staff. Reading, rhythm, sharps and flats, chords, scales, the pedal, playing by ear and making music up each have lessons of their own. If you already play, start further in.
+> Keyward is a piano teacher for the music stand. Connect a digital piano by cable or Bluetooth MIDI and it follows every key you play, while your hands stay on the piano and your eyes on the music.
 >
 > MUSIC YOU CHOOSE
-> A songbook beside the course holds Moonlight Sonata, Für Elise, Clair de lune, The Entertainer, Rondo alla Turca and more, the longest in parts you learn one at a time, with famous openings short enough to learn in one sitting. Choose a piece and it gets a few minutes of every session until it is yours.
+> The songbook holds Moonlight Sonata, Für Elise, Clair de lune, The Entertainer, Rondo alla Turca and more, the longest in parts you learn one at a time, with famous openings short enough for one sitting. Choose a piece and every session opens with it until it is yours.
 >
-> PRACTISE THE WAY THAT WORKS
-> Each piece is learned with a coach built on research into how people learn to play. It finds the parts you already know and skips them, breaks the rest into phrases, brings the hands together early, and speeds up only once a passage holds. When something goes wrong it says where and what, such as slips in measure 3, quick notes running ahead, or long notes let go too early.
+> OPEN YOUR OWN MUSIC
+> Any piece you have as a MusicXML or MIDI file, i.e. from MuseScore, can go on the stand. Keyward suggests a fingering, finds you a part you can play, and teaches it like any other piece.
+>
+> LEARN FROM THE FIRST NOTE
+> The first lesson is a tune. From there a course of 39 short lessons goes as far as Bach, Beethoven and Satie. You learn tunes by ear and by shape first, then read them on the staff. Reading, rhythm, sharps and flats, chords, scales, the pedal, playing by ear and making music up each have lessons of their own. If you already play, start further in.
+>
+> A COACH THAT HEARS EVERY KEY
+> It finds what you already know and skips it, breaks the rest into phrases, brings the hands together early, and speeds up only once a passage holds. When something goes wrong it says where and what, such as slips in measure 3, quick notes running ahead, or long notes let go too early. The Method page in the app sets out the research behind each choice, and how strong it is.
 >
 > STRINGS THAT FOLLOW YOU
 > From your first tune, a few strings and a bass play with you. With a beat they keep it. Without one they wait for you and change chord when you get there.
@@ -73,31 +79,47 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > The top key of the piano means go on and the bottom key means again. The pedals and Bluetooth page turners work too. A question about a note is answered by playing it.
 >
 > A SESSION FOR TODAY
-> Each day the app plans a short session for the time you have, with a lesson, a piece and an exercise. If you are called away, it picks up where you stopped.
+> Each day opens with your own piece, and then a lesson or an exercise for the time you have. If you are called away, it picks up where you stopped.
 >
 > HEAR YOURSELF
-> Play back your own playing with the music following along. The play through that finishes each piece is kept, so you can hear how far you have come.
+> Play back your own playing with the music following along. The first time through each piece is kept beside the latest, so you can hear how far you have come.
 >
 > EXERCISES THAT NEVER REPEAT
 > Note reading with spaced review, rhythm, playing by ear, sight reading, scales and arpeggios, and chords from symbols, with fresh material every time.
 >
 > WORKS WITH YOUR PIANO
-> Any digital piano or keyboard with USB or Bluetooth MIDI. Demonstrations can play on the piano itself, as firmly as you play. Without MIDI, the app can listen through the microphone, or you can play on the screen.
+> Any digital piano or keyboard with USB or Bluetooth MIDI, of any size. The app can play on the piano itself, as firmly as you do. Without MIDI it can listen through the microphone, or you can play on the screen. Through the microphone the app teaches but does not play along, because it would hear itself.
 >
 > PRIVATE
-> No account, no advertising, no tracking. Your progress stays on your iPad.
+> No account, no advertising, no tracking. Your progress and your music stay on your iPad.
 
 **Notes for App Review**
 
 > No account or sign in is needed, and the app works without an internet connection.
 >
-> The app is meant to be used with a digital piano connected over MIDI, by USB cable or Bluetooth. Without one, every part of it can be reviewed with the keys on the screen. In first run setup, tap Not now on the Connect your piano page, and the app plays from the keys on the screen. The connection is under Settings, Your piano. The microphone option listens to an acoustic piano and asks for permission only when chosen.
+> The app is meant to be used with a digital piano connected over MIDI, by USB cable or Bluetooth. Without one, every part of it can be reviewed with the keys on the screen. On first launch there is one large key. Tap it about sixteen times and it becomes a short piece of music, or tap Skip. On the Connect your piano page, tap Play on the screen for now. The connection is under Settings, Your piano. The microphone option listens to an acoustic piano and asks for permission only when chosen.
+>
+> All music in the app is traditional, in the public domain, or written for the app. Under Pieces, Open your own music, a learner can open a sheet music file of their own (MusicXML or MIDI) with the system's file picker. The app offers no music to download and has no way to search for or share any. A file is read on the iPad and goes nowhere else.
 >
 > Bluetooth is used only to connect to a piano's Bluetooth MIDI.
 
-## What's new in 1.2
+## What's new in 1.3
 
 For the update's "What's New in This Version" field.
+
+> Play the whole piece from the first day. Choose any piece and take a part you can play, such as the bass, one low note at a time. The app plays all the rest and waits where you wait. Each phrase you learn becomes yours, until the app has nothing left to play.
+>
+> Open your own music. Sheet music saved as MusicXML or MIDI, i.e. from MuseScore, goes on the stand with a suggested fingering and the same coach as any other piece.
+>
+> A new beginning. The first thing you do is make music, and the first lesson is a tune.
+>
+> Today is about your piece, and you can hear how it went last time before you begin.
+>
+> Playing along with the app needs a piano connected by cable or Bluetooth, or the keys on the screen.
+
+## What's new in 1.2
+
+If 1.2 was never released, put this under the text for 1.3.
 
 > You no longer play alone. A few strings and a bass now play with you, from your first tune on. When there is a beat they keep it, and when there is none they follow you, however long you take.
 >
