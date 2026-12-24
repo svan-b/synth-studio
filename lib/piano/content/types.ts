@@ -147,6 +147,8 @@ export type Step =
       labels?: 'none' | 'c' | 'all';
       /** One of the keys asked for, lit in the picture so that the first is shown and the others are found. */
       show?: number;
+      /** Only this very key will do, such as middle C. `{where}` in the text says where it lies on the learner's own piano. */
+      key?: number;
     }
   | { kind: 'quiz'; question: string; choices: string[]; answer: number; explain?: string; figure?: Figure };
 

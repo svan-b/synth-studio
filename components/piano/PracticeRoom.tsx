@@ -101,7 +101,13 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const setProfile = usePiano((s) => s.setProfile);
   const removeOwn = usePiano((s) => s.removeOwn);
 
-  const [state, setState] = useState<PieceState>(() => stored ?? newPieceState(info));
+  // A piece that leans on lessons still ahead is not opened with a play through that could only show what is missing.
+  // They play a part of it and the app the rest, or by microphone, where the app cannot, it starts at its first phrase.
+  const beyond = leansOn(pieceId).some((id) => !lessons[id]?.done);
+  const [state, setState] = useState<PieceState>(() => {
+    const now = stored ?? newPieceState(info);
+    return beyond && inputMode === 'listen' && trialPending(now) ? skipTrial(now) : now;
+  });
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState<Stage>('play');
   const stageRef = useRef<Stage>('play');
@@ -153,8 +159,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const level = currentStage((id) => lessons[id]?.done === true);
   const parts = useMemo(() => sharedParts(info, full), [full, info]);
   const share = useMemo(() => (inputMode === 'listen' ? null : togetherOf(info, state, full, level)), [full, info, inputMode, level, state]);
-  // A piece that leans on lessons still ahead is not opened with a play through that could only show what is missing.
-  const [joint, setJoint] = useState<Joint | null>(() => (share && trialPending(state) && leansOn(pieceId).some((id) => !lessons[id]?.done) ? 'open' : null));
+  const [joint, setJoint] = useState<Joint | null>(() => (share && trialPending(state) && beyond ? 'open' : null));
   const together = joint && !free && !aim ? share : null;
   /** How often it has been played to open the piece, and whether it is played again before the phrases begin. */
   const openings = useRef(0);

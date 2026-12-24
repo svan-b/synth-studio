@@ -177,7 +177,7 @@ const MOST_WAITING = 4;
  *   taken   one was taken today already, or the day's session is done
  *   pieces  enough pieces are waiting to be learned
  *   turn    with little time, lessons and pieces take the days in turn, and today is the piece's
- *   away    a week or more has gone by without playing, and the first day back is for music they know
+ *   away    a week or more has gone by without playing, and the first day back is one piece they know
  */
 export type Held = 'taken' | 'pieces' | 'turn' | 'away';
 
@@ -289,9 +289,24 @@ export function planDay(input: PlanInput): {
   const since = lastLesson ?? placedOn;
   const daysSince = since ? practised.filter((d) => d > since).length : practised.length;
   let held: Held | null = null;
+  // What they come back to after a while: their own song, or what they were playing last.
+  const state = (id: string) => input.pieces[id];
+  const played = allPieces()
+    .map((p) => p.id)
+    .filter(state)
+    .sort((a, b) => state(b).lastOn.localeCompare(state(a).lastOn) || Number(state(a).learned) - Number(state(b).learned));
+  const home: string | undefined = currentSong(input.song, input.pieces) ?? played[0] ?? waiting[0];
   if (input.again || (lessonToday && !onlyTheFirst)) held = 'taken';
-  else if (!onlyTheFirst && practised.length > 0 && dayNumber(today) - dayNumber(practised[practised.length - 1]) >= LONG_AWAY && (waiting.length > 0 || Object.keys(input.pieces).length > 0)) held = 'away';
+  else if (home && !onlyTheFirst && practised.length > 0 && dayNumber(today) - dayNumber(practised[practised.length - 1]) >= LONG_AWAY) held = 'away';
   else if (waiting.length >= PIECES_IN_HAND && (daysSince < LONGEST_WAIT || waiting.length >= MOST_WAITING)) held = 'pieces';
+
+  // The first day back is that one piece and nothing else. A list of everything that waits is a poor welcome.
+  // Whoever wants more has it once the piece is played.
+  if (held === 'away') {
+    const detail = state(home)?.learned ? 'One you know. Play it through for the pleasure of it' : soFar(home, state(home), 'Start learning this piece');
+    const block: Block = { kind: 'piece', id: home, minutes: budget >= 20 ? 7 : 5, title: pieceInfo(home).title, detail };
+    return { blocks: [block], upNext, held: upNext ? held : null, waiting, comesIn: null, toLearn: 1, piece: home };
+  }
 
   const lessonBlock = (id: string): Block => {
     const l = getLesson(id);

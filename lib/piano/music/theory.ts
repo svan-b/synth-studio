@@ -72,6 +72,13 @@ export function midiName(m: number, preferFlats = false): string {
   return pitchName(midiToPitch(m, preferFlats));
 }
 
+const COUNTED = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
+
+/** Which one of its name a white key is, counted from the left end of a piano: "the third C from the left". */
+export function countedFromLeft(midi: number, lowKey: number): string {
+  return `the ${COUNTED[Math.max(0, Math.floor((midi - lowKey) / 12))]} ${midiLabel(midi)} from the left`;
+}
+
 export function midiLabel(m: number, preferFlats = false, withOctave = false): string {
   return pitchLabel(midiToPitch(m, preferFlats), withOctave);
 }

@@ -17,10 +17,19 @@ export const STAGE1: Lesson[] = [
       { kind: 'find', text: 'The black keys come in **twos** and **threes**, all the way along. Press both keys of a group of **two**.', pitchClasses: [1, 3], count: 2, labels: 'none' },
       { kind: 'find', text: 'The white key just to the left of every two is **C**. Press three different Cs.', pitchClasses: [0], count: 3, labels: 'none', show: 60 },
       {
+        kind: 'find',
+        text: 'One of them is **middle C**. {where} Sit so that it is in front of you, and press it with your right **thumb**.',
+        pitchClasses: [0],
+        count: 1,
+        labels: 'none',
+        show: 60,
+        key: 60,
+      },
+      {
         kind: 'say',
         title: 'Three fingers',
-        text: 'The C nearest the middle of your piano is **middle C**. Sit so that it is in front of you.\n\nRest your right **thumb** on it, and the next two fingers on the next two white keys. Keep the hand loose and a little round, as if it held a ball. Fingers have numbers, and the thumb is **1**.',
-        figure: { kind: 'keys', low: 57, high: 72, marks: { 60: '1', 62: '2', 64: '3' }, labels: 'c' },
+        text: 'Leave your thumb there, and rest the next two fingers on the next two white keys. Keep the hand loose and a little round, as if it held a ball.\n\nFingers have numbers, and the thumb is **1**.',
+        figure: { kind: 'keys', low: 57, high: 72, marks: { 60: '1', 62: '2', 64: '3' }, labels: 'all' },
       },
       {
         kind: 'listen',
@@ -41,7 +50,7 @@ export const STAGE1: Lesson[] = [
         music: { piece: 'hot-cross-buns' },
         display: 'contour',
         hints: 'delay',
-        players: 'Once more, each note held until the next one speaks, like singing. A few **strings** play with you now, and they wait for you too.',
+        players: 'Once more, each note held until the next one speaks, like singing. The keys stay dark unless you hesitate. A few **strings** play with you now, and they wait for you too.',
       },
     ],
   },
@@ -55,12 +64,12 @@ export const STAGE1: Lesson[] = [
       {
         kind: 'say',
         title: 'A key for every finger',
-        text: 'Put your right thumb on middle C again, and give every finger a white key of its own. The thumb is **1** and the little finger is **5**, in both hands.\n\nKeys have letters. Going up from C they are **C, D, E, F and G**.\n\nSit toward the front of the seat with your feet flat on the floor. The hand stays in its place, and only the fingers move.',
+        text: 'Put your right thumb on middle C again, and give every finger a white key of its own. The thumb is **1** and the little finger is **5**, in both hands.\n\nSit toward the front of the seat with your feet flat on the floor, and keep your wrist soft.',
         figure: { kind: 'keys', low: 57, high: 72, marks: { 60: '1', 62: '2', 64: '3', 65: '4', 67: '5' }, labels: 'all' },
       },
       {
         kind: 'play',
-        text: 'Walk up the five keys and back again. The numbers are your fingers.',
+        text: 'Walk up the five keys and back again. Look at your hands as much as you like. The fourth finger never moves quite alone, and that is true of everyone.',
         music: { rh: 'C4q:1 D4q:2 E4q:3 F4q:4 | G4h:5 F4q:4 E4q:3 | D4q:2 C4h.:1', tempo: 84 },
         display: 'contour',
         hints: 'always',
@@ -78,7 +87,7 @@ export const STAGE1: Lesson[] = [
       {
         kind: 'echo',
         text: 'Now your ears. You will hear a short pattern that starts on **C**. Play it back.',
-        motifs: ['C4q D4q E4h', 'C4q D4q C4h', 'C4q E4q G4h', 'C4q D4q E4q D4q'],
+        motifs: ['C4q D4q E4h', 'C4q D4q C4h', 'C4q D4q E4q D4q', 'C4q D4q E4q F4q'],
         why: 'Learners who also play by ear build a stronger link between a sound and the key that makes it. In studies, students taught this way did better on every listening and playing by ear measure.',
       },
       {
@@ -100,7 +109,7 @@ export const STAGE1: Lesson[] = [
         music: { piece: 'ode-first', from: 1, to: 4 },
         display: 'contour',
         hints: 'delay',
-        players: 'And once more, smooth and joined, with the **strings** under you. Take all the time you like.',
+        players: 'And once more, smooth and joined, with the **strings** under you. The keys stay dark unless you hesitate.',
       },
     ],
   },
@@ -230,7 +239,7 @@ export const STAGE1: Lesson[] = [
       {
         kind: 'say',
         title: 'A mirror image',
-        text: 'Find the C **below** middle C. Rest your **left little finger** on it, finger 5, and let the other fingers fall on the next four white keys.\n\nThe notes are the same five, C D E F G. The fingers run the other way, so C is 5 and G is 1.',
+        text: 'Find the C **below** middle C. Rest your **left little finger** on it, finger 5, and let the other fingers fall on the next four white keys.\n\nThe notes are the same five, C D E F G. The fingers run the other way, so C is 5 and G is 1.\n\nUnless you are left handed, this hand will feel slower and less sure. That is normal, and it evens out with use.',
         figure: { kind: 'keys', low: 45, high: 62, marks: { 48: '5', 50: '4', 52: '3', 53: '2', 55: '1' }, labels: 'c' },
       },
       { kind: 'listen', text: 'Listen to the left hand walk up and back.', music: { lh: 'C3q:5 D3q:4 E3q:3 F3q:2 | G3h:1 F3q:2 E3q:3 | D3q:4 C3h.:5', tempo: 84 }, display: 'contour' },
@@ -254,12 +263,7 @@ export const STAGE1: Lesson[] = [
         motifs: ['C3q D3q E3h', 'C3q E3q G3h', 'C3q D3q E3q D3q'],
         hand: 'L',
       },
-      {
-        kind: 'say',
-        title: 'It will feel clumsy',
-        text: 'Unless you are left handed, this hand will feel slower and less sure. That is normal, and it evens out with use.\n\nHere is a French tune for the left hand alone.',
-      },
-      { kind: 'listen', text: '**Au clair de la lune.** Listen first.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour' },
+      { kind: 'listen', text: '**Au clair de la lune**, a French tune for the left hand alone. Listen first.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour' },
       { kind: 'play', text: 'Play it with your left hand.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour', hints: 'always' },
       { kind: 'play', text: 'Again, keys dark.', music: { piece: 'au-clair-left', from: 1, to: 4 }, display: 'contour', hints: 'delay', players: 'Again, keys dark, with the strings.' },
       {
@@ -290,7 +294,7 @@ export const STAGE1: Lesson[] = [
       {
         kind: 'play',
         text: 'Both hands start **together** on C. Then the left hand holds while the right walks up.',
-        music: { rh: 'C4q:1 D4q E4q F4q | G4w:5', lh: 'C3w:5 | C3w', tempo: 80 },
+        music: { rh: 'C4q:1 D4q E4q F4q | G4w:5', lh: 'C3w:5~ | C3w', tempo: 80 },
         display: 'contour',
         hints: 'always',
       },
@@ -311,25 +315,6 @@ export const STAGE1: Lesson[] = [
       { kind: 'play', text: 'The first phrase, both hands. Slowly.', music: { piece: 'ode-drone', from: 1, to: 4 }, display: 'contour', hints: 'always' },
       { kind: 'play', text: 'The second phrase.', music: { piece: 'ode-drone', from: 5, to: 8 }, display: 'contour', hints: 'always' },
       { kind: 'play', text: 'All of it, keys dark.', music: { piece: 'ode-drone' }, display: 'contour', hints: 'delay', players: 'All of it, keys dark. Both hands, and the strings with them.' },
-      {
-        kind: 'quiz',
-        question: 'In both hands, which finger is number 1?',
-        choices: ['The little finger', 'The thumb', 'The index finger'],
-        answer: 1,
-        explain: 'The thumb is 1 in both hands, and the little finger is 5.',
-      },
-      {
-        kind: 'quiz',
-        question: 'What is the best order for learning something new?',
-        choices: ['Fast first, then tidy it up', 'Right notes slowly, then with a beat, then faster', 'Play it through as many times as possible'],
-        answer: 1,
-        explain: 'Right notes with no time pressure, then a slow beat, then faster. Repeating mistakes at speed only practises the mistakes.',
-      },
-      {
-        kind: 'say',
-        title: 'Stage one, done',
-        text: 'You can find your way around the keyboard, keep a beat, play by ear, and play with both hands.\n\nSo far the music has been shown as a picture of its shape. In the next stage you will learn to read the real thing.',
-      },
     ],
   },
 ];

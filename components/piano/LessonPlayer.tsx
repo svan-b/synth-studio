@@ -14,7 +14,7 @@ import { input, isRemoteKey } from '@/lib/piano/input/hub';
 import { midi } from '@/lib/piano/input/midi';
 import { usePiano } from '@/lib/piano/learn/store';
 import type { Score } from '@/lib/piano/music/score';
-import { pitchClass } from '@/lib/piano/music/theory';
+import { countedFromLeft, midiLabel, pitchClass } from '@/lib/piano/music/theory';
 import FigureView from './Figures';
 import { playersCan, QUIET_AFTER_AUTO, quietRemote, readingMs, useHints, useInputMode, useJukebox, usePracticeTimer, useQuietRemote, useRemote, useWakeLock } from './hooks';
 import { Keyboard, flashKey } from './Keyboard';
@@ -554,27 +554,44 @@ function FindStep({ step, onNext, onAuto }: { step: StepOf<'find'>; onNext: () =
   const kbRef = useRef<HTMLDivElement>(null);
   const found = useRef(new Set<number>());
   const [count, setCount] = useState(0);
-  const low = step.low ?? 48;
-  const high = step.high ?? 83;
+  // Where one very key is asked for, what to say to another of the same name.
+  const [said, setSaid] = useState<string | null>(null);
+  const mode = useInputMode();
+  const lowest = usePiano((s) => s.settings.lowKey);
+  // One very key is shown where it lies on the whole of their piano. On the screen there are only the keys that fit.
+  const whole = step.key !== undefined && mode !== 'touch';
+  const low = whole ? input.lowKey : (step.low ?? 48);
+  const high = whole ? input.highKey : (step.high ?? 83);
+  const text = useMemo(() => {
+    if (step.key === undefined) return step.text;
+    const where =
+      mode === 'touch'
+        ? 'It is the one that is lit.'
+        : lowest !== undefined
+          ? `On your piano it is **${countedFromLeft(step.key, lowest)}**.`
+          : `It is the ${midiLabel(step.key)} nearest the middle of your piano.`;
+    return step.text.replace('{where}', where);
+  }, [lowest, mode, step]);
   const back = useContext(BackContext);
   // On a full piano the top key is a C and the bottom key an A. Where the step asks for that note,
   // the key is an answer like any other. Where it does not, the key keeps its usual meaning.
-  const wanted = useCallback((midi: number) => step.pitchClasses.includes(pitchClass(midi)), [step.pitchClasses]);
+  const wanted = useCallback((midi: number) => (step.key === undefined ? step.pitchClasses.includes(pitchClass(midi)) : midi === step.key), [step]);
   const topSkips = !wanted(input.highKey);
   useRemote({ primary: topSkips ? onNext : undefined, secondary: wanted(input.lowKey) ? undefined : (back ?? undefined) });
-  const mode = useInputMode();
   const hints = useHints();
 
   useEffect(() => {
     found.current = new Set();
     setCount(0);
+    setSaid(null);
     let finished = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const unsub = noteBus.subscribe((ev) => {
       if (ev.type !== 'on' || finished) return;
-      if (ev.source === 'midi' && isRemoteKey(ev.midi) && !step.pitchClasses.includes(pitchClass(ev.midi))) return;
-      if (step.pitchClasses.includes(pitchClass(ev.midi))) {
+      if (ev.source === 'midi' && isRemoteKey(ev.midi) && !wanted(ev.midi)) return;
+      if (wanted(ev.midi)) {
         flashKey(kbRef.current, ev.midi, 'ok', 700);
+        setSaid(null);
         if (!found.current.has(ev.midi)) {
           found.current.add(ev.midi);
           setCount(found.current.size);
@@ -586,25 +603,35 @@ function FindStep({ step, onNext, onAuto }: { step: StepOf<'find'>; onNext: () =
         }
       } else {
         flashKey(kbRef.current, ev.midi, 'bad');
+        if (step.key !== undefined && step.pitchClasses.includes(pitchClass(ev.midi))) {
+          const name = midiLabel(step.key);
+          setSaid(ev.midi > step.key ? `That is a ${name} too, and a higher one. Look further to the left.` : `That is a ${name} too, and a lower one. Look further to the right.`);
+        }
       }
     });
     return () => {
       unsub();
       if (timer) clearTimeout(timer);
     };
-  }, [step, onAuto]);
+  }, [step, onAuto, wanted]);
   const backByKey = !wanted(input.lowKey);
   const shown = useMemo(() => (step.show === undefined ? undefined : { [step.show]: { kind: 'target' as const } }), [step.show]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-10 text-center">
-        <Prose text={step.text} className="mc-fade-up max-w-2xl font-mc-serif text-[2rem] leading-snug text-mc-ink" />
-        <div className="flex items-center gap-2">
-          {Array.from({ length: step.count }, (_, i) => (
-            <span key={i} className={`h-3 w-3 rounded-full transition-colors ${i < count ? 'bg-mc-ok' : 'bg-mc-line'}`} />
-          ))}
-        </div>
+        <Prose text={text} className="mc-fade-up max-w-2xl font-mc-serif text-[2rem] leading-snug text-mc-ink" />
+        {step.key !== undefined ? (
+          <p role="status" className="min-h-[2rem] text-[1.35rem] leading-snug text-mc-hint-ink">
+            {said}
+          </p>
+        ) : (
+          <div className="flex items-center gap-2">
+            {Array.from({ length: step.count }, (_, i) => (
+              <span key={i} className={`h-3 w-3 rounded-full transition-colors ${i < count ? 'bg-mc-ok' : 'bg-mc-line'}`} />
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-3">
           {back && (
             <Button variant="ghost" onClick={back} hint={backByKey ? hints.bottom : undefined} icon={<Icon.Left size={18} />}>

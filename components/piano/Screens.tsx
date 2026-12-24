@@ -107,15 +107,14 @@ export function TodayScreen({
   const firstTime = Object.keys(lessons).length === 0 && Object.keys(days).length === 0;
   // The next lesson, for a learner who wants more than the day's plan holds, with the reason it is not in the plan.
   const upNext = day.upNext;
-  const offerLesson = upNext !== undefined && day.held !== null && !firstTime;
+  // Not on the first day back after a while, which is one piece and nothing else.
+  const offerLesson = upNext !== undefined && day.held !== null && day.held !== 'away' && !firstTime;
   const whyHeld =
     day.held === 'pieces'
       ? `It comes by itself once ${inWords(day.toLearn)} of your pieces ${day.toLearn === 1 ? 'is' : 'are'} learned.`
-      : day.held === 'away'
-        ? 'Today is for music you know.'
-        : day.held === 'turn'
-          ? `With ${profile.minutes} minutes a day, lessons and pieces take turns.`
-          : 'One new lesson a day is what holds best, and the choice is yours.';
+      : day.held === 'turn'
+        ? `With ${profile.minutes} minutes a day, lessons and pieces take turns.`
+        : 'One new lesson a day is what holds best, and the choice is yours.';
   // A session begun today is picked up where it stopped, with the parts it had then.
   const resume = useMemo(() => {
     if (!saved || saved.on !== today || doneToday) return null;
@@ -188,7 +187,7 @@ export function TodayScreen({
       : firstTime && parts.length > 1
         ? `Three notes to begin with, and a melody by Beethoven by the end.${runsLong ? ` It is longer than your usual ${profile.minutes} minutes, today only, and you can stop after any part.` : ''}`
         : main && lesson
-          ? `${main === next ? 'Then' : 'First'} a new lesson, ${lesson.title}. About ${planMinutes(parts)} minutes in all.`
+          ? `${partDetail(main).replace(/[.\s]+$/, '')}. ${main === next ? 'With a new lesson after it, about' : 'A new lesson comes first, and it is about'} ${planMinutes(parts)} minutes in all.`
           : `${partDetail(main ?? next).replace(/[.\s]+$/, '')}. About ${planMinutes(parts)} minutes in all.`;
   // The last time they played what the day is about, to be heard before it begins, or once it is done.
   const heard = main ? recordings[main.id] : undefined;

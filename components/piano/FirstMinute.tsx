@@ -80,7 +80,8 @@ function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   ctx.closePath();
 }
 
-export default function FirstMinute({ onDone }: { onDone: () => void }) {
+/** `again` is for someone who comes back to it later, from the letter in the corner. */
+export default function FirstMinute({ onDone, again = false }: { onDone: () => void; again?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const words = useRef<HTMLParagraphElement>(null);
   const states = useRef(new Map<number, KeyState>());
@@ -383,19 +384,22 @@ export default function FirstMinute({ onDone }: { onDone: () => void }) {
         }`}
       >
         {line}
+        {/* Someone who stopped after a key or two may have heard nothing. */}
+        <span className="mt-2.5 block font-sans text-[1.2rem] leading-snug text-mc-muted">{said.line === 'again' ? 'If you hear nothing, turn the sound up.' : 'It is best with the sound up.'}</span>
       </p>
       {keys === null ? (
         <button onClick={onDone} className="absolute right-6 top-6 z-10 min-h-[48px] px-4 text-[1.15rem] font-semibold text-mc-muted active:opacity-60 mc-safe-top">
-          Skip
+          {again ? 'Close' : 'Skip'}
         </button>
       ) : (
         <div className="mc-dawn pointer-events-none absolute inset-x-0 bottom-[24%] top-0 flex flex-col items-center justify-center px-8 text-center">
           <h1 className="font-mc-serif text-[4.6rem] leading-none">Keyward</h1>
           <p className="mt-5 text-[1.45rem] leading-snug text-mc-muted">
-            {keys === 1 ? 'That was you, on one key.' : `That was you, on ${inWords(keys)} keys.`} There are {88 - keys} more.
+            {/* How many keys their own piano has is not known yet. */}
+            {keys === 1 ? 'That was you, on one key.' : `That was you, on ${inWords(keys)} keys.`} {mode === 'midi' ? 'Now for the others.' : `There are ${88 - keys} more.`}
           </p>
           <Button size="lg" onClick={onDone} className="pointer-events-auto mt-9 min-w-[220px]">
-            Begin
+            {again ? 'Done' : 'Begin'}
           </Button>
         </div>
       )}

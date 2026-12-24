@@ -17,6 +17,7 @@ import { addDays, dayKey, noonOf } from '@/lib/piano/util/emitter';
 import Drill from './Drills';
 import { useApplySettings, useHints, useQuietRemote, useRemote, useTheme, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
+import FirstMinute from './FirstMinute';
 import Onboarding from './Onboarding';
 import PracticeRoom from './PracticeRoom';
 import { SessionContext, type SessionLink } from './session';
@@ -327,6 +328,8 @@ export default function App() {
   const autoMidi = usePiano((s) => s.settings.autoMidi);
   const [view, setView] = useState<View>('today');
   const [activity, setActivity] = useState<Activity | null>(null);
+  // The first minute, had again: it is the thing to show to somebody.
+  const [encore, setEncore] = useState(false);
   // Progress that could not be written down in this browser. Said once a visit, not on every note.
   const [cannotSave, setCannotSave] = useState<'yes' | 'told' | null>(null);
   useEffect(() => saveTrouble.subscribe(() => setCannotSave((was) => was ?? 'yes')), []);
@@ -455,7 +458,16 @@ export default function App() {
           aria-label="Main"
         >
           <div className="mb-5 hidden items-center justify-center landscape:flex">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-mc-ink font-mc-serif text-xl text-mc-bg">K</span>
+            <button
+              aria-label="Play the first minute again"
+              onClick={() => {
+                jukebox.stop();
+                setEncore(true);
+              }}
+              className="flex h-11 w-11 items-center justify-center rounded-2xl bg-mc-ink font-mc-serif text-xl text-mc-bg active:opacity-70"
+            >
+              K
+            </button>
           </div>
           {NAV.map((item) => {
             const active = view === item.view || (item.view === 'settings' && view === 'method');
@@ -478,7 +490,7 @@ export default function App() {
           })}
         </nav>
         <main className="min-h-0 min-w-0 flex-1 mc-safe-top">
-          {view === 'today' && <TodayScreen onStart={setActivity} onGo={setView} front={!activity && onboarded} />}
+          {view === 'today' && <TodayScreen onStart={setActivity} onGo={setView} front={!activity && onboarded && !encore} />}
           {view === 'learn' && <LearnScreen onStart={setActivity} />}
           {view === 'pieces' && <PiecesScreen onStart={setActivity} />}
           {view === 'train' && <TrainScreen onStart={setActivity} />}
@@ -494,6 +506,7 @@ export default function App() {
       {activity?.kind === 'drill' && <Drill kind={activity.id} onClose={close} />}
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} skipped={activity.skipped} base={activity.base} onClose={close} />}
       {!onboarded && <Onboarding onDone={begin} />}
+      {encore && <FirstMinute again onDone={() => setEncore(false)} />}
       {cannotSave === 'yes' && (
         <div role="alert" className="absolute inset-x-0 bottom-0 z-[60] flex justify-center px-4 pb-4 mc-safe-bottom">
           <div className="flex max-w-3xl items-center gap-4 rounded-2xl bg-mc-ink px-5 py-3.5 text-mc-bg shadow-lg">

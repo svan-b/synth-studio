@@ -1125,15 +1125,27 @@ describe('daily plan', () => {
     expect(first.blocks[1]).toMatchObject({ kind: 'lesson', id: order[1] });
   });
 
-  it('brings nothing new on the first day back after a week away', () => {
+  it('is one piece and nothing else on the first day back after a week away', () => {
     const lessons = doneUpTo(6);
-    const pieces = { 'ode-first': newPieceState(pieceInfo('ode-first'), '2026-03-01') };
-    const back = (today: string) => planDay({ minutes: 20, lessons, pieces, cards: {}, days: { '2026-03-01': {}, '2026-03-02': {} }, song: 'moonlight-1', now: new Date(`${today}T09:00:00`) });
+    const pieces = {
+      'hot-cross-buns': { ...newPieceState(pieceInfo('hot-cross-buns'), '2026-03-01'), learned: true, lastOn: '2026-03-02' },
+      'ode-first': { ...newPieceState(pieceInfo('ode-first'), '2026-03-01'), lastOn: '2026-03-02' },
+    };
+    const back = (today: string, more = {}) =>
+      planDay({ minutes: 20, lessons, pieces, cards: {}, days: { '2026-03-01': {}, '2026-03-02': {} }, song: 'moonlight-1', now: new Date(`${today}T09:00:00`), ...more });
     expect(back('2026-03-08').held).not.toBe('away');
     const day = back('2026-03-09');
-    expect(day.held).toBe('away');
-    expect(day.blocks.some((b) => b.kind === 'lesson')).toBe(false);
-    expect(day.blocks[0]).toMatchObject({ kind: 'piece', id: 'moonlight-1' });
+    expect(day).toMatchObject({ held: 'away', piece: 'moonlight-1' });
+    expect(day.blocks).toMatchObject([{ kind: 'piece', id: 'moonlight-1' }]);
+    // Without a song of their own it is what they were playing last, and what is not learned yet before what is.
+    expect(back('2026-03-09', { song: undefined }).blocks).toMatchObject([{ kind: 'piece', id: 'ode-first' }]);
+    expect(back('2026-03-09', { song: undefined, pieces: { 'hot-cross-buns': pieces['hot-cross-buns'] } }).blocks).toMatchObject([{ id: 'hot-cross-buns', detail: expect.stringContaining('One you know') }]);
+    // A piece of their own that they have since taken away leaves nothing to come back to, and the day is as it always is.
+    const gone = planDay({ minutes: 20, lessons: {}, pieces: { 'own-gone': pieces['ode-first'] }, cards: {}, days: { '2026-03-01': {} }, now: new Date('2026-03-20T09:00:00') });
+    expect(gone.held).toBeNull();
+    expect(gone.blocks[0].kind).toBe('lesson');
+    // Whoever wants more once it is played has the day as it always is.
+    expect(back('2026-03-09', { again: true }).blocks.length).toBeGreaterThan(1);
     // Someone who stopped after the first lesson has one tune. They get the second, which should have followed it.
     expect(planDay({ minutes: 20, lessons: doneUpTo(1), pieces: {}, cards: {}, days: { '2026-03-01': {} }, now: new Date('2026-03-20T09:00:00') }).blocks[0].kind).toBe('lesson');
   });
