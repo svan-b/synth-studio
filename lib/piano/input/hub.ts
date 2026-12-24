@@ -143,9 +143,14 @@ class InputHub {
     this.remote.emit(action);
   }
 
+  /**
+   * While the app listens, the microphone is how it hears, whatever else is
+   * plugged in, until a key arrives over MIDI (see `useByEar`): another app on
+   * the iPad can look like a MIDI instrument.
+   */
   get mode(): InputMode {
-    if (midi.connected) return 'midi';
     if (listener.active) return 'listen';
+    if (midi.connected) return 'midi';
     return 'touch';
   }
 

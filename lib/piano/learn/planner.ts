@@ -31,7 +31,7 @@ export interface PlanInput {
   drills?: Record<string, { lastOn?: string } | undefined>;
   /** The song the learner chose from the songbook: a piece's id, or a longer work's. */
   song?: string;
-  /** The app can play with the learner: it has their keys from a cable, from Bluetooth or from the screen, and not through the microphone. */
+  /** The app can play with the learner. It does, unless it was told to keep quiet while it listens through the microphone. */
   along?: boolean;
   /** The day's session is already done. This is extra practice, with nothing new in it. */
   again?: boolean;
@@ -292,8 +292,8 @@ export function planDay(input: PlanInput): {
   // The very first is short, a tune for three fingers, and the first day must
   // end with music worth coming back to. So the learner picks the piece they
   // want most and plays a part of it, with the app on all the rest. Where the
-  // app hears them through the microphone it cannot play along, and the second
-  // lesson, with a melody by Beethoven, follows on the same day.
+  // app is not to play along, the second lesson, with a melody by Beethoven,
+  // follows on the same day.
   const order = lessonOrder();
   const taken = Object.values(input.lessons).filter((l) => l.done && !l.skipped && l.doneOn);
   const lessonToday = taken.some((l) => l.doneOn === today);

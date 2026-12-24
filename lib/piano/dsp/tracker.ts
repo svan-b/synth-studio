@@ -980,8 +980,8 @@ export class PitchTracker {
       });
       const at = (h: number) => ((s.matched[h - 1] ?? -1) >= 0 ? peaks[s.matched[h - 1]].a : 0);
 
-      // A soft note high up may show little more than its lowest harmonic. It is enough where nothing new is louder.
-      const complete = s.completeness >= 0.5 || (midi >= 64 && at(1) >= 0.7 * loudest);
+      // A soft note, and any note of an electric piano, may show little more than its lowest harmonic. It is enough where nothing new is louder.
+      const complete = s.completeness >= 0.5 || (midi >= 48 && at(1) >= 0.7 * loudest);
       // It is among the loud new sounds, or shows something of its own.
       const seen = s.maxA >= 0.2 * loudest || own >= 0.06 * loudest;
       // Where two of its first harmonics can only be its own, one of them has to be there.
@@ -1347,6 +1347,14 @@ export class PitchTracker {
     const angle = (2 * Math.PI * cents) / 100;
     this.lean[0] = 2 * Math.cos(angle);
     this.lean[1] = 2 * Math.sin(angle);
+  }
+
+  /** Hear the next strike as the first of a piano that is not known yet. */
+  forgetTuning(): void {
+    this.setTuning(0, false);
+    this.tuned = false;
+    this.lean[0] = 0;
+    this.lean[1] = 0;
   }
 
   /**

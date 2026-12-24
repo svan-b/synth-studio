@@ -147,6 +147,17 @@ describe('a backup with music of the learner in it', () => {
     setSettings({ highKey: undefined, lowKey: undefined });
   });
 
+  it('leaves the way this iPad hears its piano, and the tuning of it, as they are', () => {
+    const { setSettings, importData } = usePiano.getState();
+    setSettings({ byEar: true, pianoTuning: -35, alongByEar: false, metronome: false });
+    const theirs = exportData();
+    setSettings({ byEar: undefined, pianoTuning: undefined, alongByEar: true, metronome: true });
+    expect(importData(theirs)).toBe(true);
+    const { byEar, pianoTuning, alongByEar, metronome } = usePiano.getState().settings;
+    expect([byEar, pianoTuning, alongByEar, metronome]).toEqual([undefined, undefined, true, false]);
+    setSettings({ metronome: true });
+  });
+
   it('is not trusted', async () => {
     const piece = await opened();
     const wrap = (own: unknown) => JSON.stringify({ app: 'middle-c', course: COURSE, profile: { onboarded: true, minutes: 20 }, own, lessons: {}, pieces: {} });

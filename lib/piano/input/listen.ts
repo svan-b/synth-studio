@@ -57,6 +57,9 @@ class Listener {
   private due: ((time: number) => ReadonlySet<number> | null) | null = null;
   private suppressUntil = -Infinity;
   private lastStatusAt = 0;
+  /** When sound last came in, on the page's clock in milliseconds. */
+  private lastBlockAt = 0;
+  private opening: Promise<boolean> | null = null;
   /** The notes last passed on, to tell a second sound of the same strike from another key. */
   private lately: Array<{ midi: number; time: number }> = [];
   /** How this piano was tuned the last time it was heard, in cents. */
@@ -82,9 +85,21 @@ class Listener {
     this.status.emit(this.current);
   }
 
-  /** Start listening. Call from a tap, after sound has been unlocked. */
-  async start(): Promise<boolean> {
-    if (this.active) return true;
+  /** Start listening. In a browser, call it from a tap. */
+  start(): Promise<boolean> {
+    if (this.active) return Promise.resolve(true);
+    this.opening ??= this.open().finally(() => (this.opening = null));
+    return this.opening;
+  }
+
+  /** Make sure that it still hears something. The microphone can be taken away without a word, as when the iPad was put aside. */
+  async revive(): Promise<void> {
+    if (this.active && performance.now() - this.lastBlockAt < 1500) return;
+    if (this.active) this.stop();
+    await this.start();
+  }
+
+  private async open(): Promise<boolean> {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       this.set({ state: 'error', error: 'This browser cannot use the microphone.' });
       return false;
@@ -110,6 +125,8 @@ class Listener {
       return false;
     }
     await piano.resume();
+    // Another app, or the system, can take the microphone for good.
+    for (const track of this.stream.getAudioTracks()) track.onended = () => this.stop();
     const tracker = new PitchTracker(ctx.sampleRate);
     this.tracker = tracker;
     tracker.expected = this.expected;
@@ -161,6 +178,7 @@ class Listener {
     this.ears.connect(node);
     node.connect(this.sink);
     this.node = node;
+    this.lastBlockAt = performance.now();
     // With a piano on a USB cable this can be the piano itself rather than the microphone.
     this.set({ state: 'listening', heard: 0, tuning: this.known, source: this.stream.getAudioTracks()[0]?.label ?? '' });
     return true;
@@ -177,7 +195,10 @@ class Listener {
     } catch {
       /* already disconnected */
     }
-    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream?.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
     this.stream = null;
     this.source = null;
     this.node = null;
@@ -193,6 +214,11 @@ class Listener {
     piano.under(0);
     piano.setSessionType('playback');
     this.set({ state: 'idle', level: -100 });
+  }
+
+  /** The tuning the last notes were heard with, in cents, or null while it is not known. */
+  get cents(): number | null {
+    return this.tracker?.tuned ? this.tracker.tuningCents : null;
   }
 
   /** Tell the listener which notes the music expects next. */
@@ -236,6 +262,13 @@ class Listener {
     this.set({ tuning: cents });
   }
 
+  /** Forget how the piano was tuned, so that the sound check measures it from nothing. */
+  forgetTuning(): void {
+    this.known = null;
+    this.tracker?.forgetTuning();
+    if (this.tracker) this.match(this.tracker);
+  }
+
   /** Have the app play in tune with the piano, and the click between two of its keys. */
   private match(tracker: PitchTracker): void {
     piano.tune(tracker.tuned ? tracker.tuningCents : 0);
@@ -270,6 +303,7 @@ class Listener {
       emitNoteOn(d.midi, d.strength, d.time, 'mic');
     }
     const now = performance.now();
+    this.lastBlockAt = now;
     if (found.length > 0 || now - this.lastStatusAt > 150) {
       this.lastStatusAt = now;
       this.known = tracker.tuned ? tracker.tuningCents : this.known;

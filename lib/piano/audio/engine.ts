@@ -163,7 +163,7 @@ class PianoEngine {
       void this.load();
       return;
     }
-    this.setSessionType('playback');
+    this.setSessionType(this.session);
     if (this.ctx.state !== 'running') {
       try {
         await this.ctx.resume();
@@ -203,6 +203,7 @@ class PianoEngine {
 
   /** iOS: choose whether audio should also record, and ignore the mute switch. */
   setSessionType(type: 'playback' | 'play-and-record'): void {
+    this.session = type;
     try {
       const nav = navigator as Navigator & { audioSession?: { type: string } };
       if (nav.audioSession) nav.audioSession.type = type;
@@ -210,6 +211,8 @@ class PianoEngine {
       /* not supported */
     }
   }
+
+  private session: 'playback' | 'play-and-record' = 'playback';
 
   private buildGraph(): void {
     const ctx = this.ctx!;

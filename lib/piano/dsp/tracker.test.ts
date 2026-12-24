@@ -126,6 +126,21 @@ describe('pitch tracker on synthetic tones', () => {
     expect(run(high, [60]).some((d) => d.midi === 60)).toBe(false);
   });
 
+  it('hears the notes of an electric piano, which are little more than one pure tone', () => {
+    const pure = (midi: number) => {
+      const f = 440 * Math.pow(2, (midi - 69) / 12);
+      return Float32Array.from({ length: 0.5 * SR }, (_, i) => {
+        const t = i / SR;
+        return 0.25 * Math.min(1, t / 0.003) * Math.exp(-t / 1.8) * (Math.sin(2 * Math.PI * f * t) + 0.2 * Math.sin(4 * Math.PI * f * t));
+      });
+    };
+    for (const midi of [50, 57, 60, 62]) {
+      const sig = place([{ at: 0.5, data: pure(midi) }], 1.3);
+      expect(run(sig, [midi]).map((d) => d.midi)).toEqual([midi]);
+      expect(run(sig, [midi + 1]).filter((d) => d.midi === midi + 1)).toEqual([]);
+    }
+  });
+
   it('follows a piano that is tuned flat', () => {
     const flat = Math.pow(2, -22 / 1200);
     const notes = [60, 62, 64, 65, 67, 69];

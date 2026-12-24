@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
 import { noteBus } from '@/lib/piano/input/bus';
-import { listener } from '@/lib/piano/input/listen';
+import { tuningWords } from '@/lib/piano/input/check';
 import { midi, type MonitorLine } from '@/lib/piano/input/midi';
 import { isNative, pairBluetooth, shareFile } from '@/lib/piano/native/bridge';
 import { usePiano } from '@/lib/piano/learn/store';
 import { midiLabel } from '@/lib/piano/music/theory';
-import { useInputMode, useListenStatus, useMidiStatus, useSound } from './hooks';
-import { Button, Icon, Pill } from './ui';
+import { startListening, stopListening, useInputMode, useListenStatus, useMidiStatus, useSound } from './hooks';
+import SoundCheck, { LevelBar } from './SoundCheck';
+import { Button, Icon, Pill, Sheet, Toggle } from './ui';
 
 /** A small light that blinks when a note arrives from any source. */
 export function SignalDot() {
@@ -89,6 +90,7 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
   const settings = usePiano((s) => s.settings);
   const setSettings = usePiano((s) => s.setSettings);
   const [tested, setTested] = useState(false);
+  const [checking, setChecking] = useState(false);
   const sound = useSound();
   // Left alone, demonstrations go to the piano whenever it can play them.
   const onPiano = settings.demoChosen ? settings.demoOnPiano : true;
@@ -98,17 +100,13 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
 
   const connectMidi = async () => {
     await piano.unlock();
-    listener.stop();
+    stopListening();
     await midi.connect();
   };
   const connectBluetooth = async () => {
     await piano.unlock();
-    listener.stop();
+    stopListening();
     await midi.connectBluetooth();
-  };
-  const listen = async () => {
-    await piano.unlock();
-    await listener.start();
   };
   const testOutput = async () => {
     await piano.unlock();
@@ -143,20 +141,20 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
             Looking for your piano
           </div>
           <p className="mt-1 text-[1.1rem] text-mc-muted">
-            Switch the piano on and run a USB cable from its socket marked USB TO HOST to the iPad. The piano appears here by itself, usually
-            within a few seconds.
+            Switch the piano on and run a USB cable to the iPad from the socket that is meant for a computer. It is often marked USB TO HOST. The
+            piano appears here by itself, usually within a few seconds.
           </p>
           <p className="mt-2 text-[1.1rem] text-mc-muted">
             <strong className="font-semibold text-mc-ink">No cable yet?</strong> Look at that socket first. A square one takes the kind of cable
             printers use, USB B at one end and USB C at the other. A small flat one takes USB C at both ends. An iPad with a Lightning socket needs
-            Apple&apos;s Lightning to USB Camera Adapter as well.
+            Apple&apos;s Lightning to USB Camera Adapter as well. An older piano with nothing but round MIDI sockets needs a USB MIDI interface.
           </p>
         </div>
       )}
       {!native && m.state === 'connected' && m.inputs.length === 0 && (
         <div className="rounded-2xl border border-mc-hint/40 bg-mc-hint/10 px-5 py-4 text-[1.1rem] text-mc-muted">
           <strong className="text-mc-ink">MIDI is on, but no piano was found.</strong> Check that the piano is switched on and the cable is in the
-          socket marked USB TO HOST. For Bluetooth, pair the piano with the iPad first. It will appear here as soon as it is seen.
+          socket meant for a computer, often marked USB TO HOST. For Bluetooth, pair the piano first. It will appear here as soon as it is seen.
         </div>
       )}
       {mode === 'listen' && (
@@ -166,19 +164,40 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
             Listening through the microphone
           </div>
           <p className="mt-1 text-[1.1rem] text-mc-muted">
-            Works well for single notes and simple chords at a steady pace. It cannot hear how long you hold a key or how hard you strike it, and fast
-            or thick passages can be misheard. A cable or Bluetooth connection is exact.
+            The app follows the notes you play and listens again each time you open it. It cannot tell how firmly you strike a key or how long you
+            hold it, and very fast or thick passages can be misheard. A digital piano is heard exactly over a cable or Bluetooth.
           </p>
-          {l.source && (
+          <LevelBar className="mt-3" />
+          {l.tuning !== null && <p className="mt-3 text-[1.1rem] text-mc-muted">{tuningWords(l.tuning)}</p>}
+          {m.inputs.length > 0 && (
             <p className="mt-2 text-[1.1rem] text-mc-muted">
-              Sound is coming in through <span className="font-semibold text-mc-ink">{l.source}</span>.
+              <span className="font-semibold text-mc-ink">{m.inputs.map((p) => p.name).join(', ')}</span> is connected as well. Play a key on it and
+              the app goes over to it.
             </p>
           )}
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-mc-line">
-            <div className="h-full rounded-full bg-mc-accent transition-[width] duration-100" style={{ width: `${Math.max(0, Math.min(100, (l.level + 60) * 1.8))}%` }} />
+          <div className="mt-4 flex items-center justify-between gap-6 border-t border-mc-accent/20 pt-4">
+            <div className="min-w-0">
+              <div className="font-semibold">Play along with me</div>
+              <div className="text-[1.1rem] text-mc-muted">
+                The app takes its own sound out of what it hears. Switch this off if it takes its own playing for yours. Headphones in the iPad help
+                as well.
+              </div>
+            </div>
+            <Toggle value={settings.alongByEar} onChange={(v) => setSettings({ alongByEar: v })} label="Play along with me" />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button variant="soft" size="sm" onClick={() => setChecking(true)}>
+              Sound check
+            </Button>
+            <Button variant="soft" size="sm" onClick={stopListening}>
+              Stop listening
+            </Button>
           </div>
         </div>
       )}
+      <Sheet open={checking} onClose={() => setChecking(false)} title="Sound check" wide>
+        <SoundCheck onDone={() => setTimeout(() => setChecking(false), 4200)} />
+      </Sheet>
 
       {(mode === 'midi' || mode === 'listen') && <LastNote />}
       {mode === 'midi' && !compact && <Monitor />}
@@ -234,8 +253,8 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
               Pair a Bluetooth piano
             </div>
             <p className="mt-1 text-[1.1rem] text-mc-muted">
-              Switch Bluetooth on at the piano, then choose the entry that ends in MIDI in the list that opens, such as P-525 MIDI. It will not be found
-              in the iPad&apos;s own Settings. What shows there is the piano&apos;s speaker, not its keys.
+              Switch Bluetooth on at the piano, then choose it in the list that opens. Its entry usually has MIDI in its name. Do not look for it in the
+              iPad&apos;s own Settings. What shows there is the piano&apos;s speaker, not its keys.
             </p>
           </button>
         )}
@@ -259,21 +278,22 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
             <p className="mt-1 text-[1.1rem] text-mc-muted">A direct Bluetooth MIDI link to a piano that has it built in.</p>
           </button>
         )}
-        <button onClick={() => void (l.state === 'listening' ? listener.stop() : listen())} className="flex flex-col justify-start rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
-          <div className="flex items-center gap-2 font-semibold">
-            <Icon.Mic size={20} />
-            {l.state === 'listening' ? 'Stop listening' : 'Listen through the microphone'}
-            {l.state === 'listening' && <Pill tone="accent">On</Pill>}
-          </div>
-          <p className="mt-1 text-[1.1rem] text-mc-muted">
-            No cable needed. Stand the iPad on the piano and it hears what you play. It cannot play along with you this way, since it would hear itself.
-          </p>
-        </button>
+        {mode !== 'listen' && (
+          <button onClick={() => void startListening()} className="flex flex-col justify-start rounded-2xl border border-mc-line bg-mc-surface p-5 text-left active:bg-mc-raised">
+            <div className="flex items-center gap-2 font-semibold">
+              <Icon.Mic size={20} />
+              Listen through the microphone
+            </div>
+            <p className="mt-1 text-[1.1rem] text-mc-muted">
+              For an acoustic piano, or one with no socket for a cable. Stand the iPad on it, and the app hears what you play and plays along.
+            </p>
+          </button>
+        )}
         {mode !== 'touch' && !native && (
           <button
             onClick={() => {
               midi.disconnect();
-              listener.stop();
+              stopListening();
               // A deliberate choice, so the piano is not reconnected behind the learner's back.
               setSettings({ autoMidi: false });
             }}
@@ -376,7 +396,7 @@ export function ConnectionReport() {
     ].join('\n');
   const send = async () => {
     const body = text();
-    if (!shareFile('middle-c-connection.txt', body)) {
+    if (!shareFile('keyward-connection.txt', body)) {
       try {
         await navigator.clipboard.writeText(body);
       } catch {

@@ -235,6 +235,54 @@ export function useTheme(): 'light' | 'dark' {
 }
 
 /** Push stored settings into the sound and input engines. */
+/** Hear the piano through the microphone, today and on the days to come. Call from a tap. */
+export async function startListening(): Promise<boolean> {
+  await piano.unlock();
+  const on = await listener.start();
+  if (on) usePiano.getState().setSettings({ byEar: true });
+  return on;
+}
+
+export function stopListening(): void {
+  listener.stop();
+  if (usePiano.getState().settings.byEar) usePiano.getState().setSettings({ byEar: false });
+}
+
+/**
+ * A learner whose piano is heard through the microphone is heard as soon as
+ * the app opens and may make a sound, and again when it comes back to the
+ * front or the microphone was taken away. A key that arrives over MIDI is the
+ * better ear, and takes over for good.
+ */
+export function useByEar(): void {
+  useEffect(
+    () =>
+      noteBus.subscribe((ev) => {
+        if (ev.source === 'midi' && ev.type === 'on' && listener.active) stopListening();
+      }),
+    [],
+  );
+  const byEar = usePiano((s) => s.settings.byEar === true && s.profile.onboarded);
+  useEffect(() => {
+    if (!byEar) return;
+    const look = (again: boolean) => {
+      const { state } = listener.getStatus();
+      const failed = state === 'denied' || (state === 'error' && !again);
+      if (document.visibilityState === 'visible' && piano.getStatus().running && !failed) void listener.revive();
+    };
+    const back = () => look(true);
+    look(true);
+    const timer = setInterval(() => look(false), 2000);
+    const offSound = piano.status.subscribe((s) => s.running && look(false));
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      clearInterval(timer);
+      offSound();
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [byEar]);
+}
+
 export function useApplySettings(): void {
   const settings = usePiano((s) => s.settings);
   useEffect(() => {

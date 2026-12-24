@@ -52,7 +52,9 @@ export interface Settings {
   noteNames: boolean;
   /** Reconnect to MIDI on launch without asking again. Set once a piano has been connected by hand. */
   autoMidi: boolean;
-  /** The app plays along while it listens through the microphone, and takes its own sound out of what it hears. */
+  /** The learner's piano is heard through the microphone, so the app listens as soon as it opens. */
+  byEar?: boolean;
+  /** The app plays along while it listens, and takes its own sound out of what it hears. */
   alongByEar: boolean;
   /** How far an acoustic piano is from concert pitch, in cents, as it was last heard. */
   pianoTuning?: number;
@@ -407,13 +409,17 @@ export const usePiano = create<State>()(
         const lessons = backup.course < COURSE ? carryOver(backup.lessons) : backup.lessons;
         set({
           profile: { ...defaultProfile, ...backup.profile },
-          // Settings that belong to this iPad and this piano stay as they are: the timing check, how firmly the learner plays here, and its two end keys once they were found.
+          // Settings that belong to this iPad and this piano stay as they are: the timing check, how firmly the learner plays here,
+          // how the piano is heard and tuned, and its two end keys once they were found.
           settings: {
             ...defaultSettings,
             ...backup.settings,
             latencyMs: s.settings.latencyMs,
             touchLevel: s.settings.touchLevel,
             autoMidi: s.settings.autoMidi,
+            byEar: s.settings.byEar,
+            alongByEar: s.settings.alongByEar,
+            pianoTuning: s.settings.pianoTuning,
             ...(s.settings.highKey || s.settings.lowKey ? { highKey: s.settings.highKey, lowKey: s.settings.lowKey } : {}),
           },
           lessons,

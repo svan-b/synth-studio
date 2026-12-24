@@ -768,7 +768,10 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
 
       <section className="mt-9">
         <h2 className="font-mc-serif text-2xl">Hands on the keys</h2>
-        <p className="text-mc-muted">Run the app from the piano, so you do not have to reach for the screen.</p>
+        <p className="text-mc-muted">
+          Run the app from the piano, so you do not have to reach for the screen.
+          {mode === 'listen' && ' This needs a piano that is joined by a cable or Bluetooth.'}
+        </p>
         <Card className="mt-3 divide-y divide-mc-line px-5">
           <Row title="Top and bottom keys as buttons" text="The top key of the piano means go on. The bottom key means again, or back on a page of words.">
             <div className="flex items-center gap-4">
@@ -801,7 +804,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
           <Row title="Piano volume" text="The sampled piano inside the app.">
             <input type="range" className="mc-range w-56" min={0} max={1} step={0.05} value={settings.pianoVolume} onChange={(e) => setSettings({ pianoVolume: Number(e.target.value) })} />
           </Row>
-          <Row title="Strings" text="Strings and a bass play with you, in music that has a part for them. They follow you when there is no beat. They sit out when the app is listening through a microphone.">
+          <Row title="Strings" text="Strings and a bass play with you, in music that has a part for them. They follow you when there is no beat.">
             <Toggle value={settings.players} onChange={(v) => setSettings({ players: v })} label="Strings" />
           </Row>
           {settings.players && (

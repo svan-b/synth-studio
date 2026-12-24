@@ -16,7 +16,7 @@ import { daysThisWeek, saveTrouble, usePiano, type SessionBase } from '@/lib/pia
 import { PART_NAME } from '@/lib/piano/learn/together';
 import { addDays, dayKey, noonOf } from '@/lib/piano/util/emitter';
 import Drill from './Drills';
-import { playsAlong, useApplySettings, useHints, useQuietRemote, useRemote, useTheme, useWakeLock } from './hooks';
+import { playsAlong, useApplySettings, useByEar, useHints, useQuietRemote, useRemote, useTheme, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
 import FirstMinute from './FirstMinute';
 import Onboarding from './Onboarding';
@@ -383,6 +383,7 @@ export default function App() {
   const [cannotSave, setCannotSave] = useState<'yes' | 'told' | null>(null);
   useEffect(() => saveTrouble.subscribe(() => setCannotSave((was) => was ?? 'yes')), []);
   useApplySettings();
+  useByEar();
 
   // Browsers only let sound start in answer to a deliberate action. On a
   // touch screen that means lifting the finger, not putting it down. So every
