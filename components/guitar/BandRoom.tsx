@@ -35,7 +35,7 @@ import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { playRecord } from '@/lib/guitar/audio/record';
-import { getSong, plainStrum, simpleStrum, songCapo, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
+import { getSong, plainStrum, simpleStrum, songBacking, songCapo, songFit, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import type { SongPart } from '@/lib/guitar/content/types';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { capoWords } from '@/lib/guitar/learn/singing';
@@ -137,6 +137,10 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
   const [run, setRun] = useState(0);
   // A tune with chords written under it: the band plays the chords and the tune is the learner's.
   const tune = song.kind === 'melody' && Boolean(song.backing);
+  // A picked song is there to be picked. Its chords can be strummed in place of that.
+  const picked = song.kind === 'pick';
+  const [strumIt, setStrumIt] = useState(false);
+  const inTab = tune || (picked && !strumIt);
   const [part, setPart] = useState<SongPart | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [said, setSaid] = useState<{ felt: Felt; text: string; next: BandPlace; joined: boolean } | null>(null);
@@ -155,15 +159,15 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
   const shapes = useShapes();
   const score = useMemo(() => {
     void shapes;
-    const all = strummed || tune ? songScore(songId, way) : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) });
+    const all = strummed || inTab ? songScore(songId, way) : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) });
     const cut = part ? sliceScore(all, part.from - 1, part.to - 1) : all;
     // Each change is given the room these hands need for it, as it is with the coach.
     return strummed ? roomFor(cut, hands, (song.tempo * pct) / 100) : cut;
-  }, [hands, part, pct, shapes, song, songId, strummed, tune, way]);
+  }, [hands, inTab, part, pct, shapes, song, songId, strummed, way]);
   // The song's tune, for the band to play over the chords, unless the learner would sooner sing it.
   const melody = useMemo(() => (strummed ? songMelody(songId, score) : null), [score, songId, strummed]);
-  // Under a tune the band plays the chords written for it. Those begin at the tune's first full bar.
-  const backing = useMemo(() => (tune ? parseScore({ time: song.time, tempo: song.tempo, chart: song.backing, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) }) : undefined), [song, tune]);
+  // Under a tune the band plays the chords written for it.
+  const backing = useMemo(() => songBacking(song), [song]);
   const parts = useMemo(() => {
     if (!song.parts) return undefined;
     if (part) return [{ name: part.name, from: 1, to: part.to - part.from + 1 }];
@@ -271,7 +275,9 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
       ? `${nowFull}${bandWords(way, plain)} If you lose your place, come back in at the next bar. The band will not stop.`
       : tune
         ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
-        : 'The band plays the chords. Strum along, or pick over them.';
+        : inTab
+          ? 'The band plays along. Pick your way through the chords, and if you lose your place, come back in at the next bar.'
+          : 'One strum on each beat. If you lose your place, come back in at the next bar.';
   useSpoken(stage === 'ready' ? `${toCapo ? `${toCapo} ` : ''}${part ? `${part.name}, with` : 'Play along with'} the ${onTape ? 'record' : 'band'}. ${brief}` : null);
 
   // The band stops when the screen is left.
@@ -437,7 +443,7 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
               mode="listen"
               tempoPct={pct}
               way={way}
-              display={tune ? 'tab' : 'chart'}
+              display={inTab ? 'tab' : 'chart'}
               pattern={strummed ? strumShown(song, way) : undefined}
               lyrics={part ? undefined : song.lyrics}
               words={Boolean(song.lyrics) && !part}
@@ -538,6 +544,21 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
               </div>
             </div>
           )}
+          {picked && (
+            <div>
+              <div className="text-[1.15rem] font-semibold">Your part</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[
+                  { strum: false, label: 'Pick it' },
+                  { strum: true, label: 'Strum the chords' },
+                ].map((o) => (
+                  <button key={o.label} onClick={() => setStrumIt(o.strum)} className={`h-14 rounded-full px-6 text-[1.1rem] font-semibold ${strumIt === o.strum ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {melody && (
             <div>
               <div className="text-[1.15rem] font-semibold">The tune</div>
@@ -556,7 +577,7 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
           )}
           <div>
             <div className="text-[1.15rem] font-semibold">{onTape ? 'A guitar over the record' : 'The guitar in the band'}</div>
-            <p className="text-[1.05rem] text-os-muted">{onTape ? 'The app strums your chords over the record, to follow.' : tune ? 'It plays the tune with you, to follow. Turn it off, and the tune is yours alone.' : 'It strums the chords with you, to follow. Turn it off, and you are the only guitar.'}</p>
+            <p className="text-[1.05rem] text-os-muted">{onTape ? 'The app strums your chords over the record, to follow.' : tune ? 'It plays the tune with you, to follow. Turn it off, and the tune is yours alone.' : inTab ? 'It picks along with you, to follow. Turn it off, and you are the only guitar.' : 'It strums the chords with you, to follow. Turn it off, and you are the only guitar.'}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {[
                 { on: true, label: 'Plays along' },

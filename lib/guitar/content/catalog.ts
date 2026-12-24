@@ -266,10 +266,16 @@ export function setToHands(music: Music, pct: number, hands: HandLog, way: Strum
 /** What a change taken out of a song keeps of it: the shapes its chords are played with, and the capo they sound above. */
 type ChangeOf = Pick<Song, 'id' | 'variants' | 'rights' | 'capo'>;
 
+/** The chords the band plays under a tune, or undefined where none are written. They begin at the tune's first full bar. */
+export function songBacking(song: Song): Score | undefined {
+  if (song.kind !== 'melody' || !song.backing) return undefined;
+  return parseScore({ time: song.time, tempo: song.tempo, chart: song.backing, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) });
+}
+
 /** Back and forth between two chords, one strum each, as many changes as asked, as they are played in the song they come from. */
-export function changeScore(from: string, to: string, changes: number, tempo = 60, song?: ChangeOf): Score {
+export function changeScore(from: string, to: string, changes: number, tempo = 60, song?: ChangeOf | Pick<Song, 'variants'>): Score {
   const chords = Array.from({ length: changes + 1 }, (_, i) => (i % 2 === 0 ? from : to));
-  return parseScore({ line: chords.map((c) => `[${c}]w`).join(' | '), tempo, time: [4, 4], variants: song?.variants, capo: song && songCapo(song) });
+  return parseScore({ line: chords.map((c) => `[${c}]w`).join(' | '), tempo, time: [4, 4], variants: song?.variants, capo: song && 'id' in song ? songCapo(song) : undefined });
 }
 
 /** One change on its own, in time: a bar of each chord, round and round, four changes in all. */
@@ -282,21 +288,43 @@ export function lessonOrder(): string[] {
   return STAGES.flatMap((s) => s.lessons);
 }
 
-export function nextLesson(done: (id: string) => boolean): Lesson | null {
-  for (const id of lessonOrder()) if (!done(id)) return getLesson(id);
-  return null;
+/**
+ * The course proper goes in order, up to this stage. The stages after it are
+ * roads of their own. They all open together once it is done, and can be
+ * taken in any order, since someone who longs to take a solo should not have
+ * to learn to pick first.
+ */
+export const LAST_OF_COURSE = 6;
+
+/** The stages after the course proper, each a road of its own. */
+export function roads(): Stage[] {
+  return STAGES.filter((s) => s.id > LAST_OF_COURSE);
 }
 
-/** A lesson opens once the one before it is done. */
+/**
+ * The lesson to take next, or null when every one is done. After the course
+ * proper it stays on the road the learner was on last, by when each lesson was
+ * last `touched`, as a day, or nothing for never.
+ */
+export function nextUp(done: (id: string) => boolean, touched: (id: string) => string = () => ''): string | null {
+  const next = STAGES.filter((s) => s.id <= LAST_OF_COURSE)
+    .flatMap((s) => s.lessons)
+    .find((id) => !done(id));
+  if (next) return next;
+  const last = (s: Stage) => s.lessons.map(touched).sort().pop() ?? '';
+  const left = roads().filter((s) => s.lessons.some((id) => !done(id)));
+  const begun = left.filter((s) => last(s) !== '' || s.lessons.some(done)).sort((a, b) => last(b).localeCompare(last(a)));
+  return (begun[0] ?? left[0])?.lessons.find((id) => !done(id)) ?? null;
+}
+
+/** A lesson opens once the one before it is done. The first of each road opens when the course proper is. */
 export function lessonUnlocked(id: string, done: (id: string) => boolean): boolean {
   const order = lessonOrder();
   const i = order.indexOf(id);
-  return i <= 0 || done(order[i - 1]);
-}
-
-export function currentStage(done: (id: string) => boolean): number {
-  const next = nextLesson(done);
-  return next ? next.stage : STAGES[STAGES.length - 1].id;
+  if (i <= 0) return true;
+  const road = roads().find((s) => s.lessons[0] === id);
+  const before = road ? STAGES.filter((s) => s.id <= LAST_OF_COURSE).pop()!.lessons.slice(-1)[0] : order[i - 1];
+  return done(before);
 }
 
 /** Chords the finished lessons have taught, small or whole, in the order they were taught. */

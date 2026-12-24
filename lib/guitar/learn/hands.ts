@@ -13,7 +13,7 @@
  */
 
 import type { ChangeStat } from '../engine/follow';
-import { easyShape, fingersMoving, fullShape, hasShape, isSmall, type Shape } from '../music/chords';
+import { easyShape, fingersMoving, fullShape, hasShape, isSmall, markedVariant, shapeFor, slidesBy, type Shape } from '../music/chords';
 import { changeRoom, makeRoom, type Score } from '../music/score';
 import { pulseBeats } from '../music/theory';
 
@@ -37,17 +37,19 @@ export type HandLog = Record<string, ChangeTime>;
 /** Put after the name of a chord that was held small. A change between small shapes is not the same change as between full ones, and says little of how long that will take. */
 const SMALL = '*';
 
-/** The key a pair of chords is kept under, the same whichever way round, and with the shapes they are held in now. */
-export function pairKey(a: string, b: string): string {
-  const named = (c: string) => (isSmall(c) ? c + SMALL : c);
-  return [named(a), named(b)].sort().join('|');
+/** The key a pair of chords is kept under, the same whichever way round, and with the shapes they are held in now. `held` marks the ones that were asked for in a shape by name. */
+export function pairKey(a: string, b: string, held?: [string, string]): string {
+  const named = (c: string, mark = '') => (mark ? c + mark : isSmall(c) ? c + SMALL : c);
+  return [named(a, held?.[0]), named(b, held?.[1])].sort().join('|');
 }
 
-/** The two chords a key stands for, and whether each was held small. */
-export function pairOf(key: string): { chords: [string, string]; small: [boolean, boolean] } {
+/** The two chords a key stands for, whether each was held small, and the shape each was asked for in, by its name, where it was. */
+export function pairOf(key: string): { chords: [string, string]; small: [boolean, boolean]; shape: [string | undefined, string | undefined] } {
   const [a = '', b = ''] = key.split('|');
-  const bare = (c: string) => (c.endsWith(SMALL) ? c.slice(0, -1) : c);
-  return { chords: [bare(a), bare(b)], small: [a.endsWith(SMALL), b.endsWith(SMALL)] };
+  const cut = (c: string) => (c.endsWith(SMALL) ? c.length - 1 : c.includes('^') ? c.indexOf('^') : c.length);
+  const bare = (c: string) => c.slice(0, cut(c));
+  const mark = (c: string) => markedVariant(c.slice(cut(c)));
+  return { chords: [bare(a), bare(b)], small: [a.endsWith(SMALL), b.endsWith(SMALL)], shape: [mark(a), mark(b)] };
 }
 
 /** A change that took longer than this was a pause for something else. */
@@ -61,10 +63,11 @@ const median = (xs: number[]): number => {
 
 /** About how long a change takes someone who has never made it: longer the more fingers move. */
 function firstTry(key: string): number {
-  const { chords, small } = pairOf(key);
+  const { chords, small, shape } = pairOf(key);
   if (!chords.every(hasShape)) return 5;
-  const [from, to] = chords.map((c, i): Shape => (small[i] ? easyShape(c) : null) ?? fullShape(c));
-  return 1.6 + 1.3 * fingersMoving(from, to);
+  const [from, to] = chords.map((c, i): Shape => (shape[i] ? shapeFor(c, shape[i]) : small[i] ? easyShape(c) : null) ?? fullShape(c));
+  // A shape that slides along the neck is one move, however many fingers are in it.
+  return 1.6 + 1.3 * (slidesBy(from, to) !== 0 ? 1 : fingersMoving(from, to));
 }
 
 /** How long the change under this key takes these hands now, in seconds. */
@@ -83,8 +86,8 @@ function secondsFor(log: HandLog, key: string): number {
  * judged from the shapes, and from how quick the hands have been elsewhere:
  * practice on one change helps the others, though not as much as their own.
  */
-export function changeSeconds(log: HandLog, from: string, to: string): number {
-  return secondsFor(log, pairKey(from, to));
+export function changeSeconds(log: HandLog, from: string, to: string, held?: [string, string]): number {
+  return secondsFor(log, pairKey(from, to, held));
 }
 
 function put(log: HandLog, key: string, s: number, n: number, day: string): HandLog {
@@ -102,6 +105,8 @@ export interface Quicker {
   from: string;
   to: string;
   small: [boolean, boolean];
+  /** The shape each is held in, by its name, where it is not the usual one. */
+  shape: [string | undefined, string | undefined];
   /** Seconds, the first time and now. */
   was: number;
   now: number;
@@ -114,18 +119,18 @@ export function quicker(log: HandLog): Quicker[] {
     .flatMap((key) => {
       const { s, h } = log[key];
       if (!h || h.length < 2) return [];
-      const { chords, small } = pairOf(key);
+      const { chords, small, shape } = pairOf(key);
       const was = h[0][1];
-      return was - s >= 0.2 ? [{ from: chords[0], to: chords[1], small, was, now: s, line: h }] : [];
+      return was - s >= 0.2 ? [{ from: chords[0], to: chords[1], small, shape, was, now: s, line: h }] : [];
     })
     .sort((a, b) => b.was / b.now - a.was / a.now);
 }
 
-function byPair<T extends { from: string; to: string }>(list: T[]): Map<string, T[]> {
+function byPair<T extends { from: string; to: string; held?: [string, string] }>(list: T[]): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const c of list) {
     if (c.from === c.to) continue;
-    const key = pairKey(c.from, c.to);
+    const key = pairKey(c.from, c.to, c.held);
     out.set(key, [...(out.get(key) ?? []), c]);
   }
   return out;
@@ -200,7 +205,7 @@ export function fitBeat(score: Score, log: HandLog): BeatFit {
   // The widest space a change may be given is what decides whether it can be made at all.
   const need = changeRoom(makeRoom(score, () => Infinity))
     .map((c) => {
-      const seconds = changeSeconds(log, c.from, c.to);
+      const seconds = changeSeconds(log, c.from, c.to, c.held);
       return { from: c.from, to: c.to, seconds, each: seconds / c.beats };
     })
     .sort((a, b) => a.each - b.each);
@@ -220,8 +225,8 @@ export function fitBpm(score: Score, log: HandLog): number {
  */
 export function roomFor(score: Score, log: HandLog, bpm: number): Score {
   const quarter = 60 / bpm;
-  return makeRoom(score, (from, to) => {
-    const beats = changeSeconds(log, from, to) / quarter;
+  return makeRoom(score, (from, to, held) => {
+    const beats = changeSeconds(log, from, to, held) / quarter;
     return beats > 0.7 * pulseBeats(score.time) ? Math.max(pulseBeats(score.time) + 0.01, beats) : 0;
   });
 }

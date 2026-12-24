@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import type { Score } from '@/lib/guitar/music/score';
+import type { Score, Slur } from '@/lib/guitar/music/score';
 import { STRING_LETTER, measureBeats, type StringNo } from '@/lib/guitar/music/theory';
 import { useSize } from './hooks';
 
@@ -10,11 +10,15 @@ export type StepMark = 'ok' | 'warn' | 'bad';
 const LINE = 26;
 const PAD_Y = 30;
 
+/** What is written over the bow that joins two notes: hammered, pulled, or slid. */
+const SLUR_LETTER: Record<Slur, string> = { hammer: 'h', pull: 'p', slide: 'sl' };
+
 /**
  * Tab: six lines, the thinnest string at the top, a fret number for each
  * note. Measures run left to right and wrap into rows. The step being played
  * is ringed, each step played is coloured by how it went, and a step that has
- * been shown as a hint is lit in amber.
+ * been shown as a hint is lit in amber. A note that is not plucked is joined
+ * by a bow to the one it comes out of.
  */
 export function TabView({
   score,
@@ -57,6 +61,21 @@ export function TabView({
     [left, mLen, mW, perRow, score],
   );
 
+  // The bows, each from the last note on its string to the one that is not plucked.
+  const bows = useMemo(() => {
+    const last = new Map<StringNo, { row: number; x: number }>();
+    const out: Array<{ key: string; row: number; from: number; to: number; string: StringNo; how: Slur }> = [];
+    for (const { st, row, x } of placed) {
+      for (const n of st.notes) {
+        const was = last.get(n.place.string);
+        // At the start of a row the bow comes in from the edge.
+        if (n.slur && was) out.push({ key: n.id, row, from: was.row === row ? was.x : left - 4, to: x, string: n.place.string, how: n.slur });
+        last.set(n.place.string, { row, x });
+      }
+    }
+    return out;
+  }, [left, placed]);
+
   // Keep the row being played in view. Before a run begins that is the first row.
   const currentRow = current !== null ? (placed[current]?.row ?? 0) : 0;
   useEffect(() => {
@@ -96,6 +115,19 @@ export function TabView({
               })}
             </g>
           ))}
+          {bows.map((b) => {
+            const top = y(b.string) - 13;
+            const mid = (b.from + b.to) / 2;
+            const rise = Math.min(13, 6 + (b.to - b.from) * 0.12);
+            return (
+              <g key={b.key} transform={`translate(0 ${b.row * rowH})`}>
+                <path d={`M${b.from + 3} ${top} Q${mid} ${top - rise} ${b.to - 3} ${top}`} fill="none" stroke="rgb(var(--os-accent))" strokeWidth={2.5} strokeLinecap="round" />
+                <text x={mid} y={top - rise / 2 - 4} textAnchor="middle" fontSize={13} fontWeight={800} fill="rgb(var(--os-ink))">
+                  {SLUR_LETTER[b.how]}
+                </text>
+              </g>
+            );
+          })}
           {placed.map(({ st, row, x }) => {
             const oy = row * rowH;
             const isNow = current === st.index;

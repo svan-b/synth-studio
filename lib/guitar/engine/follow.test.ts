@@ -174,6 +174,84 @@ describe('the follower, with a chord held small and strummed across every string
   });
 });
 
+describe('the follower, with notes the fretting hand sounds by itself', () => {
+  // G open, hammered to A, then the B string open.
+  const line = 'G3e@3 ^A3e@3 B3q@2 D4e@2 ^B3e@2 G3q@3';
+
+  it('takes a hammered note when it is heard', () => {
+    const f = new Follower(parseScore({ line }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events, result } = run(f);
+    for (const m of [55, 57, 59, 62, 59, 55]) {
+      note(m);
+      vi.advanceTimersByTime(500);
+    }
+    expect(events.some((e) => e.type === 'soft')).toBe(false);
+    expect(result()!.clean).toBe(true);
+    expect(result()!.totalSteps).toBe(6);
+    expect(result()!.slurs).toEqual({ asked: 2, heard: 2 });
+  });
+
+  it('goes on without one that is not heard, and never calls it a slip', () => {
+    const f = new Follower(parseScore({ line }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events, result } = run(f);
+    note(55);
+    // Its own pluck, reported a moment later with no note named in it, says nothing about the hammered one.
+    strike([], guitar.now() + 0.2);
+    // Nothing more is heard, and the next note comes. It is taken for what it is.
+    vi.advanceTimersByTime(700);
+    note(59);
+    vi.advanceTimersByTime(500);
+    note(62);
+    // Plucked again, as another go at the pull. Then silence, and the music moves on by itself.
+    vi.advanceTimersByTime(900);
+    note(62);
+    vi.advanceTimersByTime(1000);
+    expect(events.filter((e) => e.type === 'soft')).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    expect(events.filter((e) => e.type === 'soft')).toHaveLength(2);
+    note(55);
+    const r = result()!;
+    expect(r.wrongTries).toBe(0);
+    expect(r.unclearTries).toBe(0);
+    expect(r.totalSteps).toBe(4);
+    expect(r.accuracy).toBe(1);
+    expect(r.clean).toBe(true);
+    expect(r.slurs).toEqual({ asked: 2, heard: 0 });
+  });
+
+  it('still says so when the finger comes down on the wrong fret', () => {
+    const f = new Follower(parseScore({ line }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events } = run(f);
+    note(55);
+    vi.advanceTimersByTime(300);
+    note(58);
+    expect(events.filter((e) => e.type === 'wrong')).toHaveLength(1);
+    f.stop();
+  });
+
+  it('counts nothing for it with a beat either', () => {
+    const f = new Follower(parseScore({ line, tempo: 60 }), { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { result } = run(f);
+    const due = f.steps.map((_, i) => f.timeOfStep(i));
+    for (const [i, m] of [
+      [0, 55],
+      [2, 59],
+      [3, 62],
+      [4, 59],
+      [5, 55],
+    ] as const) {
+      vi.advanceTimersByTime(Math.max(0, (due[i] - guitar.now()) * 1000));
+      note(m);
+    }
+    vi.advanceTimersByTime(4000);
+    const r = result()!;
+    expect(r.missedSteps).toBe(0);
+    expect(r.totalSteps).toBe(5);
+    expect(r.clean).toBe(true);
+    expect(r.slurs).toEqual({ asked: 2, heard: 1 });
+  });
+});
+
 describe('the follower, never leaving a learner stranded', () => {
   it('lets a chord go after three tries that were not heard as right, and marks it as not quite', () => {
     const f = new Follower(parseScore({ chart: 'G | C', strum: 'D.......' }), { mode: 'wait', hintDelayMs: Infinity, hintAfterWrong: 99, giveAfter: 3 });
@@ -258,6 +336,28 @@ describe('the follower, with a beat', () => {
     const r = result()!;
     expect(r.missedSteps).toBe(1);
     expect(r.changes[0].state).toBe('late');
+  });
+
+  it('leaves the strums with stopped strings alone, whether they are played or not', () => {
+    const score = parseScore({ chart: 'Em | Em', strum: 'D.x.D.x.', tempo: 80 });
+    expect(score.steps).toHaveLength(4);
+    expect(score.chucks).toHaveLength(4);
+    const f = new Follower(score, { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { events, result } = run(f);
+    const beat = 60 / 80;
+    const first = f.timeOfStep(0);
+    for (let i = 0; i < 8; i++) {
+      const at = first + i * beat;
+      vi.advanceTimersByTime(Math.max(0, (at - guitar.now()) * 1000));
+      // The last one is left out.
+      if (i < 7) strike(i % 2 === 0 ? of('Em') : []);
+    }
+    vi.advanceTimersByTime(4000);
+    const r = result()!;
+    expect(r.extraStrikes).toBe(0);
+    expect(r.deadStrikes).toBe(0);
+    expect(r.missedSteps).toBe(0);
+    expect(events.some((e) => e.type === 'wrong')).toBe(false);
   });
 
   it('asks for one strum a bar, and leaves what is played in between alone', () => {

@@ -4,10 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
-import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songFit, songScore, songTune, strumShown } from '@/lib/guitar/content/catalog';
+import { changeScore, getLesson, getSong, plainStrum, resolveMusic, setToHands, songBacking, songFit, songScore, songTune, strumShown } from '@/lib/guitar/content/catalog';
 import type { Music, Step } from '@/lib/guitar/content/types';
 import { Follower, notAttempted, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
-import { ACROSS, diagnose, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
+import { ACROSS, diagnose, slurWord, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { bandStart, bandWords } from '@/lib/guitar/learn/songbook';
 import { setTeaching, useGuitar } from '@/lib/guitar/learn/store';
@@ -21,6 +21,7 @@ import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, 
 import PlaySurface from './PlaySurface';
 import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
 import { Players, stageFor, useStage } from './Players';
+import { soloLook, SoloStep } from './Solo';
 import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
 import Tuner from './Tuner';
 import { Button, Icon, IconButton, Pill, Prose } from './ui';
@@ -51,7 +52,7 @@ function Why({ text }: { text: string }) {
 }
 
 /** The kinds of step that are played, not read or heard. A lesson counts as taken when at least one of them was played through. */
-const PLAYING = new Set(['play', 'band', 'strings', 'find', 'echo', 'changes']);
+const PLAYING = new Set(['play', 'band', 'solo', 'strings', 'find', 'echo', 'changes']);
 
 /** Start listening, when the browser needs a tap for it. Inside the iPad app it starts by itself. */
 function MicStart({ start }: { start: () => void }) {
@@ -115,11 +116,11 @@ function SayStep({ step, onNext }: { step: StepOf<'say'>; onNext: () => void }) 
 function CheckStep({ step, onNext }: { step: StepOf<'check'>; onNext: () => void }) {
   return (
     <TextStep title={step.title} primary={{ label: 'I am set', onClick: onNext }} say={`${step.title ? `${step.title}. ` : ''}${step.text ?? ''} ${step.items.join(' ')}`}>
-      {step.text && <Prose text={step.text} className="os-say mb-5" />}
-      <ul className="space-y-3">
+      {step.text && <Prose text={step.text} className="os-say mb-4" />}
+      <ul className="space-y-2.5 landscape:space-y-2">
         {step.items.map((item, i) => (
-          <li key={i} className="flex items-start gap-4 rounded-2xl bg-os-surface px-5 py-4 text-[1.45rem] leading-snug">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-os-ink/10 text-os-ink">
+          <li key={i} className="flex items-center gap-4 rounded-2xl bg-os-surface px-5 py-4 text-[1.4rem] leading-snug landscape:py-2.5 landscape:text-[1.3rem]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-os-ink/10 text-os-ink">
               <Icon.Check size={18} />
             </span>
             {item}
@@ -248,7 +249,8 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
         mode === 'wait'
           ? result.accuracy >= (score.kind === 'strum' ? 0.5 : 0.6) && result.hintedSteps <= Math.max(1, result.totalSteps * 0.5)
           : result.accuracy >= 0.7 && (result.chordsRight === null || result.chordsRight >= 0.5);
-      const said = ok && result.across ? `${describe(result)} ${ACROSS}` : describe(result);
+      const aside = result.across ? ACROSS : slurWord(result);
+      const said = ok && aside ? `${describe(result)} ${aside}` : describe(result);
       const text = delay ? `${said} ${delay.words}` : said;
       if (ok) {
         const total = have + 1;
@@ -326,15 +328,17 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
 
 /**
  * A whole song along with the band, its tune over the chords. This is what
- * the lesson was for. Nobody listens and nothing is marked, and what there is
- * to strum is set by the learner's own changes, so there is always a way
- * through to the last chord.
+ * the lesson was for. Nobody listens and nothing is marked. What there is to
+ * strum is set by the learner's own changes, so there is always a way through
+ * to the last chord. A tune is the learner's to play, with the band's chords
+ * under it, and so is the picking of a picked piece.
  */
 function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () => void; onPass: () => void }) {
   const back = useBack();
   const id = step.music.song;
   const song = getSong(id);
   const plain = plainStrum(song);
+  const strummed = song.kind === 'strum';
   const guide = useGuitar((s) => s.settings.guide !== false);
   const sung = useGuitar((s) => s.settings.tune !== false);
   const lit = useStage() !== null;
@@ -344,14 +348,18 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
   const shapes = useShapes();
   const place = useMemo(() => {
     void shapes;
+    if (!strummed) return { way: 'song' as StrumWay, pct: step.tempoPct ?? 75 };
     const at = bandStart({ plain, fit: songFit(id, hands) });
     return { way: step.way ?? at.way, pct: step.tempoPct ?? at.pct };
-  }, [hands, id, plain, shapes, step.tempoPct, step.way]);
+  }, [hands, id, plain, shapes, step.tempoPct, step.way, strummed]);
   const score = useMemo(() => {
     void shapes;
-    return roomFor(songScore(id, place.way), hands, (song.tempo * place.pct) / 100);
-  }, [hands, id, place, shapes, song.tempo]);
-  const melody = useMemo(() => songMelody(id, score), [id, score]);
+    const all = songScore(id, place.way);
+    return strummed ? roomFor(all, hands, (song.tempo * place.pct) / 100) : all;
+  }, [hands, id, place, shapes, song.tempo, strummed]);
+  const melody = useMemo(() => (strummed ? songMelody(id, score) : null), [id, score, strummed]);
+  const backing = useMemo(() => songBacking(song), [song]);
+  const part = strummed ? bandWords(place.way, plain) : song.kind === 'melody' ? 'The tune is yours, and the band plays the chords under it.' : 'The picking is yours, and the band plays along.';
   // While it waits to begin, the app listens, so a strum can start the band. It lets the microphone go before the band comes in.
   const { status: hearing } = useListening(stage !== 'playing');
   const start = useCallback(() => {
@@ -384,7 +392,7 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
         <div className="min-w-0 flex-1 self-start">
           <StageMessage
             text={stage === 'after' ? `That was **${song.title}**, start to finish, with a band.` : step.text}
-            sub={stage === 'after' ? 'If you lost your place and came back in, that counts too. It is what players do.' : `${bandWords(place.way, plain)} Nobody is listening now.`}
+            sub={stage === 'after' ? 'If you lost your place and came back in, that counts too. It is what players do.' : `${part} Nobody is listening now.`}
             tone={stage === 'after' ? 'ok' : undefined}
           />
         </div>
@@ -396,15 +404,15 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
           mode="listen"
           tempoPct={place.pct}
           way={place.way}
-          display="chart"
-          pattern={strumShown(song, place.way)}
+          display={strummed ? 'chart' : 'tab'}
+          pattern={strummed ? strumShown(song, place.way) : undefined}
           lyrics={song.lyrics}
           words={Boolean(song.lyrics)}
           runId={run}
           onDone={onDone}
           held={stage !== 'playing'}
           leadIn={150}
-          band={{ feel: song.feel, parts: song.parts, guide, tune: sung ? melody : null }}
+          band={{ feel: song.feel, parts: backing ? undefined : song.parts, guide, backing, tune: sung ? melody : null }}
         />
       </div>
       {stage === 'playing' ? (
@@ -695,8 +703,8 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
   const shapes = useShapes();
   const score = useMemo(() => {
     void shapes;
-    return changeScore(step.from, step.to, step.times);
-  }, [shapes, step.from, step.to, step.times]);
+    return changeScore(step.from, step.to, step.times, 60, step.variants && { variants: step.variants });
+  }, [shapes, step.from, step.to, step.times, step.variants]);
   const [run, setRun] = useState(0);
   const [current, setCurrent] = useState(0);
   const [verdict, setVerdict] = useState<string | null>(null);
@@ -734,11 +742,13 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
     };
   }, [run, score, status.state]);
   const now = current % 2 === 0 ? step.from : step.to;
+  // A chord asked for in a shape by name is held that way here. Any other is theirs to choose.
+  const free = [step.from, step.to].filter((c) => !step.variants?.[c] && hasChoice(c));
   return (
     <div className="flex h-full min-h-0 flex-col">
       <StageMessage
         text={verdict ?? note ?? step.text}
-        sub={verdict || note || /finger/i.test(step.text) ? null : changeAdvice(step.from, step.to)}
+        sub={verdict || note || /finger/i.test(step.text) ? null : changeAdvice(step.from, step.to, step.variants)}
         tone={verdict ? 'ok' : note ? 'hint' : undefined}
         right={
           !verdict ? (
@@ -754,11 +764,12 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
         ) : (
           <div className="flex min-h-full flex-col items-center justify-center gap-4">
             {/* The hand goes on to the next chord as soon as this one is heard, so there is always somebody to follow. */}
-            <HandChanges key={run} chords={[step.from, step.to]} at={now === step.from ? 0 : 1} flash={flash} tip={false} large taken={hasChoice(step.from) || hasChoice(step.to) ? 26 : 22} />
-            {!verdict && (hasChoice(step.from) || hasChoice(step.to)) && (
+            <HandChanges key={run} chords={[step.from, step.to]} at={now === step.from ? 0 : 1} flash={flash} tip={false} variants={step.variants} large taken={free.length > 0 ? 26 : 22} />
+            {!verdict && free.length > 0 && (
               <div className="flex flex-wrap justify-center gap-3">
-                <ShapeSwitch chord={step.from} named />
-                <ShapeSwitch chord={step.to} named />
+                {free.map((c) => (
+                  <ShapeSwitch key={c} chord={c} named />
+                ))}
               </div>
             )}
             {step.why && <Why text={step.why} />}
@@ -960,6 +971,9 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
       case 'band':
         body = <BandStep key={index} step={step} onNext={next} onPass={onPass} />;
         break;
+      case 'solo':
+        body = <SoloStep key={index} step={step} back={back} onNext={next} onPass={onPass} />;
+        break;
       case 'strings':
         body = <StringsStep key={index} step={step} onNext={next} onPass={onPass} />;
         break;
@@ -979,7 +993,7 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
   }
 
   // Where the band plays, the lights go down, in the colours of its song.
-  const lights = !finished && step.kind === 'band' && lit ? stageFor(step.music.song) : null;
+  const lights = finished || paused || !lit ? null : step.kind === 'band' ? stageFor(step.music.song) : step.kind === 'solo' ? stageFor(soloLook(step.round)) : null;
 
   return (
     <div className={`absolute inset-0 z-40 flex flex-col os-safe-top os-safe-bottom ${lights?.className ?? 'bg-os-bg'}`} style={lights?.style}>

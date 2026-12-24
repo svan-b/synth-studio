@@ -457,6 +457,7 @@ export const SONGS: Song[] = [
     time: [4, 4],
     tempo: 96,
     line: 'E4q E4q F4q:1 G4q:3 | G4q:3 F4q:1 E4q D4q:3 | C4q:1 C4q:1 D4q:3 E4q | E4q. D4e:3 D4h:3 | E4q E4q F4q:1 G4q:3 | G4q:3 F4q:1 E4q D4q:3 | C4q:1 C4q:1 D4q:3 E4q | D4q. C4e:1 C4h:1',
+    backing: 'C | G | C | C . G . | C | G | C | G . C .',
     note: 'Five notes on the top two strings. Use the first finger for the first fret and the third finger for the third.',
   },
   {
@@ -472,6 +473,7 @@ export const SONGS: Song[] = [
     time: [4, 4],
     tempo: 96,
     line: 'G3q G3q D4q:3 D4q:3 | E4q E4q D4h:3 | C4q:1 C4q:1 B3q B3q | A3q:2 A3q:2 G3h | D4q:3 D4q:3 C4q:1 C4q:1 | B3q B3q A3h:2 | D4q:3 D4q:3 C4q:1 C4q:1 | B3q B3q A3h:2 | G3q G3q D4q:3 D4q:3 | E4q E4q D4h:3 | C4q:1 C4q:1 B3q B3q | A3q:2 A3q:2 G3h',
+    backing: 'G | C . G . | C . G . | D7 . G . | G . C . | G . D7 . | G . C . | G . D7 . | G | C . G . | C . G . | D7 . G .',
     note: 'Just three strings, G, B and high E. The tune climbs up, then walks back down a step at a time.',
   },
   {
@@ -487,6 +489,7 @@ export const SONGS: Song[] = [
     tempo: 84,
     pickup: 2,
     line: 'G3q B3q | D4q.:3 B3e D4q:3 E4q | D4h:3 B3q D4q:3 | E4w | D4h:3 B3q D4q:3 | D4q.:3 B3e C4q:1 B3q | A3h:2 G3q A3q:2 | B3h A3h:2 | G3h',
+    backing: 'G | G | C | G | G | D7 | G D7 | G',
     note: 'The tune you strummed in stage 3, now played note by note.',
   },
   {
@@ -502,6 +505,7 @@ export const SONGS: Song[] = [
     tempo: 76,
     pickup: 1,
     line: 'E3q:2 | A3h:2 C#4e:2 A3e:2 | C#4h:2 B3q | A3h:2 F#3q:4 | E3h:2 E3q:2 | A3h:2 C#4e:2 A3e:2 | C#4h:2 B3q | E4h C#4q:2 | E4q. C#4e:2 E4e C#4e:2 | A3h:2 E3q:2 | F#3q.:4 A3e:2 A3e:2 F#3e:4 | E3h:2 E3q:2 | A3h:2 C#4e:2 A3e:2 | C#4h:2 B3q | A3h.:2',
+    backing: 'A | A | D | A | A | E7 | A | A | A | D | A | A | E7 | A',
     // The pickup counts as the first measure of a tune.
     sections: [
       [1, 5],
@@ -554,6 +558,7 @@ export const SONGS: Song[] = [
     tempo: 96,
     pickup: 1,
     line: 'A3q:2 | C4h:1 D4q:3 | E4q. F4e:1 E4q | D4h:3 B3q | G3q. A3e:2 B3q | C4h:1 A3q:2 | A3q.:2 G#3e:1 A3q:2 | B3h G#3q:1 | E3h:2 A3q:2 | C4h:1 D4q:3 | E4q. F4e:1 E4q | D4h:3 B3q | G3q. A3e:2 B3q | C4q.:1 B3e A3q:2 | G#3q.:1 F#3e:4 G#3q:1 | A3h.:2',
+    backing: 'Am | C | G | Em | Am | Am | E | E | Am | C | G | Em | Am | E | Am',
     sections: [
       [1, 9],
       [10, 16],

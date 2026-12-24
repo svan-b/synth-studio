@@ -16,7 +16,7 @@
  * one puts at risk.
  */
 
-import { allSongs, chordsKnown, getLesson, getSong, hasSong, lessonOrder, lessonUnlocked, songInfo } from '../content/catalog';
+import { allSongs, chordsKnown, getLesson, getSong, hasSong, lessonOrder, nextUp, songInfo } from '../content/catalog';
 import { dayKey } from '../util/emitter';
 import { billOf, daysTo, toGoWords, type Concert } from './concert';
 import { atFullSpeed, songProgress, type SongState } from './coach';
@@ -75,6 +75,9 @@ const JAM_CHORDS = 4;
 const JAM_EVERY = 3;
 
 const done = (lessons: Record<string, LessonProgress>) => (id: string) => lessons[id]?.done === true;
+
+/** The day a lesson was last taken, in part or to its end, or nothing. */
+export const touchedOn = (lessons: Record<string, LessonProgress>) => (id: string) => [lessons[id]?.on ?? '', lessons[id]?.doneOn ?? ''].sort().pop() ?? '';
 
 /** Songs the learner has been brought to, in the order they were met. A song from a lesson marked as known is left out unless opened. */
 export function introducedSongs(lessons: Record<string, LessonProgress>, songs: Record<string, SongState> = {}): string[] {
@@ -156,8 +159,12 @@ export function songsInHand(lessons: Record<string, LessonProgress>, songs: Reco
   if (waiting.length <= 1) return waiting;
   const far = (id: string) => songProgress(songInfo(id), songs[id]);
   const nearest = waiting.slice().sort((a, b) => far(b) - far(a) || waiting.indexOf(a) - waiting.indexOf(b))[0];
-  for (const id of lessonOrder().reverse()) {
-    if (!lessons[id]?.done) continue;
+  // The newest by the day it was taken. After the course proper the stages may be taken in any order.
+  const lately = lessonOrder()
+    .reverse()
+    .filter((id) => lessons[id]?.done)
+    .sort((a, b) => (lessons[b].doneOn ?? '').localeCompare(lessons[a].doneOn ?? ''));
+  for (const id of lately) {
     const newest = (getLesson(id).songs ?? []).find((s) => s !== nearest && waiting.includes(s));
     if (newest) return [nearest, newest];
   }
@@ -230,7 +237,7 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
   const takenIds = order.filter((id) => input.lessons[id]?.done && !input.lessons[id]?.skipped);
   const roomForTwo = budget + OVER >= getLesson(order[0]).minutes + 5;
   const onlyTheFirst = roomForTwo && takenIds.length === 1 && takenIds[0] === order[0];
-  const upNext = order.find((id) => !isDone(id) && lessonUnlocked(id, isDone));
+  const upNext = nextUp(isDone, touchedOn(input.lessons)) ?? undefined;
   const lastLesson = taken.map((l) => l.doneOn as string).sort().pop();
   const practised = Object.keys(input.days ?? {})
     .filter((d) => d < today)

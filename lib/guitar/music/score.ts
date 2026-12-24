@@ -15,6 +15,9 @@
  *   [G]eu        an up strum of G, an eighth note
  *   rq           a quarter rest
  *   C4q~         tied into the next note
+ *   ^B3e@3       sounded without a pluck: the finger hammers on from the note
+ *                before on that string, or pulls off to it when it is lower
+ *   /B3e@3       the same, by sliding along the string
  *
  * Durations: w whole, h half, q quarter, e eighth, s sixteenth, with up to
  * two dots, and t for a triplet. One beat is always a quarter note.
@@ -31,7 +34,8 @@
  *   B.D.D.       a bass note, then two strums: a waltz
  *
  * D is a down strum, U an up strum, B the chord's bass note, A the
- * alternate bass note, and "." a moment where nothing is struck. The word
+ * alternate bass note, x a strum with the strings stopped, which makes a
+ * knock and no notes, and "." a moment where nothing is struck. The word
  * "bar" in place of a pattern is one down strum on each chord as it comes,
  * and at the start of every bar, left to ring. A chord that comes and goes
  * within a beat is passed over. A picking
@@ -41,7 +45,7 @@
  *   p 3 2 1 2 3  or  p+1 . 3 . 2 .
  */
 
-import { hasShape, playedStrings, shapeFor, shapeNoteOn, type Shape } from './chords';
+import { hasShape, playedStrings, shapeFor, shapeMark, shapeNoteOn, type Shape } from './chords';
 import { changeWords } from './hand';
 import {
   DUR_BEATS,
@@ -82,6 +86,9 @@ interface EventBase {
   measure: number;
 }
 
+/** How a note is sounded without plucking the string: a finger comes down on it, comes off it, or slides along it. */
+export type Slur = 'hammer' | 'pull' | 'slide';
+
 export interface NoteEvent extends EventBase {
   kind: 'note';
   midi: number;
@@ -89,6 +96,8 @@ export interface NoteEvent extends EventBase {
   finger?: number;
   /** Continues a tie and is not played again. */
   tied: boolean;
+  /** Sounded by the fretting hand alone, out of the note before it on the same string. */
+  slur?: Slur;
   /** Part of a chord pattern: the chord it belongs to. */
   chord?: string;
 }
@@ -157,21 +166,28 @@ export interface Score {
   events: GEvent[];
   steps: Step[];
   chords: ChordMark[];
-  /** What kind of playing this is, for what to show and how to judge it. */
-  kind: 'notes' | 'strum' | 'pick';
+  /** What kind of playing this is, for what to show and how to judge it. `mixed` is a line with both single notes and strums in it, such as a tune on the thick strings with the chord brushed between. */
+  kind: 'notes' | 'strum' | 'pick' | 'mixed';
   /** Capo fret, 0 for none. */
   capo: number;
   /** Offset of this score's first measure in the score it was sliced from. */
   measureOffset: number;
   /** Beats where a strum was taken out to make room for a change: the hand moves there. */
   moves?: number[];
+  /** Strums with the strings stopped. They are part of the sound and of the pattern, and never something to be judged. */
+  chucks?: StrumEvent[];
 }
 
 const EPS = 1e-6;
 
+/** Is this moment sounded by the fretting hand alone, with nothing plucked? */
+export function isSlurred(step: Step): boolean {
+  return step.strum === null && step.notes.length > 0 && step.notes.every((n) => n.slur !== undefined);
+}
+
 // -------------------------------------------------------------------- lines
 
-const NOTE_RE = /^(r|\[([^\]]+)\]|[A-G](?:#|b)?-?\d(?:\+[A-G](?:#|b)?-?\d)*)([whqes])(\.{0,2})(t?)(d|u)?(?:@([1-6](?:\+[1-6])*))?(?::([0-4]+))?(~?)$/;
+const NOTE_RE = /^([\^/]?)(r|\[([^\]]+)\]|[A-G](?:#|b)?-?\d(?:\+[A-G](?:#|b)?-?\d)*)([whqes])(\.{0,2})(t?)(d|u)?(?:@([1-6](?:\+[1-6])*))?(?::([0-4]+))?(~?)$/;
 
 interface RawToken {
   kind: 'rest' | 'note' | 'strum';
@@ -182,6 +198,8 @@ interface RawToken {
   strings?: StringNo[];
   fingers?: number[];
   tie: boolean;
+  /** Not plucked: slurred out of the note before, or slid into. */
+  joined?: 'slur' | 'slide';
 }
 
 function durBeats(sym: DurSym, dots: number, triplet: boolean): number {
@@ -195,21 +213,23 @@ function durBeats(sym: DurSym, dots: number, triplet: boolean): number {
 function parseToken(tok: string, where: string): RawToken {
   const m = NOTE_RE.exec(tok);
   if (!m) throw new Error(`Bad token "${tok}" ${where}`);
-  const beats = durBeats(m[3] as DurSym, m[4].length, m[5] === 't');
-  const dir: Direction = m[6] === 'u' ? 'up' : 'down';
-  if (m[1] === 'r') return { kind: 'rest', midis: [], dir, beats, tie: false };
-  if (m[2] !== undefined) {
-    if (!hasShape(m[2])) throw new Error(`No shape for chord "${m[2]}" ${where}`);
-    return { kind: 'strum', midis: [], chord: m[2], dir, beats, tie: false };
+  const beats = durBeats(m[4] as DurSym, m[5].length, m[6] === 't');
+  const dir: Direction = m[7] === 'u' ? 'up' : 'down';
+  const joined = m[1] === '^' ? 'slur' : m[1] === '/' ? 'slide' : undefined;
+  if (joined && (m[2] === 'r' || m[3] !== undefined)) throw new Error(`Only a note can be slurred, not "${tok}" ${where}`);
+  if (m[2] === 'r') return { kind: 'rest', midis: [], dir, beats, tie: false };
+  if (m[3] !== undefined) {
+    if (!hasShape(m[3])) throw new Error(`No shape for chord "${m[3]}" ${where}`);
+    return { kind: 'strum', midis: [], chord: m[3], dir, beats, strings: m[8] ? (m[8].split('+').map((d) => parseInt(d, 10)) as StringNo[]) : undefined, tie: false };
   }
-  const midis = m[1].split('+').map(parseNote);
-  const strings = m[7] ? (m[7].split('+').map((d) => parseInt(d, 10)) as StringNo[]) : undefined;
+  const midis = m[2].split('+').map(parseNote);
+  const strings = m[8] ? (m[8].split('+').map((d) => parseInt(d, 10)) as StringNo[]) : undefined;
   if (strings && strings.length !== 1 && strings.length !== midis.length) {
     throw new Error(`Give one string for each note in "${tok}" ${where}`);
   }
-  const fingers = m[8] ? m[8].split('').map((d) => parseInt(d, 10)) : undefined;
+  const fingers = m[9] ? m[9].split('').map((d) => parseInt(d, 10)) : undefined;
   if (fingers && fingers.length !== midis.length) throw new Error(`Give one finger for each note in "${tok}" ${where}`);
-  return { kind: 'note', midis, dir, beats, strings, fingers, tie: m[9] === '~' };
+  return { kind: 'note', midis, dir, beats, strings, fingers, tie: m[10] === '~', joined };
 }
 
 function placeFor(midi: number, s: StringNo | undefined, where: string): Place {
@@ -251,9 +271,12 @@ export function strumStrings(shape: Shape, dir: Direction): StringNo[] {
   return played.slice(-Math.min(4, played.length)).reverse();
 }
 
-function makeStrum(id: string, chord: string, dir: Direction, start: number, dur: number, measure: number, variants?: Record<string, string>, capo = 0): StrumEvent {
+function makeStrum(id: string, chord: string, dir: Direction, start: number, dur: number, measure: number, variants?: Record<string, string>, capo = 0, only?: StringNo[]): StrumEvent {
   const shape = shapeFor(chord, variants?.[chord]);
-  const strings = strumStrings(shape, dir);
+  // A brush over a few strings, as between the notes of a tune, names the ones it sounds.
+  const strings = only ? strumStrings(shape, 'down').filter((s) => only.includes(s)) : strumStrings(shape, dir);
+  if (only && strings.length !== only.length) throw new Error(`${chord} does not sound every string of @${only.join('+')} in measure ${measure + 1}`);
+  if (only && dir === 'up') strings.reverse();
   const midis = strings.map((s) => (shapeNoteOn(shape, s) as number) + capo).sort((a, b) => a - b);
   return { kind: 'strum', id, chord, shape, dir, start, dur, measure, strings, midis, ...(capo ? { capo } : {}) };
 }
@@ -277,6 +300,8 @@ function parseLine(src: string, time: TimeSig, pickup: number, variants?: Record
   let n = 0;
   // Ties carry into the next note of the same pitch.
   const tieOpen = new Map<number, NoteEvent>();
+  // The last note on each string, for a slur to come out of.
+  const lastOn = new Map<StringNo, NoteEvent>();
   measures.forEach((text, mi) => {
     const where = `(measure ${mi + 1})`;
     measureStarts.push(cursor);
@@ -285,7 +310,7 @@ function parseLine(src: string, time: TimeSig, pickup: number, variants?: Record
       const raw = parseToken(tok, where);
       const start = cursor + total;
       if (raw.kind === 'strum') {
-        events.push(makeStrum(`s${n++}`, raw.chord!, raw.dir, start, raw.beats, mi, variants, capo));
+        events.push(makeStrum(`s${n++}`, raw.chord!, raw.dir, start, raw.beats, mi, variants, capo, raw.strings));
       } else if (raw.kind === 'note') {
         raw.midis.forEach((midi, i) => {
           const s = raw.strings ? (raw.strings.length === 1 ? raw.strings[0] : raw.strings[i]) : undefined;
@@ -304,10 +329,16 @@ function parseLine(src: string, time: TimeSig, pickup: number, variants?: Record
             finger: raw.fingers?.[i],
             tied: open !== undefined,
           };
+          if (raw.joined) {
+            const from = lastOn.get(place.string);
+            if (!from || from.midi === midi || Math.abs(from.start + from.dur - start) > EPS) throw new Error(`"${tok}" has no other note just before it on the same string ${where}`);
+            note.slur = raw.joined === 'slide' ? 'slide' : midi > from.midi ? 'hammer' : 'pull';
+          }
           if (open) {
             open.dur += raw.beats;
             tieOpen.delete(midi);
           }
+          lastOn.set(place.string, open ?? note);
           events.push(note);
           if (raw.tie) tieOpen.set(midi, open ?? note);
         });
@@ -373,14 +404,15 @@ function chordAt(measure: Array<{ symbol: string; beats: number }>, beat: number
 }
 
 /**
- * The bass strings of a shape: the lowest string sounding the root, and an
- * alternate bass a string or two above it, the chord's fifth where it can be.
+ * The bass strings of a shape: the lowest string sounding the root, and the
+ * one the thumb goes to in between. That is the next string, or the one after
+ * it where that has the chord's fifth and is still a thick one, as in G.
  */
 export function bassStrings(shape: Shape, chord: string): { root: StringNo; alt: StringNo } {
   const played = playedStrings(shape);
   const rootPc = parseRoot(chord);
   const root = played.find((s) => pitchClass(shapeNoteOn(shape, s) as number) === rootPc) ?? played[0];
-  const near = [root - 1, root - 2].filter((s) => s >= 1 && played.includes(s as StringNo)) as StringNo[];
+  const near = [root - 1, root - 2].filter((s, i) => s >= (i === 0 ? 1 : 4) && played.includes(s as StringNo)) as StringNo[];
   const pcOf = (s: StringNo) => pitchClass(shapeNoteOn(shape, s) as number);
   const fifth = near.find((s) => pcOf(s) === pitchClass(rootPc + 7));
   const other = near.find((s) => pcOf(s) !== rootPc);
@@ -407,7 +439,7 @@ function parsePattern(pattern: string, time: TimeSig, kind: 'strum' | 'pick'): s
   return slots;
 }
 
-function fromChart(src: ScoreSource, time: TimeSig): { events: GEvent[]; layout: Layout; chords: ChordMark[]; kind: 'strum' | 'pick' } {
+function fromChart(src: ScoreSource, time: TimeSig): { events: GEvent[]; layout: Layout; chords: ChordMark[]; kind: 'strum' | 'pick'; chucks: StrumEvent[] } {
   const capo = src.capo ?? 0;
   const bars = parseChart(src.chart!, time);
   const kind: 'strum' | 'pick' = src.pick ? 'pick' : 'strum';
@@ -415,6 +447,7 @@ function fromChart(src: ScoreSource, time: TimeSig): { events: GEvent[]; layout:
   const slots = once ? [] : parsePattern(src.pick ?? src.strum ?? 'D.D.D.D.'.slice(0, Math.round(measureBeats(time) * 2)), time, kind);
   const full = measureBeats(time);
   const events: GEvent[] = [];
+  const chucks: StrumEvent[] = [];
   const chords: ChordMark[] = [];
   const measureStarts: number[] = [];
   const measureLengths: number[] = [];
@@ -452,7 +485,8 @@ function fromChart(src: ScoreSource, time: TimeSig): { events: GEvent[]; layout:
           const midi = shapeNoteOn(shape, s) as number;
           events.push({ kind: 'note', id: `n${n++}`, start, dur, measure: mi, midi: midi + capo, place: { string: s, fret: midi - OPEN_MIDI[s] }, tied: false, chord });
         }
-        // "x" is a muted chuck: heard as a knock, never as notes, so it asks nothing of the follower.
+        // With the strings stopped a strum is heard as a knock, never as notes, so it asks nothing of the follower.
+        else if (token === 'x') chucks.push(makeStrum(`x${n++}`, chord, 'down', start, dur, mi, src.variants, capo));
       } else {
         for (const part of token.split('+')) {
           const bass = bassStrings(shape, chord);
@@ -464,7 +498,7 @@ function fromChart(src: ScoreSource, time: TimeSig): { events: GEvent[]; layout:
       }
     });
   });
-  return { events, layout: { measureStarts, measureLengths, totalBeats: bars.length * full }, chords, kind };
+  return { events, layout: { measureStarts, measureLengths, totalBeats: bars.length * full }, chords, kind, chucks };
 }
 
 // ------------------------------------------------------------------- scores
@@ -502,7 +536,7 @@ export function parseScore(src: ScoreSource): Score {
   const time = src.time ?? [4, 4];
   const tempo = src.tempo ?? 80;
   if (src.chart) {
-    const { events, layout, chords, kind } = fromChart(src, time);
+    const { events, layout, chords, kind, chucks } = fromChart(src, time);
     return {
       time,
       tempo,
@@ -515,12 +549,14 @@ export function parseScore(src: ScoreSource): Score {
       kind,
       capo: src.capo ?? 0,
       measureOffset: 0,
+      ...(chucks.length > 0 ? { chucks } : {}),
     };
   }
   if (!src.line) throw new Error('A score needs a line or a chart');
   const pickup = src.pickup ?? 0;
   const { events, layout } = parseLine(src.line, time, pickup, src.variants, src.capo ?? 0);
-  const kind = events.some((e) => e.kind === 'strum') ? 'strum' : 'notes';
+  const strums = events.filter((e) => e.kind === 'strum').length;
+  const kind = strums === 0 ? 'notes' : strums === events.length ? 'strum' : 'mixed';
   return {
     time,
     tempo,
@@ -545,8 +581,12 @@ export function sliceScore(score: Score, from: number, to: number): Score {
   const end = score.measureStarts[b] + score.measureLengths[b];
   const shift = <T extends { start: number; measure: number }>(e: T): T => ({ ...e, start: e.start - start, measure: e.measure - a });
   const events = score.events.filter((e) => e.start >= start - EPS && e.start < end - EPS).map(shift);
-  // A note tied in from before the slice is struck afresh.
-  for (const e of events) if (e.kind === 'note' && e.tied && e.start < EPS) e.tied = false;
+  // A note tied or slurred in from before the slice is struck afresh.
+  for (const e of events) {
+    if (e.kind !== 'note' || e.start >= EPS) continue;
+    e.tied = false;
+    delete e.slur;
+  }
   return {
     ...score,
     pickup: a === 0 ? score.pickup : 0,
@@ -559,6 +599,7 @@ export function sliceScore(score: Score, from: number, to: number): Score {
     chords: score.chords.filter((c) => c.measure >= a && c.measure <= b).map(shift),
     measureOffset: score.measureOffset + a,
     moves: score.moves?.filter((m) => m >= start - EPS && m < end - EPS).map((m) => m - start),
+    chucks: score.chucks?.filter((e) => e.start >= start - EPS && e.start < end - EPS).map(shift),
   };
 }
 
@@ -609,6 +650,15 @@ export function liftSteps(score: Score): Set<number> {
   return out;
 }
 
+/** The mark for how a step's chord is held, where that is one of the shapes asked for by name. */
+const markOf = (step: Step): string => (step.strum ? shapeMark(step.strum.shape) : '');
+
+/** Marks for the two chords of a change, kept only where there is one to keep. */
+export function heldIn(from: Step, to: Step): { held?: [string, string] } {
+  const held: [string, string] = [markOf(from), markOf(to)];
+  return held[0] || held[1] ? { held } : {};
+}
+
 /** The most room made for a change, in counted beats. Wider than that and it is no longer strumming. */
 const WIDEST = 2;
 
@@ -619,23 +669,33 @@ const WIDEST = 2;
  * to be seen on the page, and what is left is what is asked for. The first
  * strum of a chord always stays.
  */
-export function makeRoom(score: Score, want: (from: string, to: string) => number): Score {
+export function makeRoom(score: Score, want: (from: string, to: string, held?: [string, string]) => number): Score {
   if (score.kind !== 'strum') return score;
   const widest = WIDEST * pulseBeats(score.time);
   const moves: number[] = [];
   const steps = score.steps;
+  // A hand on its way to the next chord has no strings to stop, so the knocks inside the space go too.
+  let chucks = score.chucks;
   for (let i = 0; i < steps.length; ) {
     const from = chordOf(steps[i]);
     let j = i + 1;
     while (j < steps.length && (from === null || chordOf(steps[j]) === from)) j++;
     const to = j < steps.length ? chordOf(steps[j]) : null;
-    const room = from && to ? Math.min(widest, want(from, to)) : 0;
-    if (room > 0) for (let k = i + 1; k < j; k++) if (steps[j].start - steps[k].start < room - EPS) moves.push(steps[k].start);
+    const room = from && to ? Math.min(widest, want(from, to, heldIn(steps[i], steps[j]).held)) : 0;
+    if (room > 0) {
+      for (let k = i + 1; k < j; k++) if (steps[j].start - steps[k].start < room - EPS) moves.push(steps[k].start);
+      const next = steps[j].start;
+      const inside = chucks?.filter((c) => c.start < next - EPS && next - c.start < room - EPS) ?? [];
+      if (inside.length > 0) {
+        chucks = chucks?.filter((c) => !inside.includes(c));
+        moves.push(...inside.map((c) => c.start));
+      }
+    }
     i = j;
   }
   if (moves.length === 0) return score;
   const events = score.events.filter((e) => !moves.some((m) => Math.abs(m - e.start) < EPS));
-  return { ...score, events, steps: buildSteps(events), moves };
+  return { ...score, events, steps: buildSteps(events), moves: moves.sort((a, b) => a - b), ...(chucks ? { chucks } : {}) };
 }
 
 /**
@@ -679,6 +739,8 @@ export interface ChangeRoom {
   index: number;
   /** Quarter notes from the last strum that has to be there to the first of the new chord. */
   beats: number;
+  /** Marks for the shapes the two are held in, where a shape was asked for by name. */
+  held?: [string, string];
 }
 
 /** Every chord change in strummed music, with how long the hand has to make it as it is written. */
@@ -691,7 +753,7 @@ export function changeRoom(score: Score): ChangeRoom[] {
     const chord = chordOf(st);
     if (!chord) continue;
     const before = last ? chordOf(last) : null;
-    if (last && before && before !== chord) out.push({ from: before, to: chord, index: st.index, beats: st.start - last.start });
+    if (last && before && before !== chord) out.push({ from: before, to: chord, index: st.index, beats: st.start - last.start, ...heldIn(last, st) });
     if (!lift.has(st.index)) last = st;
   }
   return out;

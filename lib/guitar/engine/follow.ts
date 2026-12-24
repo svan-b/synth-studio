@@ -21,7 +21,7 @@ import { MARGIN, OTHER_MARGIN, judgeChord, strummedAcross, type ChordVerdict } f
 import { noteBus, strikeBus, type NoteInput, type StrikeInput } from '../input/bus';
 import { listener } from '../input/listen';
 import { chordPitchClasses, playedStrings, type Shape } from '../music/chords';
-import { changeRoom, changeSteps, liftSteps, type Score, type Step, type StrumEvent } from '../music/score';
+import { changeRoom, changeSteps, heldIn, isSlurred, liftSteps, type Score, type Step, type StrumEvent } from '../music/score';
 import { OPEN_MIDI, STRINGS, measureBeats } from '../music/theory';
 import { Emitter, clamp } from '../util/emitter';
 
@@ -84,7 +84,8 @@ export interface StepOutcome {
    * wrong: a strike that was not the chord asked for.
    * missed: nothing was played for it.
    * lifted: left out in the last beat before a change, to make room for it.
-   *   That is how players do it, and it counts for nothing either way.
+   *   That is how players do it, and it counts for nothing either way. Nor
+   *   does a note hammered or pulled too softly for the microphone to hear.
    */
   state: 'ok' | 'off' | 'wrong' | 'missed' | 'lifted';
   /** Tempo mode: milliseconds from the beat, positive is late. */
@@ -104,6 +105,8 @@ export interface ChangeStat {
   state: 'ok' | 'late' | 'wrong';
   /** Tempo mode: seconds the music gave for this change, from the last strum that had to be there. */
   room?: number;
+  /** Marks for the shapes the two are held in, where a shape was asked for by name. */
+  held?: [string, string];
 }
 
 export interface FollowResult {
@@ -157,6 +160,8 @@ export interface FollowResult {
   stoodIn: number;
   /** Notes the chord check found missing most often, as pitch classes. */
   quietNotes: number[];
+  /** Notes sounded by the fretting hand alone, where the music has any: how many there were, and how many were heard. */
+  slurs?: { asked: number; heard: number };
 }
 
 export type FollowEvent =
@@ -169,11 +174,21 @@ export type FollowEvent =
   | { type: 'false-start' }
   | { type: 'hint'; index: number }
   | { type: 'given'; index: number }
+  /** A note hammered or pulled was not heard, and the music has gone on. */
+  | { type: 'soft'; index: number }
   | { type: 'pulse'; beat: number; accent: boolean; countIn: boolean; number: number }
   | { type: 'done'; result: FollowResult };
 
 /** How long a strike waits for the notes the detector finds in it. */
 const NOTE_WAIT = 0.32;
+
+/**
+ * How long the music waits for a note sounded by the fretting hand alone,
+ * from the last thing heard. With no pluck to announce it the microphone
+ * misses about one in three of them, even from good players, so a soft one
+ * is let go. It never counts as a slip.
+ */
+const SLUR_WAIT_MS = 1600;
 
 /** The session now running, for development tools and tests. */
 export const activeFollow: { current: Follower | null } = { current: null };
@@ -198,6 +213,7 @@ export class Follower {
   private stepUnclear = 0;
   private stepHinted = false;
   private stepGuided = false;
+  private slurTimer: ReturnType<typeof setTimeout> | null = null;
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private stepTimes: number[] = [];
@@ -220,7 +236,7 @@ export class Follower {
   /** Picked music: when wrong notes were named. */
   private wrongNamedAt: number[] = [];
   private missed = new Set<number>();
-  /** Strums in the last beat before a change, which may be left out, and those that were. */
+  /** Steps that may be left out, and those that were: strums in the last beat before a change, and notes the fretting hand sounds by itself. */
   private readonly lift: Set<number>;
   private lifted = new Set<number>();
   private chordJudged = new Map<number, ChordVerdict>();
@@ -261,6 +277,9 @@ export class Follower {
     };
     this.steps = this.options.mode === 'wait' && this.options.changesOnly && score.kind === 'strum' ? changeSteps(score) : score.steps;
     this.lift = this.options.mode === 'tempo' && !this.options.anyStrike ? liftSteps(score) : new Set();
+    this.steps.forEach((s, i) => {
+      if (isSlurred(s)) this.lift.add(i);
+    });
   }
 
   get mode(): FollowMode {
@@ -301,8 +320,10 @@ export class Follower {
     this.transport.stop();
     if (this.hintTimer) clearTimeout(this.hintTimer);
     if (this.stallTimer) clearTimeout(this.stallTimer);
+    if (this.slurTimer) clearTimeout(this.slurTimer);
     this.hintTimer = null;
     this.stallTimer = null;
+    this.slurTimer = null;
     if (this.ticker) clearInterval(this.ticker);
     this.ticker = null;
     this.timers.forEach((t) => clearTimeout(t));
@@ -428,15 +449,44 @@ export class Follower {
     this.stepUnclear = 0;
     this.stepHinted = false;
     this.stepGuided = false;
-    listener.expect(step.strum ? step.strum.midis : step.notes.map((n) => n.midi));
+    // A finger may come down on the next note a moment after this one is plucked, so it is listened for already.
+    const soon: number[] = [];
+    for (let i = this.index + 1; i < this.steps.length && isSlurred(this.steps[i]); i++) soon.push(...this.steps[i].notes.map((n) => n.midi));
+    listener.expect([...(step.strum ? step.strum.midis : step.notes.map((n) => n.midi)), ...soon]);
     this.events.emit({ type: 'step', index: this.index });
     if (this.hintTimer) clearTimeout(this.hintTimer);
     if (this.stallTimer) clearTimeout(this.stallTimer);
+    if (this.slurTimer) clearTimeout(this.slurTimer);
     this.hintTimer = null;
     this.stallTimer = null;
+    this.slurTimer = null;
+    if (isSlurred(step)) {
+      this.waitForSlur();
+      return;
+    }
     const delay = this.options.hintDelayMs;
     if (delay <= 0) this.showHint();
     else if (Number.isFinite(delay)) this.hintTimer = setTimeout(() => this.showHint(), delay);
+  }
+
+  /** A note with no pluck of its own is waited for a moment, from the last thing heard, and then let go. */
+  private waitForSlur(): void {
+    if (this.slurTimer) clearTimeout(this.slurTimer);
+    const at = this.index;
+    this.slurTimer = setTimeout(() => {
+      if (this.phase === 'playing' && this.index === at) this.letGo();
+    }, SLUR_WAIT_MS);
+  }
+
+  /** On to the next step, with nothing counted for this one either way. */
+  private letGo(): void {
+    this.lifted.add(this.index);
+    this.outcome.set(this.index, 'lifted');
+    this.stepTimes.push(guitar.now());
+    this.events.emit({ type: 'soft', index: this.index });
+    this.index++;
+    if (this.index >= this.steps.length) this.finish();
+    else this.activate();
   }
 
   private showHint(): void {
@@ -507,11 +557,32 @@ export class Follower {
     // A note of this step played again, or the last step's note still ringing, is no slip.
     if (step.notes.some((n) => n.midi === ev.midi)) return;
     const prev = this.steps[this.index - 1];
+    if (isSlurred(step)) {
+      // The note after it, plucked already: the soft one is behind the learner.
+      const after = this.steps[this.index + 1];
+      if (after && !after.strum && after.notes.some((n) => n.midi === ev.midi)) {
+        this.letGo();
+        this.waitNote(ev);
+        return;
+      }
+      // The note it comes out of, plucked again, is another go at it.
+      this.waitForSlur();
+      if (prev && prev.notes.some((n) => n.midi === ev.midi)) return;
+    }
     if (prev && prev.notes.some((n) => n.midi === ev.midi) && guitar.now() - (this.stepTimes[this.stepTimes.length - 1] ?? 0) < 0.6) return;
+    // Nor is a string of the chord brushed before it.
+    if (this.brushed(this.index, ev.midi)) return;
     // An octave out is more likely the microphone than the hand. It is not counted.
     if (step.notes.some((n) => Math.abs(n.midi - ev.midi) === 12)) return;
     this.events.emit({ type: 'wrong', index: this.index, midi: ev.midi });
     this.slip('wrong');
+  }
+
+  /** Was this one of the strings of the last strum before a step, in music with both notes and strums? They ring on under the note that follows. */
+  private brushed(index: number, midi: number): boolean {
+    if (this.score.kind !== 'mixed') return false;
+    for (let i = index; i >= Math.max(0, index - 3); i--) if (this.steps[i].strum?.midis.includes(midi)) return true;
+    return false;
   }
 
   private waitStrike(ev: StrikeInput): void {
@@ -521,6 +592,8 @@ export class Follower {
       this.complete();
       return;
     }
+    // The pluck of the note before it, or a finger coming down. Either way there is nothing to say about it.
+    if (isSlurred(step)) return;
     if (step.strum) {
       const v = this.judge(ev, at);
       this.chordTotal++;
@@ -545,6 +618,11 @@ export class Follower {
     this.later(NOTE_WAIT - Math.max(0, guitar.now() - strikeTime - 0.2), () => {
       if (this.index !== at || this.phase !== 'playing') return;
       const named = this.heard.some((n) => Math.abs(n.time - strikeTime) < 0.09);
+      // Under the strings of a brushed chord a bass note can be felt more than it can be named. Where its sound is there, it was played.
+      if (!named && this.score.kind === 'mixed' && step.notes.every((n) => (ev.chroma[((n.midi % 12) + 12) % 12] ?? 0) >= 0.14)) {
+        this.complete();
+        return;
+      }
       if (!named) {
         this.events.emit({ type: 'unclear', index: at });
         this.slip('unclear');
@@ -677,12 +755,20 @@ export class Follower {
     // matched as they come. A pluck is kept, for a step whose note could not
     // be made out among the strings still ringing.
     if (this.score.kind !== 'strum' && !this.options.anyStrike) {
-      this.plucks.push(t);
-      return;
+      const near = this.score.kind === 'mixed' ? this.nearestStep(t, () => true) : null;
+      if (!near || !this.steps[near.index].strum) {
+        this.plucks.push(t);
+        return;
+      }
     }
     // A bass note already matched by its name: this strike is the same sound.
     if (Array.from(this.namedAt.values()).some((at) => Math.abs(at - t) < 0.15)) return;
     const hit = this.nearestStep(t, () => true);
+    // A strum with the strings stopped, where the pattern has one. It is a knock, and it is meant to be.
+    if (!hit && this.score.chucks?.some((c) => Math.abs(t - this.transport.timeOfBeat(c.start)) <= this.matchWindow)) {
+      if (ev.chroma.length === 0) this.dead--;
+      return;
+    }
     if (!hit) {
       // Nor is a strum in the space left for a change a slip. It is only a chance to move not taken.
       if (this.options.spare || this.score.moves?.some((m) => Math.abs(t - this.transport.timeOfBeat(m)) <= this.beatSeconds * 0.45)) {
@@ -733,6 +819,11 @@ export class Follower {
       return;
     }
     const hit = this.nearestStep(t, (i) => this.steps[i].notes.some((n) => n.midi === ev.midi));
+    if (!hit && this.score.kind === 'mixed') {
+      // One of the strings of a chord brushed near here, the last one or the next.
+      const at = this.steps.reduce((a, s, i) => (this.transport.timeOfBeat(s.start) <= t + this.matchWindow ? i : a), 0);
+      if (this.brushed(at, ev.midi)) return;
+    }
     if (!hit) {
       // A note played a moment ago, still ringing and named again, is no
       // slip. Picked strings ring on for a while. Nor is the octave or the
@@ -760,6 +851,10 @@ export class Follower {
     for (let i = 0; i < this.steps.length; i++) {
       if (this.matched.has(i) || this.missed.has(i) || this.lifted.has(i)) continue;
       if (this.transport.timeOfBeat(this.steps[i].start) + this.matchWindow + 0.45 < now) {
+        if (this.lift.has(i) && isSlurred(this.steps[i])) {
+          this.lifted.add(i);
+          continue;
+        }
         if (this.byPluck(i)) continue;
         if (this.lift.has(i)) {
           this.lifted.add(i);
@@ -779,7 +874,7 @@ export class Follower {
    * It counts as a little off, never as clean.
    */
   private byPluck(index: number): boolean {
-    if (this.score.kind === 'strum' || this.options.anyStrike) return false;
+    if (this.score.kind === 'strum' || this.steps[index].strum || this.options.anyStrike) return false;
     const due = this.transport.timeOfBeat(this.steps[index].start);
     const window = this.matchWindow;
     const pluck = this.plucks.find((p) => Math.abs(p - due) <= window && !this.usedPlucks.has(p));
@@ -797,7 +892,8 @@ export class Follower {
     if (this.phase === 'done' || this.phase === 'stopped') return;
     if (this.options.mode === 'tempo') {
       for (let i = 0; i < this.steps.length; i++) {
-        if (this.matched.has(i) || this.missed.has(i) || this.lifted.has(i) || this.byPluck(i)) continue;
+        if (this.matched.has(i) || this.missed.has(i) || this.lifted.has(i)) continue;
+        if (!isSlurred(this.steps[i]) && this.byPluck(i)) continue;
         if (this.lift.has(i)) this.lifted.add(i);
         else {
           this.missed.add(i);
@@ -814,9 +910,13 @@ export class Follower {
   private hesitations(): { byMeasure: Map<number, number>; count: number; median: number | null } {
     const byMeasure = new Map<number, number>();
     const rates: Array<{ rate: number; dt: number; db: number; measure: number }> = [];
+    let was = 0;
     for (let i = 1; i < this.stepTimes.length; i++) {
-      const dt = this.stepTimes[i] - this.stepTimes[i - 1];
-      const db = this.steps[i].start - this.steps[i - 1].start;
+      // A note let go says nothing about how long anything took.
+      if (this.lifted.has(i)) continue;
+      const dt = this.stepTimes[i] - this.stepTimes[was];
+      const db = this.steps[i].start - this.steps[was].start;
+      was = i;
       if (db <= 0) continue;
       rates.push({ rate: dt / db, dt, db, measure: this.steps[i].measure });
     }
@@ -843,15 +943,16 @@ export class Follower {
       if (!c) continue;
       if (prev && c !== prev.chord) {
         const measure = this.steps[i].measure + this.score.measureOffset;
+        const held = heldIn(this.steps[prev.index], this.steps[i]);
         if (this.options.mode === 'wait') {
           const a = this.stepTimes[prev.index];
           const b = this.stepTimes[i];
-          if (a !== undefined && b !== undefined) out.push({ from: prev.chord, to: c, measure, seconds: Math.round((b - a) * 100) / 100, state: this.outcome.get(i) === 'ok' ? 'ok' : 'late' });
+          if (a !== undefined && b !== undefined) out.push({ from: prev.chord, to: c, measure, seconds: Math.round((b - a) * 100) / 100, state: this.outcome.get(i) === 'ok' ? 'ok' : 'late', ...held });
         } else {
           const err = this.matched.get(i);
           const v = this.chordJudged.get(i);
           const state: ChangeStat['state'] = err === undefined ? 'late' : v?.heard === prev.chord ? 'late' : v?.heard ? 'wrong' : Math.abs(err) > this.onTimeWindow ? 'late' : 'ok';
-          out.push({ from: prev.chord, to: c, measure, state, room: room.get(i) });
+          out.push({ from: prev.chord, to: c, measure, state, room: room.get(i), ...held });
         }
       }
       prev = { chord: c, index: i };
@@ -890,6 +991,8 @@ export class Follower {
         hints: this.measureHints.get(measure) ?? 0,
         played: playedIn.get(measure) ?? 0,
       }));
+    const slurred = this.steps.map((s, i) => (isSlurred(s) ? i : -1)).filter((i) => i >= 0);
+    const slurs = slurred.length > 0 ? { asked: slurred.length, heard: slurred.filter((i) => detail[i].state === 'ok' || detail[i].state === 'off').length } : undefined;
     const quietNotes = Array.from(this.missingCount.entries())
       .filter(([, n]) => n >= 2)
       .sort((a, b) => b[1] - a[1])
@@ -912,6 +1015,7 @@ export class Follower {
       earlyStrikes: this.early,
       chordsRight: this.chordTotal > 0 ? this.chordOk / this.chordTotal : null,
       quietNotes,
+      ...(slurs ? { slurs } : {}),
     };
     if (wait) {
       return {
@@ -919,7 +1023,7 @@ export class Follower {
         rightSteps: this.rightSteps,
         hintedSteps: this.hinted,
         pausedSteps: this.paused,
-        missedSteps: total - this.outcome.size,
+        missedSteps: total - (this.outcome.size - this.lifted.size),
         accuracy: total === 0 ? 1 : this.rightSteps / total,
         onTime: 1,
         meanAbsMs: 0,

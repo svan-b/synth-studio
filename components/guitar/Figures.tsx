@@ -9,7 +9,10 @@ import { HandChanges, HandChord } from './Hand';
 import { TabView } from './TabView';
 
 /** The neck lying down, as you look down at it: the thin string at the top, frets left to right. */
-export function Neck({ marks, frets = 5, highlight }: { marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; highlight?: { string: StringNo; fret: number } | null }) {
+export function Neck({ marks, frets = 5, from, highlight }: { marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; from?: number; highlight?: { string: StringNo; fret: number } | null }) {
+  // The first fret shown. A note higher than the picture reaches moves the picture up the neck to it.
+  const highest = Math.max(0, ...marks.map((m) => m.fret));
+  const first = from ?? (highest <= frets ? 1 : highest - frets + 1);
   const W = 520;
   const left = 54;
   const right = 20;
@@ -18,15 +21,15 @@ export function Neck({ marks, frets = 5, highlight }: { marks: Array<{ string: S
   const fw = (W - left - right) / frets;
   const H = top * 2 + gap * 5 + 18;
   const y = (s: StringNo) => top + (s - 1) * gap;
-  const x = (f: number) => (f === 0 ? left - 22 : left + (f - 0.5) * fw);
+  const x = (f: number) => (f === 0 ? left - 22 : left + (f - first + 0.5) * fw);
   return (
     <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="The neck">
       <rect x={left} y={y(1) - 6} width={W - left - right} height={gap * 5 + 12} rx={4} fill="rgb(var(--os-wood) / 0.12)" />
       {Array.from({ length: frets + 1 }, (_, i) => (
-        <line key={i} x1={left + i * fw} x2={left + i * fw} y1={y(1) - 6} y2={y(6) + 6} stroke="rgb(var(--os-ink))" strokeOpacity={i === 0 ? 0.9 : 0.3} strokeWidth={i === 0 ? 5 : 2} />
+        <line key={i} x1={left + i * fw} x2={left + i * fw} y1={y(1) - 6} y2={y(6) + 6} stroke="rgb(var(--os-ink))" strokeOpacity={i === 0 && first === 1 ? 0.9 : 0.3} strokeWidth={i === 0 && first === 1 ? 5 : 2} />
       ))}
-      {[3, 5].filter((f) => f <= frets).map((f) => (
-        <circle key={f} cx={left + (f - 0.5) * fw} cy={(y(3) + y(4)) / 2} r={5} fill="rgb(var(--os-ink))" fillOpacity={0.12} />
+      {[3, 5, 7, 9].filter((f) => f >= first && f < first + frets).map((f) => (
+        <circle key={f} cx={x(f)} cy={(y(3) + y(4)) / 2} r={5} fill="rgb(var(--os-ink))" fillOpacity={0.12} />
       ))}
       {([1, 2, 3, 4, 5, 6] as StringNo[]).map((s) => (
         <g key={s}>
@@ -38,7 +41,7 @@ export function Neck({ marks, frets = 5, highlight }: { marks: Array<{ string: S
       ))}
       {Array.from({ length: frets }, (_, i) => (
         <text key={i} x={left + (i + 0.5) * fw} y={H - 4} textAnchor="middle" fontSize={12} fill="rgb(var(--os-faint))">
-          {i + 1}
+          {first + i}
         </text>
       ))}
       {marks.map((m, i) => {
@@ -154,7 +157,11 @@ export function PatternView({ pattern, time = [4, 4], now = null, large = false,
           {(c === 'B' || c === 'A') && (
             <span className={`flex items-center justify-center rounded-full bg-os-ink font-bold text-os-bg ${large ? 'h-12 w-12 text-base' : 'h-9 w-9 text-sm'}`}>{c === 'B' ? 'bass' : 'alt'}</span>
           )}
-          {c === 'x' && <span className="text-2xl font-bold">x</span>}
+          {c === 'x' && (
+            <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="strings stopped">
+              <path d="M5 9l16 16M21 9L5 25" fill="none" stroke="currentColor" strokeWidth={3.6} strokeLinecap="round" />
+            </svg>
+          )}
           {c === '.' && <span className="block text-2xl leading-none">.</span>}
         </span>
         {count(i)}
@@ -251,17 +258,17 @@ export default function FigureView({ figure, large = false }: { figure: Figure; 
     case 'chords':
       body =
         large && figure.chords.length > 1 && figure.chords.length <= 4 ? (
-          <HandChanges chords={figure.chords} />
+          <HandChanges chords={figure.chords} variants={figure.variants} />
         ) : (
           <div className="flex flex-wrap justify-center gap-6">
             {figure.chords.map((c) => (
-              <ChordDiagram key={c} chord={c} width={large ? 210 : 150} />
+              <ChordDiagram key={c} chord={c} variant={figure.variants?.[c]} width={large ? 210 : 150} />
             ))}
           </div>
         );
       break;
     case 'neck':
-      body = <Neck marks={figure.marks} frets={figure.frets} />;
+      body = <Neck marks={figure.marks} frets={figure.frets} from={figure.from} />;
       break;
     case 'strings':
       body = <StringsFigure highlight={figure.highlight} />;

@@ -104,6 +104,8 @@ export interface JamBandOptions {
   /** Told as each note of the lead sounds. */
   onLead?: (note: LeadNote) => void;
   onBar?: (bar: number, place: number) => void;
+  /** Told as they land on the last chord, which is left to ring. */
+  onLand?: () => void;
   onDone?: () => void;
 }
 
@@ -372,6 +374,7 @@ export class JamBand {
         const s = parseScore({ time, tempo: this.round.bpm, chart: chord, strum: once });
         void playStep(s.steps[0], t, this.spb, 0.7);
       }
+      this.tell(t, () => this.opts.onLand?.());
       const ring = Math.max(2.4, 3 * this.spb);
       this.tell(t + ring, () => {
         const done = this.opts.onDone;

@@ -506,7 +506,7 @@ export const useGuitar = create<State>()(
           // Nobody listens while the band plays, but a song that felt good from start to finish had its changes made in the time it gave.
           const quarter = 6000 / (getSong(id).tempo * pct);
           const day = dayKey();
-          hands = noteRun(hands, changeRoom(roomFor(songScore(id, way), hands, 60 / quarter)).map((c) => ({ from: c.from, to: c.to, measure: 0, state: 'ok' as const, room: c.beats * quarter })), day);
+          hands = noteRun(hands, changeRoom(roomFor(songScore(id, way), hands, 60 / quarter)).map((c) => ({ from: c.from, to: c.to, held: c.held, measure: 0, state: 'ok' as const, room: c.beats * quarter })), day);
         }
         const next = bandNext({ way, pct }, felt, good, strummed ? { plain: plainStrum(getSong(id)), fit: songFit(id, hands) } : { speedOnly: true });
         const held = felt === 'good' && whole;

@@ -696,6 +696,14 @@ export function lateFromStrumming(result: FollowResult): string | null {
 /** For strums that took in strings the chords leave out. */
 export const ACROSS = 'The thick strings rang along. Begin each strum just past the strings with an X over them.';
 
+/** For notes hammered or pulled that hardly any of came through. */
+export function slurWord(result: FollowResult): string | null {
+  const s = result.slurs;
+  // The microphone misses about one in three of them however well they are played, so it is said only when nearly all were missed.
+  if (!s || s.asked < 3 || s.heard > s.asked * 0.3) return null;
+  return 'The notes you do not pluck were hard to hear. Bring the finger down fast, right behind the fret, and flick it a little as it comes off.';
+}
+
 /** What a run says about the sound of the chords and the strumming hand. */
 function soundWord(result: FollowResult): string | null {
   if (result.mode === 'tempo' && result.extraStrikes >= Math.max(3, result.totalSteps * 0.2)) {
@@ -708,7 +716,7 @@ function soundWord(result: FollowResult): string | null {
     const names = result.quietNotes.slice(0, 2).map((pc) => noteLetter(pc));
     return `The chords did not ring clearly: ${names.join(' and ')} ${names.length === 1 ? 'was' : 'were'} hard to hear. Pick each string of the chord on its own to find the one that is muted.`;
   }
-  return result.across ? ACROSS : null;
+  return result.across ? ACROSS : slurWord(result);
 }
 
 /** A way out of a change that will not come: a chord of it may be held small for now, so that the song can go on. */
@@ -880,7 +888,7 @@ export function applyResult(info: SongInfo, state: SongState, task: Task, result
   const clean = ok && cleanPass(task, result);
   next.bestAccuracy = Math.max(next.bestAccuracy, result.accuracy);
   const found = ok ? null : diagnose(result);
-  const aside = ok ? ((task.mode === 'tempo' ? (soundWord(result) ?? whyOffTheBeat(result, true)) : result.across ? ACROSS : null) ?? undefined) : undefined;
+  const aside = ok ? ((task.mode === 'tempo' ? (soundWord(result) ?? whyOffTheBeat(result, true)) : result.across ? ACROSS : slurWord(result)) ?? undefined) : undefined;
 
   // Off the beat by the same amount from end to end. That may be the sound on its way and not the learner, so it counts for nothing. Should it come again, the app allows for it (see delay.ts).
   const lag = steadyDelay(result);

@@ -76,12 +76,12 @@ function Line({ q }: { q: Quicker }) {
   const top = Math.max(...q.line.map((p) => p[1]));
   const x = (i: number) => 6 + (i / Math.max(1, q.line.length - 1)) * (W - 12);
   const y = (s: number) => 6 + (1 - s / top) * (H - 12);
-  const named = (c: string, small: boolean) => (small && !isSmall(c) ? `small ${c}` : c);
+  const named = (c: string, small: boolean, shape: string | undefined) => (shape?.startsWith('barre') ? `barre ${c}` : shape === 'big' ? `big ${c}` : small && !isSmall(c) ? `small ${c}` : c);
   const last = q.line.length - 1;
   return (
     <li className="flex items-center gap-6 py-4">
       <span className="os-title w-40 shrink-0 text-[1.7rem] leading-none">
-        {named(q.from, q.small[0])} and {named(q.to, q.small[1])}
+        {named(q.from, q.small[0], q.shape[0])} and {named(q.to, q.small[1], q.shape[1])}
       </span>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-14 min-w-0 flex-1" preserveAspectRatio="none" aria-hidden>
         <path d={`M${x(0)} ${H}L${q.line.map((p, i) => `${x(i).toFixed(1)} ${y(p[1]).toFixed(1)}`).join('L')}L${x(last)} ${H}Z`} fill="rgb(var(--os-accent))" fillOpacity="0.14" />

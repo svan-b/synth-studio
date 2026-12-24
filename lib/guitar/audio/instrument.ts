@@ -17,7 +17,7 @@ import { listener } from '../input/listen';
 import { arrange, band, bandBus, bandEvents, feelsFor, swung, tuneEvents } from './band';
 import { guitar } from './engine';
 import { measureBeats, pulseBeats, pulsesPerMeasure } from '../music/theory';
-import { Transport, measureStartFor, playStep, scoreEvents, type TimedEvent } from './transport';
+import { Transport, measureStartFor, playChuck, playStep, scoreEvents, type TimedEvent } from './transport';
 
 /** How long after the app plays something the microphone keeps ignoring new sounds. The note rings on, but a ringing note starts nothing new. */
 const QUIET = 0.3;
@@ -380,6 +380,7 @@ export function playAlong(
       },
     });
   }
+  if (guide) for (const c of score.chucks ?? []) events.push({ beat: lean(c.start), run: (when) => void playChuck(c, when, 0.66) });
   // The guitar lands on the last chord with the band.
   const last = score.steps.filter((st) => st.strum).pop()?.strum;
   if (guide && arr.final && last && last.chord === arr.final.chord) {

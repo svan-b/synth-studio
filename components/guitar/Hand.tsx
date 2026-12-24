@@ -393,9 +393,9 @@ export function HandChord({
 }
 
 /** What to say of a change where there is nothing else to say. */
-export function changeAdvice(from: string, to: string): string {
-  const a = shapeFor(from);
-  const b = shapeFor(to);
+export function changeAdvice(from: string, to: string, variants?: Record<string, string>): string {
+  const a = shapeFor(from, variants?.[from]);
+  const b = shapeFor(to, variants?.[to]);
   return changeWords(a, b) ?? landingWords(b) ?? landingWords(a) ?? 'Look at the next shape before you move, then move all the fingers at once.';
 }
 
@@ -414,6 +414,7 @@ export function HandChanges({
   large = false,
   taken = 21,
   talk = false,
+  variants,
   className = '',
 }: {
   chords: string[];
@@ -426,14 +427,16 @@ export function HandChanges({
   /** For a large one, how much of the screen's height other things take, in rem, so that it all stays in view. */
   taken?: number;
   talk?: boolean;
+  /** Shapes to use in place of the usual ones. */
+  variants?: Record<string, string>;
   className?: string;
 }) {
   useShapes();
   const [here, setHere] = useState(0);
   const [stop, setStop] = useState<number | null>(null);
-  const shapes = chords.map((c) => shapeFor(c));
+  const shapes = chords.map((c) => shapeFor(c, variants?.[c]));
   const now = at ?? stop ?? Math.min(here, chords.length - 1);
-  const words = talk ? changeAdvice(chords[now], chords[(now + 1) % chords.length]) : tip && chords.length === 2 ? changeAdvice(chords[0], chords[1]) : null;
+  const words = talk ? changeAdvice(chords[now], chords[(now + 1) % chords.length], variants) : tip && chords.length === 2 ? changeAdvice(chords[0], chords[1], variants) : null;
   const beside = chords.length <= 2 ? 'grid-cols-1' : 'grid-cols-2';
   return (
     <div className={`w-full ${className}`} style={large ? { maxWidth: `min(48rem, calc((100dvh - ${taken}rem) * 1.5))` } : undefined}>

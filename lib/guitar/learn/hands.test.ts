@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { allSongs, songFit, songInfoFor, songScore } from '../content/catalog';
 import type { ChangeStat } from '../engine/follow';
 import { changeRoom, parseScore } from '../music/score';
-import { changeSeconds, fitBeat, fitBpm, fromMinutes, noteChanges, noteMinute, noteRun, pairKey, quicker, roomFor, type HandLog } from './hands';
+import { changeSeconds, fitBeat, fitBpm, fromMinutes, noteChanges, noteMinute, noteRun, pairKey, pairOf, quicker, roomFor, type HandLog } from './hands';
 
 const DAY = '2026-12-10';
 const change = (over: Partial<ChangeStat>): ChangeStat => ({ from: 'A', to: 'D', measure: 0, state: 'ok', ...over });
@@ -78,6 +78,29 @@ describe('how long a change takes these hands', () => {
     expect(changeSeconds(log, 'A', 'D')).toBeGreaterThanOrEqual(0.3);
     for (let i = 0; i < 40; i++) log = noteRun(log, [change({ state: 'wrong', room: 30 })], DAY);
     expect(changeSeconds(log, 'A', 'D')).toBeLessThanOrEqual(12);
+  });
+});
+
+describe('a chord held in a shape asked for by name', () => {
+  const barre = { G: 'barre6', A: 'barre6', D: 'barre5' };
+  const high = parseScore({ chart: 'G | A | D | A', strum: 'D.D.D.D.', variants: barre });
+  const open = parseScore({ chart: 'G | A | D | A', strum: 'D.D.D.D.' });
+
+  it('is another chord to the hands, with times of its own', () => {
+    const log = known({ 'A|D': 0.6, 'A|G': 0.6 });
+    expect(changeRoom(high).map((c) => pairKey(c.from, c.to, c.held))).toEqual(['A^6|G^6', 'A^6|D^5', 'A^6|D^5']);
+    expect(changeRoom(open).every((c) => c.held === undefined)).toBe(true);
+    // Quick open chords do not make quick barre chords, so the beat is not set by them.
+    expect(fitBpm(high, log)).toBeLessThan(fitBpm(open, log) * 0.75);
+    const after = noteChanges(log, changeRoom(high).map((c) => ({ from: c.from, to: c.to, held: c.held, measure: 0, state: 'ok' as const, seconds: 2 })), DAY);
+    expect(after[pairKey('A', 'D')].s).toBe(0.6);
+    expect(after['A^6|D^5'].s).toBe(2);
+    expect(pairOf('A^6|D^5')).toEqual({ chords: ['A', 'D'], small: [false, false], shape: ['barre6', 'barre5'] });
+  });
+
+  it('is quick to reach where the whole hand only slides', () => {
+    expect(changeSeconds({}, 'G', 'A', ['^6', '^6'])).toBeLessThan(3);
+    expect(changeSeconds({}, 'A', 'D', ['^6', '^5'])).toBeGreaterThan(changeSeconds({}, 'G', 'A', ['^6', '^6']));
   });
 });
 

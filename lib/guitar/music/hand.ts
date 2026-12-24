@@ -12,7 +12,7 @@
  * where it starts further up.
  */
 
-import { anchorFingers, fretSpan, type Shape } from './chords';
+import { anchorFingers, fretSpan, slidesBy, type Shape } from './chords';
 import { STRINGS, STRING_NAME, type StringNo } from './theory';
 
 /** The length of a fret. On a real neck it is longer still, and a picture that long would not fit beside anything. */
@@ -190,6 +190,7 @@ export function palmPath(y: number, across: (x: number) => number = (x) => x): s
 
 const NAMES = ['', 'first', 'second', 'third', 'little'];
 const FRETS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
+const COUNTS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 const listOf = (ns: number[]) => {
   const w = ns.map((n) => NAMES[n]);
   return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`;
@@ -217,6 +218,8 @@ export function changeWords(a: Shape, b: Shape): string | null {
   const to = places(b);
   const way = `from ${a.chord} to ${b.chord}`;
   if (to.size === 0) return from.size === 0 ? null : `Just lift your ${fingersOf(Array.from(from.keys()).sort())} ${way}.`;
+  const along = slidesBy(a, b);
+  if (along !== 0 && to.size > 1) return `The whole hand slides ${along > 0 ? 'up' : 'down'} ${Math.abs(along) === 1 ? 'one fret' : `${COUNTS[Math.abs(along)] ?? Math.abs(along)} frets`} ${way}, and nothing else changes. Ease off as you go, and press again when you are there.`;
   const stay = Array.from(new Set(anchorFingers(a, b).map((k) => k.finger))).sort();
   const move = Array.from(to.keys())
     .filter((n) => !stay.includes(n))

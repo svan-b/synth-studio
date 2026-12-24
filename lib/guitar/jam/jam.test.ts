@@ -7,7 +7,8 @@ import { JamBand, wayIn } from './band';
 import { HOMES, barsIn, chartOfRound, chordsIn, earOf, familyOf, feelOf, isBlues, keyOf, namesOf, chordAt, newIn, roundOf, roundOfSong, rowsOf, saidOnce, sayKey, withBar } from './chords';
 import { isOwnJam, jamTitle, songOfRound } from './keep';
 import { CHORDS, chordSpans, findRound, priorFor, type Struck } from './round';
-import { fiveNotes, phrase, restOn, safeNotes, turnOf } from './solo';
+import { boxAt, boxNotes, fiveNotes, phrase, restOn, safeNotes, turnOf } from './solo';
+import { OPEN_MIDI } from '../music/theory';
 
 // ------------------------------------------------------- finding the round
 
@@ -260,6 +261,37 @@ describe('five notes for a solo', () => {
     const key = keyOf(['E', 'A', 'B']);
     expect(fiveNotes(key, 'blue')).toEqual([4, 7, 9, 11, 2]);
     expect(safeNotes(key, 'blue').map((n) => `${n.string}:${n.fret}`)).toEqual(['3:0', '3:2', '2:0', '2:3', '1:0', '1:3']);
+  });
+
+  it('has the same five up the neck, in one place for the hand, and nothing where there is no good place', () => {
+    const keyAt = (tonic: number, minor: boolean) => ({ tonic, minor, place: 0 });
+    const am = keyOf(['Am', 'F', 'C', 'G']);
+    for (const key of [am, keyAt(0, false), keyAt(9, true)]) {
+      expect(boxAt(key)).toBe(5);
+      expect(boxNotes(key).map((n) => `${n.string}:${n.fret}`)).toEqual(['3:5', '3:7', '2:5', '2:8', '1:5', '1:8']);
+    }
+    // The blues of a major key hangs from the key itself.
+    expect(boxAt(keyAt(9, false), 'blue')).toBe(5);
+    expect(boxAt(keyAt(9, false), 'sweet')).toBeNull();
+    // By the nut there are open strings, so G and E minor stay there.
+    expect(boxAt(keyAt(7, false))).toBeNull();
+    expect(boxNotes(keyAt(4, true))).toEqual([]);
+    for (let tonic = 0; tonic < 12; tonic++)
+      for (const minor of [false, true])
+        for (const flavour of ['sweet', 'blue'] as const) {
+          const key = keyAt(tonic, minor);
+          const at = boxAt(key, flavour);
+          const notes = boxNotes(key, flavour);
+          expect(notes.length).toBe(at === null ? 0 : 6);
+          const five = fiveNotes(key, flavour);
+          for (const n of notes) {
+            expect(five).toContain(n.midi % 12);
+            expect(n.midi).toBe(OPEN_MIDI[n.string] + n.fret);
+            expect(n.fret).toBeGreaterThanOrEqual(at as number);
+            expect(n.fret).toBeLessThanOrEqual((at as number) + 3);
+          }
+          if (notes.length > 0) expect(new Set(notes.map((n) => n.midi % 12)).size).toBe(5);
+        }
   });
 
   it('makes phrases that go somewhere, and leaves room to breathe', () => {

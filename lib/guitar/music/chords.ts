@@ -231,6 +231,18 @@ const EXTRA: Shape[] = [
   shape('Em/D', 'xx0000', 'xx0000', { tip: 'The four thin strings, open. No fingers at all.' }),
 ];
 
+/**
+ * Other ways to hold a chord that a lesson or a song may ask for by name.
+ * The big G and the big E minor seven keep the third and fourth fingers at
+ * the third fret of the two thin strings, where C add nine and D sus four
+ * have them too, so those four chords go round with two fingers that never
+ * move.
+ */
+const NAMED: Shape[] = [
+  shape('G', '320033', '210034', { variant: 'big', tip: 'G with the third finger added on the B string, third fret. Those two on the thin strings can stay down for the chords that follow.' }),
+  shape('Em7', '022033', '012034', { variant: 'big', tip: 'The first two fingers on the second fret, and the other two stay where the big G has them.' }),
+];
+
 /** A shape that can be moved up and down the neck, written for its root at the first fret of the string it hangs from. */
 interface Movable {
   /** The string the root is found on. */
@@ -339,17 +351,45 @@ function fromMovable(chord: string): Shape[] {
     if (!best) continue;
     const { at, form } = best;
     if (want === 'full' && out.length > 0 && at > 6) continue;
-    const frets = form.frets.split('').map((ch) => (ch === 'x' ? null : at + UP[ch]));
-    const fingers = parseFrets(form.fingers).map((f, i) => (frets[i] === 0 ? 0 : f));
-    const barreAt = form.barre ? at + form.barre[0] : 0;
-    out.push({
-      chord,
-      variant: want,
-      frets,
-      fingers,
-      barre: form.barre && barreAt > 0 ? { fret: barreAt, from: form.barre[1], to: form.barre[2], finger: form.barre[3] ?? 1 } : undefined,
-      tip: tipFor(form, at),
-    });
+    out.push(moved(chord, form, at, want));
+  }
+  return out;
+}
+
+/** A shape that moves, put down with its root at a fret. */
+function moved(chord: string, form: Movable, at: number, variant: string): Shape {
+  const frets = form.frets.split('').map((ch) => (ch === 'x' ? null : at + UP[ch]));
+  const fingers = parseFrets(form.fingers).map((f, i) => (frets[i] === 0 ? 0 : f));
+  const barreAt = form.barre ? at + form.barre[0] : 0;
+  return {
+    chord,
+    variant,
+    frets,
+    fingers,
+    barre: form.barre && barreAt > 0 ? { fret: barreAt, from: form.barre[1], to: form.barre[2], finger: form.barre[3] ?? 1 } : undefined,
+    tip: tipFor(form, at),
+  };
+}
+
+/**
+ * The two shapes that go anywhere on the neck, for a lesson or a song that
+ * asks for one by name: "barre6" has its root on the low E string and the E
+ * shape above it, and "barre5" has its root on the A string and the A shape.
+ * A power chord has the same two names and no finger laid flat.
+ */
+function upTheNeck(chord: string): Shape[] {
+  if (!isChordSymbol(chord)) return [];
+  const c = parseChord(chord);
+  if (c.bass !== null) return [];
+  const out: Shape[] = [];
+  for (const root of [6, 5] as const) {
+    const form = (MOVABLE[c.quality] ?? []).find((f) => f.root === root && f.variant === 'full');
+    const at = pitchClass(c.root - OPEN_MIDI[root]);
+    // With its root on the open string it is the open chord itself.
+    if (!form || at === 0) continue;
+    const s = moved(chord, form, at, `barre${root}`);
+    // Above the tenth fret an acoustic guitar runs out of room, and the other string has the chord lower down.
+    if (Math.max(...s.frets.map((f) => f ?? 0)) <= 10) out.push(s);
   }
   return out;
 }
@@ -373,8 +413,8 @@ export function shapesOf(chord: string): Shape[] {
     if (list.length === 0) list = book.filter((s) => s.chord === other).map((s) => ({ ...s, chord }));
   }
   if (list.length === 0) list = fromMovable(chord);
-  const easy = EASY.filter((s) => s.chord === chord || s.chord === other).map((s) => (s.chord === chord ? s : { ...s, chord }));
-  const all = [...list, ...easy];
+  const own = (book: Shape[]) => book.filter((s) => s.chord === chord || s.chord === other).map((s) => (s.chord === chord ? s : { ...s, chord }));
+  const all = [...list, ...own(EASY), ...(list.length > 0 ? [...own(NAMED), ...upTheNeck(chord)] : [])];
   if (worked.size > 2000) worked.clear();
   worked.set(chord, all);
   return all;
@@ -491,6 +531,36 @@ export function fingersMoving(a: Shape, b: Shape): number {
     if (f && (a.fingers[i] !== f || a.frets[i] !== b.frets[i])) moved.add(f);
   });
   return Math.max(1, moved.size);
+}
+
+/** How many frets the hand slides when one shape is the other moved along the neck, every finger with it, or 0 when it is not. */
+export function slidesBy(a: Shape, b: Shape): number {
+  let by = 0;
+  for (let i = 0; i < STRINGS.length; i++) {
+    const [fa, fb] = [a.frets[i], b.frets[i]];
+    if ((fa === null) !== (fb === null) || a.fingers[i] !== b.fingers[i]) return 0;
+    if (fa === null || fb === null || (fa === 0 && fb === 0)) continue;
+    if (fa === 0 || fb === 0 || (by !== 0 && fb - fa !== by) || fa === fb) return 0;
+    by = fb - fa;
+  }
+  return by;
+}
+
+/**
+ * Marks put after a chord's name where it is held in one of the shapes that a
+ * lesson or a song asks for by name. To the hands, the A of the open strings
+ * and the A of the fifth fret are two chords.
+ */
+const MARKS: Record<string, string> = { barre6: '^6', barre5: '^5', big: '^b' };
+
+/** The mark for a shape, or nothing for the usual one of its chord. */
+export function shapeMark(s: Shape): string {
+  return (s.variant && MARKS[s.variant]) || '';
+}
+
+/** The variant a mark stands for. */
+export function markedVariant(mark: string): string | undefined {
+  return Object.keys(MARKS).find((v) => MARKS[v] === mark);
 }
 
 /**

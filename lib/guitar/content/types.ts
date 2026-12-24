@@ -1,7 +1,7 @@
+import type { Flavour } from '../jam/solo';
 import type { ScoreSource, StrumWay } from '../music/score';
 import type { StringNo, TimeSig } from '../music/theory';
 
-/** A song or tune in the songbook: what the practice coach teaches. */
 /** What a song keeps of the recording it was heard in, so its chart can follow the recording. */
 export interface RecordMap {
   /** When each counted beat of the chart falls in the recording, in milliseconds, bar after bar. */
@@ -20,12 +20,13 @@ export interface RecordMap {
   kept: boolean;
 }
 
+/** A song or tune in the songbook: what the practice coach teaches. */
 export interface Song {
   id: string;
   title: string;
   /** Where it comes from: "Traditional, American", "Stephen Foster, 1848", "Written for the course". */
   origin: string;
-  /** The stage from which it is offered, 1 to 6. */
+  /** The stage from which it is offered. */
   stage: number;
   /** Strummed chords, a melody played note by note, or a picking pattern over chords. */
   kind: 'strum' | 'melody' | 'pick';
@@ -128,8 +129,9 @@ export type SongFeel = 'rock' | 'ballad' | 'shuffle' | 'folk' | 'country' | 'wal
 export type Figure =
   /** `reading` is for the page on how a chord picture is read: the picture stands beside the hand at the same size. */
   | { kind: 'chord'; chord: string; variant?: string; caption?: string; reading?: boolean; strings?: Partial<Record<StringNo, 'ok' | 'bad' | 'now'>> }
-  | { kind: 'chords'; chords: string[]; caption?: string }
-  | { kind: 'neck'; marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; caption?: string }
+  | { kind: 'chords'; chords: string[]; /** Shapes to use in place of the usual ones, such as { G: 'big' }. */ variants?: Record<string, string>; caption?: string }
+  /** `from` is the fret at the left of the picture, 1 by the nut. Left out, it is wherever the marks are. */
+  | { kind: 'neck'; marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; from?: number; caption?: string }
   | { kind: 'strings'; highlight?: StringNo[]; caption?: string }
   | { kind: 'pattern'; pattern: string; time?: TimeSig; caption?: string }
   | { kind: 'tab'; music: ScoreSource; caption?: string }
@@ -172,8 +174,28 @@ export type Step =
       changesOnly?: boolean;
       why?: string;
     }
-  /** A whole song along with the band, its tune over the chords. Nobody listens and nothing is marked: this is what the lesson was for. */
+  /** A whole song along with the band, its tune over the chords. A tune or a picked piece is the learner's to play, over the band's chords. Nobody listens and nothing is marked: this is what the lesson was for. */
   | { kind: 'band'; text: string; music: MusicRef; way?: StrumWay; tempoPct?: number }
+  /**
+   * A solo. The band goes round these chords, a bar each, and the lead guitar
+   * and the learner take turns, two bars each, with the five notes that sound
+   * right. Before it the notes light up as the learner finds them. After that
+   * nobody listens and nothing is marked.
+   */
+  | {
+      kind: 'solo';
+      text: string;
+      round: string[];
+      bpm: number;
+      feel?: SongFeel;
+      flavour?: Flavour;
+      /** Up the neck, and not by the nut. */
+      up?: boolean;
+      /** Times round before the band lands. Left out, as many as make four turns for the learner. */
+      times?: number;
+      /** What is said when it is over. */
+      after?: string;
+    }
   /** Pick each string of a chord, one at a time, and hear which ones ring. */
   | { kind: 'strings'; text: string; chord: string; variant?: string; why?: string }
   /** Play the strings asked for, by name. */
@@ -181,7 +203,7 @@ export type Step =
   /** Hear a short pattern, then play it back. */
   | { kind: 'echo'; text: string; motifs: string[]; why?: string }
   /** Change between two chords a set number of times, in your own time, and see how quick the changes are. */
-  | { kind: 'changes'; text: string; from: string; to: string; times: number; why?: string }
+  | { kind: 'changes'; text: string; from: string; to: string; times: number; /** Shapes to use in place of the usual ones. */ variants?: Record<string, string>; why?: string }
   | { kind: 'quiz'; question: string; choices: string[]; answer: number; explain?: string; figure?: Figure; hear?: Music };
 
 export interface MusicRef {

@@ -19,12 +19,12 @@ import { FEEL_LABEL, band, bandBus, feelsFor, type Feel } from '@/lib/guitar/aud
 import { guitar } from '@/lib/guitar/audio/engine';
 import { hold } from '@/lib/guitar/audio/instrument';
 import { allSongs, getSong, hasSong } from '@/lib/guitar/content/catalog';
-import { JamBand, wayIn, type LeadNote } from '@/lib/guitar/jam/band';
+import { JamBand, wayIn } from '@/lib/guitar/jam/band';
 import { HOMES, LONGEST_ROUND, barOf, barsIn, chordAt, chordsIn, earOf, familyOf, feelOf, isBlues, keyOf, namesOf, roundOf, roundOfSong, rowsOf, saidOnce, sayKey, timeOf, withBar, type Round } from '@/lib/guitar/jam/chords';
 import { JamEar, type JamHeard } from '@/lib/guitar/jam/hear';
 import { jamTitle, songOfRound } from '@/lib/guitar/jam/keep';
 import { priorFor, type HeardRound } from '@/lib/guitar/jam/round';
-import { phrase, safeNotes, turnOf, type Flavour } from '@/lib/guitar/jam/solo';
+import { boxAt, boxNotes, safeNotes, type Flavour } from '@/lib/guitar/jam/solo';
 import type { ListenStatus } from '@/lib/guitar/input/listen';
 import { newSongId } from '@/lib/guitar/learn/mysongs';
 import { useGuitar } from '@/lib/guitar/learn/store';
@@ -34,6 +34,7 @@ import { ChordDiagram } from './ChordDiagram';
 import { useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
 import { Players, useStage } from './Players';
 import { dayInks, litInks } from './Sleeve';
+import { Strip, Turn, useBeat, useTrade, type Beat } from './Solo';
 import { SoloNeck, type Lit } from './SoloNeck';
 import { ActionBar, useSpoken } from './Stage';
 import { Icon, IconButton, Segmented, Sheet } from './ui';
@@ -43,15 +44,6 @@ export type JamStart = 'listen' | 'choose' | string;
 
 type Phase = 'listen' | 'choose' | 'ready' | 'playing' | 'after';
 type Solo = 'turns' | 'mine';
-
-/** What is showing of where the music is. It changes once a beat. */
-interface Beat {
-  bar: number;
-  place: number;
-  beat: number;
-  chord: string;
-  next: { chord: string; beats: number } | null;
-}
 
 /** The longest and shortest a quarter note may last, as beats a minute. */
 const SLOWEST = 46;
@@ -84,6 +76,9 @@ function sound(chord: string): void {
     guitar.strum(notes, guitar.now() + 0.01, { dir: 'down', velocity: 0.8 });
   });
 }
+
+/** The lesson that takes the five notes up the neck. */
+const UP_THE_NECK = 'fifth-fret';
 
 /** Bars after which it has been a jam. */
 const REAL_JAM = 8;
@@ -131,27 +126,15 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
   // ---------------------------------------------------------------- the solo
 
   const key = useMemo(() => keyOf(round.chords), [round]);
-  const notes = useMemo(() => safeNotes(key, flavour), [flavour, key]);
-  // What the band asks for just before each bar is read from here, so that a change is heard at the next one.
-  const live = useRef({ round, notes, solo });
-  live.current = { round, notes, solo };
-  const turnFrom = useRef<number | null>(null);
-  const said = useRef<{ line: LeadNote[]; count: number }>({ line: [], count: 0 });
-  const lead = useCallback((bar: number, place: number): LeadNote[] => {
-    const { round: r, notes: n, solo: s } = live.current;
-    if (s !== 'turns') {
-      turnFrom.current = null;
-      return [];
-    }
-    if (turnFrom.current === null) turnFrom.current = bar;
-    const at = bar - turnFrom.current;
-    if (turnOf(at) !== 'lead') return [];
-    const long = barOf(r);
-    const half = at % 2;
-    // The first ones are plain, to be answered by somebody who has never done this.
-    if (half === 0) said.current = { line: phrase(said.current.count + r.chords.length * 7 + r.bpm, n, r.per === 4 ? 4 : 3, (q) => chordAt(r, place, q), { plain: said.current.count < 3 }), count: said.current.count + 1 };
-    return said.current.line.filter((x) => x.beat >= half * long - 1e-6 && x.beat < (half + 1) * long - 1e-6).map((x) => ({ ...x, beat: x.beat - half * long }));
-  }, []);
+  // Up the neck as well, for somebody who has been there, where the five notes have a good place there.
+  const learnedHigh = useGuitar((s) => s.lessons[UP_THE_NECK]?.done === true);
+  const [high, setHigh] = useState(false);
+  const place = learnedHigh ? boxAt(key, flavour) : null;
+  const from = high && place !== null ? place : null;
+  const notes = useMemo(() => (from === null ? safeNotes(key, flavour) : boxNotes(key, flavour)), [flavour, from, key]);
+  const { lead, turn: turnAt, begin } = useTrade({ round, notes, on: solo === 'turns' });
+  const soloed = useRef(solo);
+  soloed.current = solo;
 
   // ---------------------------------------------------------------- the band
 
@@ -189,13 +172,13 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
       setPhase('playing');
       barsPlayed.current = 0;
       begun.current = performance.now();
-      turnFrom.current = null;
+      begin();
       const wall = performance.now();
       const audio = guitar.now();
       free.current = hold((finished) => {
         const b = new JamBand(r, {
           feel: f,
-          guitar: guide || live.current.solo !== null,
+          guitar: guide || soloed.current !== null,
           lead,
           onLead: (n) => setLit({ string: n.string, fret: n.fret, key: performance.now() }),
           onBar: (bar) => {
@@ -224,7 +207,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
         }
       });
     },
-    [guide, halt, lead, over],
+    [begin, guide, halt, lead, over],
   );
 
   const stop = useCallback(() => {
@@ -251,21 +234,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
       .catch(() => undefined);
   }, []);
 
-  // The picture follows the sound, a beat at a time.
-  useEffect(() => {
-    if (phase !== 'playing') return;
-    let frame = 0;
-    const look = () => {
-      const w = jam.current?.where();
-      if (w) {
-        const beat = Math.floor(w.beat);
-        setNow((p) => (p && p.bar === w.bar && p.beat === beat && p.chord === w.chord ? p : { bar: w.bar, place: w.place, beat, chord: w.chord, next: w.next ? { chord: w.next.chord, beats: Math.ceil(w.next.beats) } : null }));
-      }
-      frame = requestAnimationFrame(look);
-    };
-    frame = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(frame);
-  }, [phase]);
+  useBeat(jam, phase === 'playing', setNow);
 
   // ---------------------------------------------------- what can be asked for
 
@@ -385,7 +354,8 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
 
   const alone = now !== null && now.bar < inAt;
   const counting = now !== null && now.bar < 0;
-  const turn = solo === 'turns' && now !== null && turnFrom.current !== null && now.bar >= turnFrom.current ? turnOf(now.bar - turnFrom.current) : null;
+  const at = solo === 'turns' && now !== null ? turnAt(now.bar) : null;
+  const turn = at?.whose ?? null;
   const hearing = status.state === 'listening';
   const changed = own || (written !== null && round.chords.join() !== written.chords.join());
 
@@ -414,7 +384,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
             <span className="os-poster shrink-0 text-[4.4rem] leading-[0.95]" style={turn === 'you' || solo === 'mine' ? { color: ink } : undefined}>
               {solo === 'mine' ? 'All yours' : turn === 'lead' ? 'Listen' : turn === 'you' ? 'Your turn' : 'Coming up'}
             </span>
-            {turn && now && <Turn bar={(now.bar - (turnFrom.current ?? 0)) % 2} beat={now.beat} per={round.per} ink={turn === 'you' ? ink : 'rgb(var(--os-muted))'} />}
+            {at && now && <Turn bar={at.half} beat={now.beat} per={round.per} ink={turn === 'you' ? ink : 'rgb(var(--os-muted))'} />}
           </div>
           <Players songId={look} playing day={lights === null} className="h-[7.4rem] w-auto shrink-0 pr-3" />
         </header>
@@ -438,7 +408,7 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 pb-1 pt-3">
           <Strip round={round} now={now} ink={ink} onBar={setMending} />
           <div className="flex min-h-0 flex-1 items-center justify-center">
-            <SoloNeck notes={notes} chord={now?.chord ?? round.chords[0]} ink={ink} lit={turn === 'lead' ? lit : null} dim={turn === 'lead'} className="max-h-full w-full" />
+            <SoloNeck notes={notes} chord={now?.chord ?? round.chords[0]} ink={ink} lit={turn === 'lead' ? lit : null} dim={turn === 'lead'} from={from ?? 1} className="max-h-full w-full" />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3">
             <Segmented
@@ -456,6 +426,16 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
                 options={[
                   { value: 'sweet', label: 'Sweet' },
                   { value: 'blue', label: 'Bluesy' },
+                ]}
+              />
+            )}
+            {place !== null && (
+              <Segmented
+                value={from === null ? 'nut' : 'up'}
+                onChange={(v) => setHigh(v === 'up')}
+                options={[
+                  { value: 'nut', label: 'By the nut' },
+                  { value: 'up', label: 'Up the neck' },
                 ]}
               />
             )}
@@ -843,36 +823,6 @@ function Tiles({ round, now, ink, shapes, onBar }: { round: Round; now: Beat | n
         </div>
       )}
     </div>
-  );
-}
-
-/** The round in one line, over the neck. */
-function Strip({ round, now, ink, onBar }: { round: Round; now: Beat | null; ink: string; onBar: (bar: number) => void }) {
-  const bars = barsIn(round);
-  return (
-    <ol className="flex h-[4.4rem] shrink-0 gap-2" aria-label="The round">
-      {bars.map((bar, i) => {
-        const on = i === now?.place;
-        return (
-          <li key={i} className="min-w-0 flex-1">
-            <button onClick={() => onBar(i)} aria-current={on} aria-label={`Bar ${i + 1}, ${saidOnce(bar).join(' and ')}`} className={`flex h-full w-full items-center justify-center rounded-2xl border-4 ${on ? 'bg-os-raised' : 'border-transparent bg-os-surface opacity-60'}`} style={on ? { borderColor: ink } : undefined}>
-              <span className={`os-poster truncate ${bars.length > 8 ? 'text-[1.5rem]' : 'text-[2.1rem]'}`}>{saidOnce(bar).join(' ')}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** How much of a turn is gone: two bars, beat by beat. */
-function Turn({ bar, beat, per, ink }: { bar: number; beat: number; per: number; ink: string }) {
-  return (
-    <span className="flex gap-2" aria-hidden>
-      {Array.from({ length: 2 * per }, (_, i) => (
-        <span key={i} className={`h-4 rounded-full ${i % per === 0 ? 'w-7' : 'w-4'} ${i <= bar * per + beat ? '' : 'bg-os-line'}`} style={i <= bar * per + beat ? { background: ink } : undefined} />
-      ))}
-    </span>
   );
 }
 

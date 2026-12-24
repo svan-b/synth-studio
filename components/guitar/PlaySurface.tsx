@@ -100,6 +100,9 @@ interface Note {
 function placeWords(step: Step | undefined): string {
   const n = step?.notes[0];
   if (!n) return '';
+  if (n.slur === 'hammer') return `Do not pluck this one. Bring the finger down on fret ${n.place.fret}, fast.`;
+  if (n.slur === 'pull') return `Do not pluck this one. Pull the finger off, so that ${n.place.fret === 0 ? 'the open string' : `fret ${n.place.fret}`} rings.`;
+  if (n.slur === 'slide') return `Do not pluck this one. Keep pressing, and slide to fret ${n.place.fret}.`;
   const where = n.place.fret === 0 ? `the open ${STRING_NAME[n.place.string]} string` : `the ${STRING_NAME[n.place.string]} string, fret ${n.place.fret}`;
   return `${sayLetter(noteLetter(n.midi))} is ${where}.`;
 }
@@ -389,6 +392,14 @@ export default function PlaySurface(props: SurfaceProps) {
               tone: 'hint',
               text: 'That note did not ring clearly. Press with the fingertip, just behind the fret.',
             });
+          break;
+        }
+        case 'soft': {
+          const how = f.steps[ev.index]?.notes[0]?.slur;
+          setNote({
+            tone: 'hint',
+            text: how === 'pull' ? 'That pull was too soft to hear. Flick the finger down a little as it leaves the string.' : how === 'slide' ? 'That slide was too soft to hear. Press firmly all the way along.' : 'That one was too soft to hear. Bring the finger down faster.',
+          });
           break;
         }
         case 'false-start':

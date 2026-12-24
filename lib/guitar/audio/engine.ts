@@ -82,6 +82,11 @@ function roundOff(knee = 0.8, top = 0.98): Float32Array {
 /** Notes the course plays most, made ready ahead of time so the first strum is not late. */
 const COMMON = [40, 42, 43, 45, 47, 48, 50, 52, 54, 55, 56, 57, 59, 60, 61, 62, 64, 65, 66, 67, 69];
 
+/** Seconds of a plucked note that belong to the pick, left out of a note the fretting hand sounds by itself. */
+const JOINED_FROM = 0.03;
+/** Seconds a string sounds with a hand laid on it. */
+const STOPPED_FOR = 0.022;
+
 class GuitarEngine {
   ctx: Ctx | null = null;
   private master: GainNode | null = null;
@@ -419,7 +424,12 @@ class GuitarEngine {
    * Pluck one note. `string` says which string it is on, so the note before
    * it on that string stops. Returns when the note will end.
    */
-  pluck(midi: number, when?: number, opts: { velocity?: number; string?: StringNo | null; seconds?: number; into?: AudioNode } = {}): number {
+  /**
+   * `joined` is a note sounded by the fretting hand alone, with the pick's
+   * attack left out. `stopped` is one with a hand laid on the string, which
+   * gives the pick's knock and hardly a note.
+   */
+  pluck(midi: number, when?: number, opts: { velocity?: number; string?: StringNo | null; seconds?: number; into?: AudioNode; joined?: boolean; stopped?: boolean } = {}): number {
     const ctx = this.ctx;
     if (!ctx || !this.guitarBus) return 0;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
@@ -433,17 +443,22 @@ class GuitarEngine {
     const gain = ctx.createGain();
     // Velocity sets level on a curve: soft notes are clearly softer, loud ones only a little louder.
     const level = Math.pow(velocity, 1.4) * 1.25;
-    gain.gain.setValueAtTime(level, t);
-    const seconds = opts.seconds ?? buf.duration;
-    const ends = t + Math.min(seconds, buf.duration);
-    if (seconds < buf.duration) {
+    const into = opts.joined ? JOINED_FROM : 0;
+    if (opts.joined) {
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(level, t + 0.012);
+    } else gain.gain.setValueAtTime(level, t);
+    const seconds = opts.stopped ? STOPPED_FOR : (opts.seconds ?? buf.duration);
+    const fade = opts.stopped ? 0.045 : 0.12;
+    const ends = t + Math.min(seconds, buf.duration - into);
+    if (seconds < buf.duration - into) {
       gain.gain.setValueAtTime(level, ends);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ends + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ends + fade);
     }
     source.connect(gain);
     gain.connect(opts.into ?? this.guitarBus);
-    source.start(t);
-    source.stop(Math.min(t + buf.duration, ends + 0.15));
+    source.start(t, into);
+    source.stop(Math.min(t + buf.duration - into, ends + fade + 0.03));
     const voice: Voice = { source, gain, ends };
     if (!opts.into) {
       const list = this.voices.get(str) ?? [];
@@ -486,7 +501,7 @@ class GuitarEngine {
    * sounds. The strum begins at `when`, and the last string sounds a few
    * hundredths of a second later. Returns when the strum will have died away.
    */
-  strum(notes: Array<{ string: StringNo; midi: number }>, when?: number, opts: { dir?: 'down' | 'up'; velocity?: number; spread?: number; seconds?: number; into?: AudioNode } = {}): number {
+  strum(notes: Array<{ string: StringNo; midi: number }>, when?: number, opts: { dir?: 'down' | 'up'; velocity?: number; spread?: number; seconds?: number; into?: AudioNode; stopped?: boolean } = {}): number {
     const ctx = this.ctx;
     if (!ctx || notes.length === 0) return 0;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
@@ -502,7 +517,7 @@ class GuitarEngine {
     );
     let ends = t;
     for (const s of timing) {
-      ends = Math.max(ends, this.pluck(s.midi, t + s.offset, { velocity: s.velocity, string: byMidi.get(s.midi) ?? null, seconds: opts.seconds, into: opts.into }));
+      ends = Math.max(ends, this.pluck(s.midi, t + s.offset, { velocity: s.velocity, string: byMidi.get(s.midi) ?? null, seconds: opts.seconds, into: opts.into, stopped: opts.stopped }));
     }
     return ends;
   }

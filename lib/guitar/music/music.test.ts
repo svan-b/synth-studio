@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EASY, SHAPES, anchorFingers, chordPitchClasses, easyShape, fingerCount, fingersMoving, fretSpan, hasBookShape, hasShape, parseChord, playedStrings, sayChord, setHeld, shapeFor, shapeMidis, shapesOf } from './chords';
-import { ONE_A_BAR, bassStrings, changeRoom, changeSteps, changeTip, changesIn, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
+import { ONE_A_BAR, bassStrings, changeRoom, changeSteps, changeTip, changesIn, isSlurred, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
 import { OPEN_MIDI, firstPosition, nearestString, noteName, parseNote, pitchClass } from './theory';
 
 describe('the guitar', () => {
@@ -118,7 +118,8 @@ describe('chords', () => {
           // A hand can hold it: four frets at most, low on the neck, and a finger in one fret only.
           const { low, high } = fretSpan(s);
           expect(high - low, where).toBeLessThanOrEqual(3);
-          expect(high, where).toBeLessThanOrEqual(9);
+          // Only a shape asked for by name goes higher than the ninth fret, and then by one.
+          expect(high, where).toBeLessThanOrEqual(s.variant?.startsWith('barre') ? 10 : 9);
           const at = new Map<number, number>();
           s.fingers.forEach((g, i) => {
             const f = s.frets[i];
@@ -166,7 +167,7 @@ describe('chords', () => {
 
   it('picks bass notes for a boom chick pattern', () => {
     expect(bassStrings(shapeFor('G'), 'G')).toEqual({ root: 6, alt: 4 });
-    expect(bassStrings(shapeFor('C'), 'C')).toEqual({ root: 5, alt: 3 });
+    expect(bassStrings(shapeFor('C'), 'C')).toEqual({ root: 5, alt: 4 });
     expect(bassStrings(shapeFor('D'), 'D')).toEqual({ root: 4, alt: 3 });
     expect(bassStrings(shapeFor('E'), 'E')).toEqual({ root: 6, alt: 5 });
     expect(bassStrings(shapeFor('A'), 'A')).toEqual({ root: 5, alt: 4 });
@@ -266,6 +267,109 @@ describe('the notation', () => {
     expect(part.measureOffset).toBe(1);
     expect(part.steps[0].start).toBe(0);
     expect(part.chords.map((c) => c.symbol)).toEqual(['C', 'D']);
+  });
+});
+
+describe('notes the fretting hand sounds, and strums with the strings stopped', () => {
+  const line = (l: string) => parseScore({ line: l, time: [4, 4] });
+  const slurs = (l: string) => line(l).events.map((e) => (e.kind === 'note' ? (e.slur ?? null) : null));
+
+  it('hammers on to a higher note, pulls off to a lower one, and slides to either', () => {
+    expect(slurs('G3q@3 ^A3q@3 ^G3q@3 rq')).toEqual([null, 'hammer', 'pull']);
+    expect(slurs('A3q@3 /B3q@3 /A3q@3 rq')).toEqual([null, 'slide', 'slide']);
+    const s = line('G3q@3 ^A3q@3 ^G3q@3 rq');
+    expect(s.steps.map(isSlurred)).toEqual([false, true, true]);
+  });
+
+  it('needs a note just before it on the same string to come out of', () => {
+    // Another string, the same note, a rest between, and nothing before at all.
+    for (const l of ['G3q@3 ^C4q@2 rh', 'A3q@3 ^A3q@3 rh', 'G3q@3 rq ^A3q@3 rq', '^A3q@3 rh.']) expect(() => line(l), l).toThrow(/no other note just before/);
+    for (const l of ['^rq rh.', '^[G]q rh.']) expect(() => line(l), l).toThrow(/Only a note can be slurred|Bad token/);
+  });
+
+  it('comes out of a note held over from the bar before', () => {
+    const s = line('rh. G3q@3~ | G3e@3 ^A3e@3 rh.');
+    expect(s.events.map((e) => (e.kind === 'note' ? (e.slur ?? null) : null))).toEqual([null, null, 'hammer']);
+  });
+
+  it('is struck like any other note when a passage begins with it', () => {
+    const s = line('rh. G3q@3 | ^A3q@3 ^G3q@3 rh');
+    const cut = sliceScore(s, 1, 1);
+    expect(cut.steps.map(isSlurred)).toEqual([false, true]);
+    // The music it was cut from is left as it was.
+    expect(s.steps.map(isSlurred)).toEqual([false, true, true]);
+  });
+
+  it('keeps strums with the strings stopped apart from the ones that are asked for', () => {
+    const s = parseScore({ chart: 'G | Em', time: [4, 4], strum: 'D.x.D.x.' });
+    expect(s.steps.map((st) => st.start)).toEqual([0, 2, 4, 6]);
+    expect(s.chucks?.map((c) => c.start)).toEqual([1, 3, 5, 7]);
+    expect(s.chucks?.map((c) => c.chord)).toEqual(['G', 'G', 'Em', 'Em']);
+    expect(sliceScore(s, 1, 1).chucks?.map((c) => c.start)).toEqual([1, 3]);
+    expect(parseScore({ chart: 'G', time: [4, 4], strum: 'D.D.D.D.' }).chucks).toBeUndefined();
+  });
+
+  it('gives a moving hand its time before a change, knocks and all', () => {
+    const s = parseScore({ chart: 'G | Em | Em', time: [4, 4], strum: 'D.x.D.x.' });
+    const one = makeRoom(s, () => 1.5);
+    expect(one.steps.map((st) => st.start)).toEqual([0, 2, 4, 6, 8, 10]);
+    expect(one.chucks?.map((c) => c.start)).toEqual([1, 5, 7, 9, 11]);
+    const two = makeRoom(s, () => 2.5);
+    expect(two.steps.map((st) => st.start)).toEqual([0, 2, 4, 6, 8, 10]);
+    const wide = makeRoom(parseScore({ chart: 'G | Em', time: [4, 4], strum: 'D.xDD.x.' }), () => 2);
+    expect(wide.steps.map((st) => st.start)).toEqual([0, 1.5, 2, 4, 5.5, 6]);
+    expect(wide.moves).toEqual([3]);
+    expect(movesIn(one, 0).get(6)).toBe('Em');
+  });
+});
+
+describe('shapes a lesson can ask for by name', () => {
+  it('has a big G and a big E minor seven that keep two fingers where C add nine and D sus four have them', () => {
+    const at = (chord: string, variant?: string) => {
+      const s = shapeFor(chord, variant);
+      return [2, 1].map((st) => [s.frets[6 - st], s.fingers[6 - st]]);
+    };
+    for (const [c, v] of [
+      ['G', 'big'],
+      ['Em7', 'big'],
+      ['Cadd9', undefined],
+      ['Dsus4', undefined],
+    ] as const)
+      expect(at(c, v), c).toEqual([
+        [3, 3],
+        [3, 4],
+      ]);
+  });
+
+  it('has the E shape and the A shape anywhere on the neck, with a finger laid flat', () => {
+    expect(shapeFor('A', 'barre6')).toMatchObject({ frets: [5, 7, 7, 6, 5, 5], barre: { fret: 5, from: 1, to: 6, finger: 1 } });
+    expect(shapeFor('G', 'barre6').frets).toEqual([3, 5, 5, 4, 3, 3]);
+    expect(shapeFor('F', 'barre6').frets).toEqual([1, 3, 3, 2, 1, 1]);
+    expect(shapeFor('Am', 'barre6').frets).toEqual([5, 7, 7, 5, 5, 5]);
+    expect(shapeFor('Bm', 'barre5').frets).toEqual([null, 2, 4, 4, 3, 2]);
+    expect(shapeFor('C5', 'barre5').frets.slice(1, 4)).toEqual([3, 5, 5]);
+    // With its root on the open string it is the open chord, which has a name of its own already.
+    expect(shapesOf('E').some((s) => s.variant === 'barre6')).toBe(false);
+    expect(shapesOf('A').some((s) => s.variant === 'barre5')).toBe(false);
+  });
+
+  it('sounds the chord it is named for wherever it is put down', () => {
+    let seen = 0;
+    for (const root of ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'])
+      for (const q of ['', 'm', '7', 'm7', '5'])
+        for (const s of shapesOf(root + q).filter((x) => x.variant?.startsWith('barre'))) {
+          seen++;
+          const want = new Set(chordPitchClasses(s.chord));
+          const got = new Set(shapeMidis(s).map(pitchClass));
+          for (const pc of Array.from(got)) expect(want.has(pc), `${s.chord} ${s.variant}`).toBe(true);
+          expect(got.has(parseChord(s.chord).root), `${s.chord} ${s.variant}`).toBe(true);
+          const low = playedStrings(s)[0];
+          expect(low, `${s.chord} ${s.variant}`).toBe(s.variant === 'barre6' ? 6 : 5);
+          expect(fretSpan(s).high - fretSpan(s).low, `${s.chord} ${s.variant}`).toBeLessThanOrEqual(3);
+        }
+    expect(seen).toBeGreaterThan(60);
+    // Every root has at least one of the two, so any song can be played with them.
+    for (const root of ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']) for (const q of ['', 'm', '5']) expect(shapesOf(root + q).filter((x) => x.variant?.startsWith('barre')).length, root + q).toBeGreaterThan(0);
   });
 });
 

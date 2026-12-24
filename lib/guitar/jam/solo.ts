@@ -13,6 +13,10 @@
  * leaves the same time for an answer. Its phrases are made the way a player
  * makes them: a rhythm that breathes, small steps between notes, the same
  * idea said twice with another ending, and a last note that is in the chord.
+ *
+ * The same five notes lie higher up the neck too, where the frets are nearer
+ * together and the strings are easier to bend. There they make a shape that
+ * looks the same in every key, and only its place on the neck changes.
  */
 
 import { chordPitchClasses } from '../music/chords';
@@ -53,6 +57,28 @@ export function safeNotes(key: JamKey, flavour: Flavour = 'sweet', strings: Stri
       out.push({ string, fret, midi });
     }
   }
+  return out.sort((a, b) => a.midi - b.midi);
+}
+
+/** The lowest and highest place the shape up the neck begins. Below it there are open strings to play, and above it an acoustic guitar runs out of room. */
+const UP_FROM = 3;
+const UP_TO = 9;
+
+/** The fret the first finger stays at for the five notes up the neck, or null where that shape has no good place in the key. */
+export function boxAt(key: JamKey, flavour: Flavour = 'sweet'): number | null {
+  // The shape hangs from the lowest of the five on the thick string, counted as the notes of a minor key are.
+  const root = key.minor || flavour === 'blue' ? key.tonic : (key.tonic + 9) % 12;
+  const at = (root - (OPEN_MIDI[6] % 12) + 12) % 12;
+  return at >= UP_FROM && at <= UP_TO ? at : null;
+}
+
+/** The same five notes up the neck, on the three thin strings, with the first finger on one fret for all of them. */
+export function boxNotes(key: JamKey, flavour: Flavour = 'sweet', strings: StringNo[] = THIN): SafeNote[] {
+  const from = boxAt(key, flavour);
+  if (from === null) return [];
+  const own = new Set(fiveNotes(key, flavour));
+  const out: SafeNote[] = [];
+  for (const string of strings) for (let fret = from; fret < from + REACH; fret++) if (own.has((OPEN_MIDI[string] + fret) % 12)) out.push({ string, fret, midi: OPEN_MIDI[string] + fret });
   return out.sort((a, b) => a.midi - b.midi);
 }
 

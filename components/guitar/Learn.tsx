@@ -2,12 +2,13 @@
 
 /**
  * The course: the next lesson first, then short exercises, then every lesson
- * of every stage, to take again or to skip as the learner likes.
+ * of every stage, to take again or to skip as the learner likes. The last
+ * stages are roads of their own, which open together and go in any order.
  */
 
 import { useState } from 'react';
-import { allStages, getLesson, lessonOrder, lessonUnlocked } from '@/lib/guitar/content/catalog';
-import { DRILL_LABEL, DRILL_LESSON, type DrillKind } from '@/lib/guitar/learn/planner';
+import { LAST_OF_COURSE, allStages, getLesson, lessonOrder, lessonUnlocked, nextUp, roads } from '@/lib/guitar/content/catalog';
+import { DRILL_LABEL, DRILL_LESSON, touchedOn, type DrillKind } from '@/lib/guitar/learn/planner';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import type { Activity } from './Screens';
 import { SleeveArt, inksOf } from './Sleeve';
@@ -33,7 +34,8 @@ export function LearnScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const isDone = (id: string) => lessons[id]?.done === true;
   const [confirm, setConfirm] = useState<string | null>(null);
   const order = lessonOrder();
-  const next = order.find((id) => !isDone(id)) ?? null;
+  const next = nextUp(isDone, touchedOn(lessons));
+  const count = ['', 'One road', 'Two roads', 'Three roads', 'Four roads', 'Five roads'][roads().length];
   const doneCount = order.filter(isDone).length;
   const lead = next ? getLesson(next) : null;
   const leadSong = next ? songOf(next) : null;
@@ -89,15 +91,48 @@ export function LearnScreen({ onStart }: { onStart: (a: Activity) => void }) {
 
         {allStages().map((stage) => {
           const done = stage.lessons.filter(isDone).length;
+          const road = stage.id > LAST_OF_COURSE;
+          const firstLeft = stage.lessons.find((id) => !isDone(id));
+          const all = `stage-${stage.id}`;
           return (
             <section key={stage.id} className="mt-12">
+              {stage.id === LAST_OF_COURSE + 1 && (
+                <div className="mb-10 mt-16 border-t-[3px] border-os-ink pt-7">
+                  <h2 className="os-poster text-[3.6rem] text-os-ink">{count} from here</h2>
+                  <p className="mt-2 max-w-3xl text-[1.25rem] leading-snug text-os-muted">
+                    {lessonUnlocked(stage.lessons[0], isDone) ? 'Take whichever calls you, in any order.' : `They all open together, once stage ${LAST_OF_COURSE} is done. Then take whichever calls you, in any order.`}
+                  </p>
+                </div>
+              )}
               <div className="mb-3 flex items-end gap-5">
-                <span className="os-poster text-[4.6rem] text-os-ink">{stage.id}</span>
+                {road ? (
+                  <span className="relative block h-[4.6rem] w-[4.6rem] shrink-0 overflow-hidden rounded-[1.1rem]" aria-hidden>
+                    <SleeveArt song={songOf(stage.lessons[stage.lessons.length - 1])} print />
+                  </span>
+                ) : (
+                  <span className="os-poster text-[4.6rem] text-os-ink">{stage.id}</span>
+                )}
                 <div className="min-w-0 flex-1 pb-1">
                   <h2 className="os-title text-[1.9rem] leading-tight">{stage.title}</h2>
                   <p className="text-[1.1rem] leading-snug text-os-muted">{stage.goal}</p>
                 </div>
-                <span className="pb-1 text-[1.1rem] tabular-nums text-os-muted">
+                {/* Someone who has played before need not go through a stage they know lesson by lesson. */}
+                {firstLeft && lessonUnlocked(firstLeft, isDone) && stage.lessons.length - done > 1 && (
+                  <button
+                    onClick={() => {
+                      if (confirm !== all) {
+                        setConfirm(all);
+                        return;
+                      }
+                      stage.lessons.filter((id) => !isDone(id)).forEach(skipLesson);
+                      setConfirm(null);
+                    }}
+                    className={`h-12 shrink-0 rounded-full px-5 text-[1rem] font-semibold ${confirm === all ? 'bg-os-ink text-os-bg' : 'text-os-muted'}`}
+                  >
+                    {confirm === all ? 'Yes, all of it' : 'I know all this'}
+                  </button>
+                )}
+                <span className="shrink-0 pb-1 text-[1.1rem] tabular-nums text-os-muted">
                   {done} of {stage.lessons.length}
                 </span>
               </div>
