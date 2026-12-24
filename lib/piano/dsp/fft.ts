@@ -1,4 +1,4 @@
-/** Radix 2 FFT for real signals, returning magnitudes. Sizes must be powers of two. */
+/** Radix 2 FFT. Sizes must be powers of two. */
 export class FFT {
   readonly n: number;
   private readonly cos: Float32Array;
@@ -32,13 +32,36 @@ export class FFT {
    * `out` receives n/2 + 1 values.
    */
   magnitudes(input: Float32Array, out: Float32Array): void {
-    const { n, re, im, rev, cos, sin } = this;
+    const { n, re, im, rev } = this;
     const len = Math.min(input.length, n);
     for (let i = 0; i < n; i++) {
       const j = rev[i];
       re[j] = i < len ? input[i] : 0;
       im[j] = 0;
     }
+    this.combine(re, im);
+    const bins = n / 2 + 1;
+    for (let k = 0; k < bins; k++) out[k] = Math.hypot(re[k], im[k]);
+  }
+
+  /** The transform of a complex signal, in place. */
+  transform(re: Float64Array, im: Float64Array): void {
+    const { n, rev } = this;
+    for (let i = 0; i < n; i++) {
+      const j = rev[i];
+      if (j <= i) continue;
+      const a = re[i];
+      re[i] = re[j];
+      re[j] = a;
+      const b = im[i];
+      im[i] = im[j];
+      im[j] = b;
+    }
+    this.combine(re, im);
+  }
+
+  private combine(re: Float32Array | Float64Array, im: Float32Array | Float64Array): void {
+    const { n, cos, sin } = this;
     for (let size = 2; size <= n; size <<= 1) {
       const half = size >> 1;
       const step = n / size;
@@ -57,8 +80,6 @@ export class FFT {
         }
       }
     }
-    const bins = n / 2 + 1;
-    for (let k = 0; k < bins; k++) out[k] = Math.hypot(re[k], im[k]);
   }
 }
 
