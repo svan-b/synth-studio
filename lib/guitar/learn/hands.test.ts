@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { allSongs, songFit, songInfoFor, songScore } from '../content/catalog';
 import type { ChangeStat } from '../engine/follow';
 import { changeRoom, parseScore } from '../music/score';
-import { changeSeconds, fitBeat, fitBpm, fromMinutes, noteChanges, noteMinute, noteRun, pairKey, roomFor, type HandLog } from './hands';
+import { changeSeconds, fitBeat, fitBpm, fromMinutes, noteChanges, noteMinute, noteRun, pairKey, quicker, roomFor, type HandLog } from './hands';
 
 const DAY = '2026-12-10';
 const change = (over: Partial<ChangeStat>): ChangeStat => ({ from: 'A', to: 'D', measure: 0, state: 'ok', ...over });
@@ -148,5 +148,37 @@ describe('room made for the changes', () => {
       expect(after.map((c) => `${c.from} ${c.to}`), s.id).toEqual(before.map((c) => `${c.from} ${c.to}`));
       after.forEach((c, i) => expect(c.beats, `${s.id}, ${c.from} to ${c.to}`).toBeGreaterThanOrEqual(before[i].beats));
     }
+  });
+});
+
+describe('hands getting quicker, for the learner to see', () => {
+  const on = (n: number) => `2026-${String(1 + Math.floor(n / 28)).padStart(2, '0')}-${String(1 + (n % 28)).padStart(2, '0')}`;
+
+  it('keeps the first time ever heard and one for each day, and draws the line from the first to now', () => {
+    let log: HandLog = noteChanges({}, [change({ seconds: 6 })], on(0));
+    log = noteChanges(log, [change({ seconds: 5.8 })], on(0));
+    log = noteChanges(log, [change({ seconds: 5.4 })], on(0));
+    log = noteChanges(log, [change({ seconds: 2 })], on(3));
+    const [q] = quicker(log);
+    expect(q.line.map((p) => p[0])).toEqual([on(0), on(0), on(3)]);
+    expect(q.was).toBe(6);
+    expect(q.now).toBeLessThan(q.was);
+    expect(q.now).toBe(log[pairKey('A', 'D')].s);
+    expect([q.from, q.to].sort()).toEqual(['A', 'D']);
+  });
+
+  it('says nothing of a change heard on one day only, or one that has not got quicker', () => {
+    expect(quicker(noteChanges({}, [change({ seconds: 4 })], on(0)))).toEqual([]);
+    const slower = noteChanges(noteChanges({}, [change({ seconds: 2 })], on(0)), [change({ seconds: 5 })], on(1));
+    expect(quicker(slower)).toEqual([]);
+  });
+
+  it('does not grow without end, and never forgets where they began', () => {
+    let log: HandLog = {};
+    for (let i = 0; i < 120; i++) log = noteChanges(log, [change({ seconds: Math.max(1, 8 - i * 0.05) })], on(i));
+    const h = log[pairKey('A', 'D')].h ?? [];
+    expect(h.length).toBeLessThanOrEqual(41);
+    expect(h[0][0]).toBe(on(0));
+    expect(h[h.length - 1][0]).toBe(on(119));
   });
 });

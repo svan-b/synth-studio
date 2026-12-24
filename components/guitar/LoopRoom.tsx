@@ -154,7 +154,7 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
           <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">{song.title}</div>
           {today > 0 ? (
             <>
-              <div className="os-pop font-os-serif text-[7rem] font-semibold leading-none tabular-nums">{today}</div>
+              <div className="os-pop os-title text-[7rem] font-semibold leading-none tabular-nums">{today}</div>
               <p className="os-say max-w-2xl">
                 {today > startBest && startBest > 0 ? `Your fastest clean time through today, up from ${startBest}.` : startBest > today ? `Your fastest clean time through today. Your best is ${startBest}.` : 'Beats a minute, clean. That is your speed to beat next time.'}
               </p>
@@ -186,13 +186,13 @@ export default function LoopRoom({ songId, onClose }: { songId: string; onClose:
           <Icon.Close size={26} />
         </IconButton>
         <div className={`min-w-0 flex-1 transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>
-          <div className="truncate font-os-serif text-[1.5rem] leading-tight">{song.title}</div>
-          <div className="truncate text-[14px] text-os-muted">{byLine(song)}</div>
+          <div className="truncate os-title text-[1.5rem] leading-tight">{song.title}</div>
+          <div className="truncate text-[1.05rem] text-os-muted">{byLine(song)}</div>
         </div>
         {stage === 'speed' && (
           <div className="mr-3 flex items-baseline gap-4">
             {best > 0 && <span className="text-[1.05rem] text-os-muted">best {best}</span>}
-            <span className="font-os-serif text-[2.6rem] font-semibold leading-none tabular-nums">{bpm}</span>
+            <span className="os-title text-[2.6rem] font-semibold leading-none tabular-nums">{bpm}</span>
           </div>
         )}
       </header>

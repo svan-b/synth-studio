@@ -598,7 +598,7 @@ export default function PlaySurface(props: SurfaceProps) {
                     <LiveChord
                       shape={strumNow.shape}
                       capo={score.capo}
-                      width={big ? 300 : 280}
+                      width={big ? 320 : 310}
                       pulse={strumPulse}
                       canHear={canHear}
                       well={mode === 'listen'}
@@ -606,7 +606,7 @@ export default function PlaySurface(props: SurfaceProps) {
                       under={<ShapeSwitch chord={strumNow.chord} />}
                       heading={
                         <div>
-                          <div className={`font-os-serif font-semibold leading-none ${big ? 'text-[6rem]' : 'text-[5rem]'}`}>{strumNow.chord}</div>
+                          <div className={`os-title leading-none ${big ? 'text-[6rem]' : 'text-[5rem]'}`}>{strumNow.chord}</div>
                           {wrongNow && <div className="os-fade-up mt-1 text-[1.5rem] font-semibold text-os-hint-ink">Heard {heardAs}</div>}
                         </div>
                       }
@@ -615,9 +615,9 @@ export default function PlaySurface(props: SurfaceProps) {
                           <div className={`flex items-center gap-3 rounded-[1.25rem] py-1 pl-3 pr-1 transition-colors duration-150 ${changeSoon ? 'bg-os-accent/20 ring-4 ring-os-accent' : 'bg-os-surface'}`}>
                             <div>
                               <div className={`text-[1rem] font-semibold uppercase tracking-widest ${changeSoon ? 'text-os-ink' : 'text-os-muted'}`}>{changeSoon ? 'Move to' : 'Next'}</div>
-                              <div className="font-os-serif text-[2.6rem] font-semibold leading-tight">{nextChord}</div>
+                              <div className="os-title text-[2.6rem] font-semibold leading-tight">{nextChord}</div>
                             </div>
-                            <ChordDiagram chord={nextChord} width={148} name={false} letters={false} />
+                            <ChordDiagram chord={nextChord} width={132} name={false} letters={false} />
                           </div>
                         ) : undefined
                       }
@@ -692,7 +692,7 @@ export default function PlaySurface(props: SurfaceProps) {
       {/* The count in, in the middle of everything, where the eyes already are. */}
       {(phase === 'countin' || withBand) && count !== null && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
-          <span key={count} className="os-count-big flex h-[15rem] w-[15rem] items-center justify-center rounded-full bg-os-ink/90 font-os-serif text-[10rem] font-semibold leading-none text-os-bg shadow-2xl">
+          <span key={count} className="os-count-big flex h-[15rem] w-[15rem] items-center justify-center rounded-full bg-os-ink/90 os-title text-[10rem] font-semibold leading-none text-os-bg shadow-2xl">
             {count}
           </span>
         </div>

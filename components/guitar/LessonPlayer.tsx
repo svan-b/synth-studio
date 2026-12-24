@@ -19,6 +19,7 @@ import FigureView, { StringsFigure } from './Figures';
 import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
+import { Players, stageFor, useStage } from './Players';
 import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
 import Tuner from './Tuner';
 import { Button, Icon, IconButton, Pill, Prose } from './ui';
@@ -89,7 +90,7 @@ function TextStep({ title, children, figure, primary, skip, extras, say }: { tit
         <div className="flex min-h-full items-center">
           <div className={`os-fade-up mx-auto grid w-full items-center gap-x-10 gap-y-6 px-8 py-5 ${figure ? 'max-w-6xl landscape:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]' : 'max-w-4xl'}`}>
             <div>
-              {title && <h2 className="mb-4 font-os-serif text-[2.7rem] leading-tight">{title}</h2>}
+              {title && <h2 className="mb-4 os-title text-[2.7rem] leading-tight">{title}</h2>}
               {children}
             </div>
             {figure && <div className="flex w-full justify-center">{figure}</div>}
@@ -334,6 +335,7 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
   const plain = plainStrum(song);
   const guide = useGuitar((s) => s.settings.guide !== false);
   const sung = useGuitar((s) => s.settings.tune !== false);
+  const lit = useStage() !== null;
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState<'ready' | 'playing' | 'after'>('ready');
   const [hands] = useState(() => useGuitar.getState().hands);
@@ -376,11 +378,16 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
   }, []);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <StageMessage
-        text={stage === 'after' ? `That was **${song.title}**, start to finish, with a band.` : step.text}
-        sub={stage === 'after' ? 'If you lost your place and came back in, that counts too. It is what players do.' : `${bandWords(place.way, plain)} Nobody is listening now. If you lose your place, come back in at the next bar.`}
-        tone={stage === 'after' ? 'ok' : undefined}
-      />
+      <div className="flex shrink-0 items-end pr-7">
+        <div className="min-w-0 flex-1 self-start">
+          <StageMessage
+            text={stage === 'after' ? `That was **${song.title}**, start to finish, with a band.` : step.text}
+            sub={stage === 'after' ? 'If you lost your place and came back in, that counts too. It is what players do.' : `${bandWords(place.way, plain)} Nobody is listening now.`}
+            tone={stage === 'after' ? 'ok' : undefined}
+          />
+        </div>
+        <Players songId={id} playing={stage === 'playing'} tune={sung && Boolean(melody)} day={!lit} className="h-[9.4rem] w-auto shrink-0 portrait:h-[7.6rem]" />
+      </div>
       <div className="min-h-0 flex-1">
         <PlaySurface
           score={score}
@@ -505,7 +512,7 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
                 {!result && (
                   <>
                     <div className="text-[1.2rem] font-semibold uppercase tracking-widest text-os-muted">Now pick</div>
-                    <div className="font-os-serif text-[3.2rem] font-semibold leading-tight">The {STRING_NAME[strings[index]]} string</div>
+                    <div className="os-title text-[3.2rem] font-semibold leading-tight">The {STRING_NAME[strings[index]]} string</div>
                     <div className="text-[1.5rem] text-os-muted">
                       string {strings[index]}
                       {shape.frets[6 - strings[index]] === 0 ? ', open' : ''}
@@ -579,7 +586,7 @@ function FindStep({ step, onNext, onPass }: { step: StepOf<'find'>; onNext: () =
           <div className="flex min-h-full flex-col items-center justify-center gap-3">
             {!done && (
               <div className="text-center">
-                <div className="font-os-serif text-[4.2rem] font-semibold leading-none">The {STRING_NAME[s]} string</div>
+                <div className="os-title text-[4.2rem] font-semibold leading-none">The {STRING_NAME[s]} string</div>
                 <div className="mt-2 text-[1.5rem] text-os-muted">string {s}</div>
               </div>
             )}
@@ -661,7 +668,7 @@ function EchoStep({ step, onNext, onPass }: { step: StepOf<'echo'>; onNext: () =
           <span className={`flex h-36 w-36 items-center justify-center rounded-full ${note ? (note.ok ? 'bg-os-ok text-white' : 'bg-os-hint text-white') : listening ? 'bg-os-raised text-os-ink' : 'os-pulse bg-os-accent text-white'}`}>
             {note ? note.ok ? <Icon.Check size={76} /> : <Icon.Repeat size={68} /> : listening ? <Icon.Ear size={72} /> : <Icon.Guitar size={76} />}
           </span>
-          <div className="font-os-serif text-[3.4rem] font-semibold leading-tight">{note ? note.text : listening ? 'Listen' : 'Your turn'}</div>
+          <div className="os-title text-[3.4rem] font-semibold leading-tight">{note ? note.text : listening ? 'Listen' : 'Your turn'}</div>
         </div>
         <div className="flex items-center gap-3" aria-label={`${index + 1} of ${scores.length}`}>
           {scores.map((_, i) => (
@@ -748,7 +755,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
                 const live = c === now && !verdict;
                 return (
                   <div key={live ? `${c}-${flash}` : c} className={`flex flex-col items-center rounded-[2rem] px-4 pb-2 pt-1 transition-opacity ${live ? 'os-flash-ok bg-os-accent/10 ring-4 ring-os-accent' : 'opacity-45'}`}>
-                    <div className={`font-os-serif font-semibold leading-none ${live ? 'text-[5.5rem]' : 'text-[3.5rem]'}`}>{c}</div>
+                    <div className={`os-title leading-none ${live ? 'text-[5.5rem]' : 'text-[3.5rem]'}`}>{c}</div>
                     <ChordDiagram chord={c} width={live ? 280 : 190} name={false} />
                     {!verdict && <ShapeSwitch chord={c} className="mb-2" />}
                   </div>
@@ -854,6 +861,7 @@ function LessonSteps({ lessonId, onClose }: { lessonId: string; onClose: () => v
   const [index, setIndex] = useState(() => Math.min(progress?.done ? 0 : (progress?.step ?? 0), lesson.steps.length - 1));
   const [finished, setFinished] = useState(false);
   const away = useFocus();
+  const lit = useStage() !== null;
   useWakeLock(true);
   // The microphone is held for the whole lesson, not opened and closed at each step. It still steps aside for every example.
   useListening(true);
@@ -900,7 +908,7 @@ function LessonSteps({ lessonId, onClose }: { lessonId: string; onClose: () => v
           </div>
           <div className="os-fade-up">
             <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">{known ? 'Kept as known' : 'Lesson done'}</div>
-            <h2 className="mt-2 font-os-serif text-[3.4rem] leading-tight">{lesson.title}</h2>
+            <h2 className="mt-2 os-title text-[3.4rem] leading-tight">{lesson.title}</h2>
             {known && <p className="os-say mx-auto mt-4 max-w-2xl">The playing in this lesson was passed over, so it is kept as one you already know. Open it again any time to play it through.</p>}
             {!known && (chords.length > 0 || songs.length > 0) && (
               <p className="os-say mx-auto mt-4 max-w-2xl">
@@ -951,14 +959,17 @@ function LessonSteps({ lessonId, onClose }: { lessonId: string; onClose: () => v
     }
   }
 
+  // Where the band plays, the lights go down, in the colours of its song.
+  const lights = !finished && step.kind === 'band' && lit ? stageFor(step.music.song) : null;
+
   return (
-    <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
+    <div className={`absolute inset-0 z-40 flex flex-col os-safe-top os-safe-bottom ${lights?.className ?? 'bg-os-bg'}`} style={lights?.style}>
       <header className="flex h-16 shrink-0 items-center gap-2 px-3">
         <IconButton label="Close" onClick={onClose} className="h-14 w-14">
           <Icon.Close size={26} />
         </IconButton>
         <div className={`flex min-w-0 flex-1 items-center gap-5 transition-opacity duration-300 ${away ? 'pointer-events-none opacity-0' : ''}`}>
-          <div className="min-w-0 shrink truncate font-os-serif text-[1.5rem]">{lesson.title}</div>
+          <div className="min-w-0 shrink truncate os-title text-[1.5rem]">{lesson.title}</div>
           {/* Every step of the lesson. Any of them can be gone to with a tap, forward or back. */}
           <nav className="flex shrink-0 items-center" aria-label="Steps of this lesson">
             {lesson.steps.map((_, i) => (

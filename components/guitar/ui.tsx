@@ -342,7 +342,7 @@ export function Segmented<T extends string | number>({
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-11 rounded-full px-4 text-[15px] font-semibold transition-colors ${
+          className={`h-11 rounded-full px-4 text-[1.05rem] font-semibold transition-colors ${
             o.value === value ? 'bg-os-surface text-os-ink shadow-sm' : 'text-os-muted'
           }`}
         >
@@ -392,7 +392,7 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
         }`}
       >
         <div className="flex items-center justify-between px-7 pt-6">
-          <h2 className="font-os-serif text-[1.7rem]">{title}</h2>
+          <h2 className="os-title text-[1.7rem]">{title}</h2>
           <IconButton label="Close" onClick={onClose}>
             <Icon.Close />
           </IconButton>
@@ -411,7 +411,7 @@ export function Pill({ children, tone = 'muted' }: { children: ReactNode; tone?:
     hint: 'bg-os-hint/15 text-os-hint-ink',
     bad: 'bg-os-bad/10 text-os-bad',
   };
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.95rem] font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
 /** Text with **bold** spans and blank lines as paragraph breaks. */

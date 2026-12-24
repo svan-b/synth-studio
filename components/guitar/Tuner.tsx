@@ -245,7 +245,7 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
     <div className={`grid items-center justify-items-center gap-x-10 ${compact ? 'gap-y-3' : 'gap-y-4'} landscape:grid-cols-2`}>
       <div className="flex flex-col items-center gap-2">
         <div className="flex items-baseline gap-4">
-          <span className="font-os-serif text-[6rem] font-semibold leading-none">{STRING_LETTER[shown].toUpperCase()}</span>
+          <span className="os-title text-[6rem] font-semibold leading-none">{STRING_LETTER[shown].toUpperCase()}</span>
           <span className="text-[1.4rem] text-os-muted">
             string {shown}
             {off !== null && (
@@ -264,7 +264,7 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
       <div className="flex flex-col items-center gap-4">
         <div className="flex min-h-[6.5rem] flex-col items-center text-center">
           {off !== null && (
-            <div className={`flex items-center gap-3 font-os-serif text-[2.8rem] font-semibold leading-none ${Math.abs(off) <= IN_TUNE ? 'text-os-ok-ink' : 'text-os-ink'}`}>
+            <div className={`flex items-center gap-3 os-title text-[2.8rem] font-semibold leading-none ${Math.abs(off) <= IN_TUNE ? 'text-os-ok-ink' : 'text-os-ink'}`}>
               {Math.abs(off) <= IN_TUNE ? (
                 'In tune'
               ) : off < 0 ? (

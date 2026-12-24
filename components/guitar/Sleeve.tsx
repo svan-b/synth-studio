@@ -10,8 +10,8 @@
  * so a song always has the same sleeve and no two are quite alike.
  */
 
-import { memo, useMemo } from 'react';
-import { getSong } from '@/lib/guitar/content/catalog';
+import { memo, useMemo, type CSSProperties } from 'react';
+import { getSong, hasSong } from '@/lib/guitar/content/catalog';
 import type { Song } from '@/lib/guitar/content/types';
 import { barsOf } from '@/lib/guitar/learn/mysongs';
 import { parseScore } from '@/lib/guitar/music/score';
@@ -41,6 +41,66 @@ export function hashOf(text: string): number {
 /** The colours a song's sleeve is printed in, paper first. */
 export function inksOf(songId: string): [string, string, string, string] {
   return INKS[hashOf(songId) % INKS.length];
+}
+
+/** How light a colour is, from 0 to 1. */
+function lightness(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+}
+
+/** A song's colours as they look under stage lights: the three that show on a dark ground, the lightest first. */
+export function litInks(songId: string): [string, string, string] {
+  const three = inksOf(songId)
+    .slice()
+    .sort((p, q) => lightness(q) - lightness(p))
+    .slice(0, 3)
+    // A deep colour is lifted, so that nobody on the stage stands in the dark.
+    .map((c) => (lightness(c) < 0.34 ? lift(c, 0.32) : c));
+  return [three[0], three[1], three[2]];
+}
+
+/** And as they look on a light page: the three that show there, the deepest last. */
+export function dayInks(songId: string): [string, string, string] {
+  const three = inksOf(songId)
+    .slice()
+    .sort((p, q) => lightness(p) - lightness(q))
+    .slice(0, 3)
+    .map((c) => (lightness(c) > 0.72 ? shade(c, 0.24) : c));
+  return [three[2], three[1], three[0]];
+}
+
+function shade(hex: string, by: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const down = (v: number) => Math.round(v * (1 - by));
+  return `rgb(${down(n >> 16)}, ${down((n >> 8) & 255)}, ${down(n & 255)})`;
+}
+
+function lift(hex: string, by: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const up = (v: number) => Math.round(v + (255 - v) * by);
+  return `rgb(${up(n >> 16)}, ${up((n >> 8) & 255)}, ${up(n & 255)})`;
+}
+
+function thin(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** The lamps over the stage, in two of the song's colours, as the style of an element with the class `os-stage`. */
+export function lampsOf(songId: string): CSSProperties {
+  // The paler colours only grey a dark room, so the lamps take the deeper ones.
+  const deep = inksOf(songId)
+    .slice()
+    .sort((p, q) => depth(q) - depth(p));
+  return { '--os-lamp-1': thin(deep[0], 0.36), '--os-lamp-2': thin(deep[1], 0.26) } as CSSProperties;
+}
+
+/** How strong a colour is, from grey to pure. */
+function depth(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255];
+  return Math.max(...c) - Math.min(...c);
 }
 
 type Tile = (x: number, y: number, s: number, turn: number) => string;
@@ -189,13 +249,20 @@ export function drawSleeve(song: Song): Drawn {
   return out;
 }
 
+/** The same from a name alone. A name that is not a song's has a sleeve too, for a page that wants one. */
+function artOf(song: Song | string): Drawn {
+  if (typeof song !== 'string') return drawSleeve(song);
+  if (hasSong(song)) return drawSleeve(getSong(song));
+  return tiled(song, ['G', 'D', 'Em', 'C', 'G', 'C', 'Em', 'D']);
+}
+
 /** A song's sleeve. With `disc`, the record shows at its edge, as it does for a song the learner brought. */
-export const Sleeve = memo(function Sleeve({ song, className, disc, round = 'rounded-xl' }: { song: Song | string; className?: string; disc?: boolean; round?: string }) {
+export const Sleeve = memo(function Sleeve({ song, className, disc, round = 'rounded-xl', style }: { song: Song | string; className?: string; disc?: boolean; round?: string; style?: CSSProperties }) {
   const s = typeof song === 'string' ? getSong(song) : song;
   const art = useMemo(() => drawSleeve(s), [s]);
   const out = disc ?? s.record !== undefined;
   return (
-    <span className={`relative block aspect-square shrink-0 ${className ?? ''}`} aria-hidden>
+    <span className={`relative block aspect-square shrink-0 ${className ?? ''}`} style={style} aria-hidden>
       {out && (
         <svg viewBox="0 0 100 100" className="absolute inset-y-[4%] left-[22%] h-[92%]">
           <circle cx="50" cy="50" r="50" fill="#161514" />
@@ -216,13 +283,31 @@ export const Sleeve = memo(function Sleeve({ song, className, disc, round = 'rou
   );
 });
 
+/**
+ * The artwork on its own, to fill whatever it is put in. With `print`, it is
+ * laid down one ink at a time, as a poster is printed.
+ */
+export const SleeveArt = memo(function SleeveArt({ song, className, print, fit = 'xMidYMid slice' }: { song: Song | string; className?: string; print?: boolean; fit?: string }) {
+  const art = useMemo(() => artOf(song), [song]);
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio={fit} className={`block h-full w-full ${className ?? ''}`} aria-hidden>
+      <rect width="100" height="100" fill={art.paper} />
+      {art.shapes.map((p, i) => (
+        <path key={i} d={p.d} fill={p.fill} fillRule={art.rule} className={print ? 'os-ink' : undefined} style={print ? { animationDelay: `${120 + i * 150}ms` } : undefined} />
+      ))}
+    </svg>
+  );
+});
+
 /** A sleeve coming off the press, while a song is being listened to: its tiles appear as the work goes on, in the song's own colours. */
-export function PrintedSleeve({ id, done, className }: { id: string; done: number; className?: string }) {
+export const SLEEVE_TILES = 16;
+
+export function PrintedSleeve({ id, done, className }: { id: string; /** How much of it is printed, from 0 to 1. */ done: number; className?: string }) {
   const h = hashOf(id);
   const [paper, a, b, c] = inksOf(id);
   const inks = [a, b, c];
-  const many = Math.round(Math.max(0, Math.min(1, done)) * 16);
-  const order = useMemo(() => Array.from({ length: 16 }, (_, i) => i).sort((p, q) => (hashOf(`${id}+${p}`) % 991) - (hashOf(`${id}+${q}`) % 991)), [id]);
+  const many = Math.round(Math.max(0, Math.min(1, done)) * SLEEVE_TILES);
+  const order = useMemo(() => Array.from({ length: SLEEVE_TILES }, (_, i) => i).sort((p, q) => (hashOf(`${id}+${p}`) % 991) - (hashOf(`${id}+${q}`) % 991)), [id]);
   return (
     <svg viewBox="0 0 100 100" className={`aspect-square rounded-[1.6rem] shadow-[0_18px_50px_-18px_rgb(0_0_0/0.5)] ${className ?? ''}`} aria-hidden>
       <rect width="100" height="100" fill={paper} />

@@ -28,6 +28,8 @@ import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
 import { ChordSheet } from './Shapes';
+import { PosterTitle } from './Poster';
+import { Sleeve, SleeveArt, inksOf } from './Sleeve';
 import { useShapes, useToday } from './hooks';
 import type { Activity } from './Screens';
 import { Button, Card, Icon, Ring, Sheet } from './ui';
@@ -54,45 +56,43 @@ function Chip({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted
   return <span className={`inline-flex items-center rounded-full px-3 py-0.5 text-base font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
-function SongCard({ song, onOpen, note, mark }: { song: Song; onOpen: () => void; note?: ReactNode; mark?: ReactNode }) {
-  const lessons = useGuitar((s) => s.lessons);
-  const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
+/** A song as its sleeve, with its name under it. What there is to say about it is said in one short line. */
+export function SleeveCard({ song, onOpen, note }: { song: Song; onOpen: () => void; note?: string }) {
   const state = useGuitar((s) => s.songs[song.id]);
   const play = useGuitar((s) => s.plays[song.id]);
   const speed = useGuitar((s) => s.speeds[song.id]);
   const mine = inSet(song.id, state ? { [song.id]: state } : {}, play ? { [song.id]: play } : {}, speed ? { [song.id]: speed } : {});
   // Through it with the band counts for something on the way: more with a strum on every beat than with one a bar.
   const p = mine ? 1 : Math.max(songProgress(songInfo(song.id), state), (play?.best ?? 0) / 100 / 1.2, play?.bar ? 0.35 : 0, speed ? (speed.best / song.tempo) * 0.9 : 0);
-  const chords = song.kind === 'melody' ? [] : songChords(song.id);
+  const line = note ?? (song.kind === 'melody' ? (song.loop ? 'A riff' : 'A tune to pick') : songChords(song.id).slice(0, 6).join('  '));
   return (
-    <button onClick={onOpen} className="text-left">
-      <Card className="flex h-full items-center gap-4 p-5">
-        <Ring value={p} size={56}>
-          <span className="text-base">{mark ?? (mine ? <Icon.Check size={20} /> : p > 0 ? `${Math.round(p * 100)}` : <Icon.Songs size={20} />)}</span>
-        </Ring>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[1.2rem] font-semibold">{song.title}</div>
-          <div className="truncate text-[1.05rem] text-os-muted">{byLine(song)}</div>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {song.kind === 'melody' ? <Chip>{song.loop ? 'Riff' : 'Tune'}</Chip> : chords.slice(0, 7).map((c) => (
-              <Chip key={c} tone={known.includes(c) ? 'muted' : 'hint'}>
-                {c}
-              </Chip>
-            ))}
-            {song.kind === 'pick' && <Chip tone="accent">Picked</Chip>}
-          </div>
-          {note && <div className="mt-1 text-base text-os-faint">{note}</div>}
-        </div>
-      </Card>
+    <button onClick={onOpen} className="group block w-full text-left active:opacity-80">
+      <span className="relative block">
+        <Sleeve song={song} className="w-full" round="rounded-2xl" disc={false} />
+        {mine && (
+          <span className="absolute -right-1.5 -top-1.5 flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-os-bg bg-os-ok text-white">
+            <Icon.Check size={18} />
+          </span>
+        )}
+        {!mine && p > 0 && (
+          <span className="absolute inset-x-3 bottom-3 h-2.5 overflow-hidden rounded-full bg-black/45" aria-hidden>
+            <span className="block h-full rounded-full bg-white" style={{ width: `${Math.round(p * 100)}%` }} />
+          </span>
+        )}
+      </span>
+      <span className="mt-2.5 block text-[1.15rem] font-semibold leading-tight">{song.title}</span>
+      <span className={`mt-0.5 block text-[1.05rem] leading-snug ${note ? 'text-os-hint-ink' : 'text-os-muted'}`}>{line}</span>
     </button>
   );
 }
+
+const SHELF = 'grid grid-cols-3 gap-x-5 gap-y-7 landscape:grid-cols-5';
 
 function Heading({ title, text, right }: { title: string; text?: string; right?: ReactNode }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-4">
       <div>
-        <h2 className="font-os-serif text-[1.6rem] leading-tight">{title}</h2>
+        <h2 className="os-title text-[1.6rem] leading-tight">{title}</h2>
         {text && <p className="text-[1.05rem] text-os-muted">{text}</p>}
       </div>
       {right}
@@ -148,109 +148,140 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
     onClose();
     onStart(a);
   };
+  const [paper, ink] = inksOf(song.id);
+  const about = song.about ?? song.note;
+  // The first way to play it leads, and the others stand beside it.
+  const ways: ReactNode[] = [];
+  if (song.kind === 'strum') {
+    ways.push(
+      <Button key="band" size="xl" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={24} />} className="w-full">
+        {song.record ? 'Play it with the record' : 'Play it with the band'}
+      </Button>,
+    );
+    if (jam)
+      ways.push(
+        <Button key="loop" variant="soft" size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
+          Play it round, a little faster
+        </Button>,
+      );
+    ways.push(
+      <Button key="learn" variant="soft" size="lg" onClick={() => go({ kind: 'song', id: song.id })} icon={<Icon.Steps size={20} />}>
+        Learn it, step by step
+      </Button>,
+    );
+  } else {
+    ways.push(
+      song.loop ? (
+        <Button key="loop" size="xl" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={24} />} className="w-full">
+          Play it round, a little faster
+        </Button>
+      ) : (
+        <Button key="learn" size="xl" onClick={() => go({ kind: 'song', id: song.id })} icon={<Icon.Steps size={24} />} className="w-full">
+          Learn it, step by step
+        </Button>
+      ),
+    );
+    if (song.loop)
+      ways.push(
+        <Button key="notes" variant="soft" size="lg" onClick={() => go({ kind: 'song', id: song.id })} icon={<Icon.Steps size={20} />}>
+          Learn the notes first
+        </Button>,
+      );
+    if (song.chart || song.backing)
+      ways.push(
+        <Button key="band" variant="soft" size="lg" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={20} />}>
+          Play it with the band
+        </Button>,
+      );
+  }
+  ways.push(
+    <Button key="hear" variant="soft" size="lg" onClick={hear} icon={<Icon.Ear size={20} />}>
+      {hearing ? 'Stop' : song.kind === 'strum' && !song.melody ? 'Hear the chords' : 'Hear it'}
+    </Button>,
+  );
+  if (shelf === 'mine')
+    ways.push(
+      <Button key="edit" variant="soft" size="lg" onClick={() => go({ kind: 'edit', id: song.id })}>
+        {canEdit(song) ? 'Change it' : 'Remove it'}
+      </Button>,
+    );
   return (
     <>
-    <Sheet open onClose={onClose} wide>
-      <div className="space-y-5">
-        <div>
-          <h2 className="font-os-serif text-[2.4rem] leading-tight">{song.title}</h2>
-          <div className="text-[1.2rem] text-os-muted">{byLine(song)}</div>
+      <div className="absolute inset-0 z-40 flex bg-os-bg portrait:flex-col" role="dialog" aria-label={song.title} data-os-sheet>
+        <div className="os-safe-top relative flex shrink-0 flex-col overflow-hidden landscape:w-[42%] portrait:h-[31%] portrait:flex-row" style={{ background: paper, color: ink }}>
+          <div className="flex min-w-0 flex-1 flex-col px-8 pb-6 pt-5">
+            <button onClick={onClose} aria-label="Close" className="-ml-3 flex h-14 w-14 shrink-0 items-center justify-center rounded-full active:opacity-60">
+              <Icon.Close size={28} />
+            </button>
+            <div className="mt-3 portrait:mt-1">
+              <PosterTitle max={6}>{song.title}</PosterTitle>
+              <p className="mt-3 text-[1.25rem] font-semibold leading-snug">{byLine(song)}</p>
+            </div>
+          </div>
+          <div className="shrink-0 landscape:h-[48%] portrait:w-[38%]">
+            <SleeveArt song={song} print />
+          </div>
         </div>
-        {(song.about || song.note) && <p className="text-[1.2rem] leading-relaxed">{song.about ?? song.note}</p>}
-        {shelf === 'records' && <p className="text-[1.05rem] leading-relaxed text-os-muted">Here are its chords and the shape of the song. The tune and the words are yours to bring. Sing it, hum it, or play along with your own copy.</p>}
-        {song.capo ? (
-          <p className="text-[1.05rem] text-os-muted">{shelf === 'records' ? `With a capo at fret ${song.capo} it sounds in the key of the record.` : `Put a capo at fret ${song.capo}.`}</p>
-        ) : null}
+        <div className="os-safe-bottom flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="os-scroll min-h-0 flex-1">
+            <div className="flex min-h-full flex-col justify-center gap-6 px-9 py-7">
+              {about && <p className="text-[1.3rem] leading-relaxed">{about}</p>}
+              {shelf === 'records' && <p className="text-[1.1rem] leading-relaxed text-os-muted">Here are its chords and the shape of the song. The tune and the words are yours to bring. Sing it, hum it, or play along with your own copy.</p>}
+              {song.capo ? (
+                <p className="text-[1.1rem] text-os-muted">{shelf === 'records' ? `With a capo at fret ${song.capo} it sounds in the key of the record.` : `Put a capo at fret ${song.capo}.`}</p>
+              ) : null}
 
-        {chords.length > 0 && (
-          <div className="flex flex-wrap items-end gap-4">
-            {chords.map((c) => (
-              <button key={c} onClick={() => setLooking(c)} aria-label={`${sayChord(c)}, see it large`} className="flex flex-col items-center rounded-2xl px-1 pt-1 active:bg-os-raised">
-                <ChordDiagram chord={c} variant={song.variants?.[c]} width={104} />
-                <span className={`text-base font-semibold ${known.includes(c) ? 'text-os-faint' : 'text-os-hint-ink'}`}>{!known.includes(c) ? 'new to you' : !song.variants?.[c] && isSmall(c) ? 'small' : ' '}</span>
+              {chords.length > 0 && (
+                <div className="-ml-3 flex flex-wrap items-end gap-x-3 gap-y-4">
+                  {chords.map((c) => (
+                    <button key={c} onClick={() => setLooking(c)} aria-label={`${sayChord(c)}, see it large`} className="flex flex-col items-center rounded-2xl px-1 pt-1 active:bg-os-raised">
+                      <ChordDiagram chord={c} variant={song.variants?.[c]} width={chords.length > 6 ? 108 : 128} letters={false} />
+                      <span className={`text-base font-semibold ${known.includes(c) ? 'text-os-muted' : 'text-os-hint-ink'}`}>{!known.includes(c) ? 'new to you' : !song.variants?.[c] && isSmall(c) ? 'small' : '\u00a0'}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {song.parts && song.parts.length > 1 && (
+                <p className="text-[1.1rem] text-os-muted">{song.parts.map((p) => `${p.name}, ${p.to === p.from ? 'one bar' : `${p.to - p.from + 1} bars`}`).join('. ')}.</p>
+              )}
+              {(!open || (shelf === 'mine' && missing.length > 0)) && (
+                <p className="rounded-2xl bg-os-hint/10 px-5 py-4 text-[1.1rem] text-os-hint-ink">
+                  {missing.length > 0
+                    ? chordNote(missing, comes, (c) => !song.variants?.[c] && isSmall(c))
+                    : from
+                      ? `It comes with the lesson ${from.title}. You can try it now all the same.`
+                      : 'It is a step ahead of the lessons so far. You can try it now all the same.'}
+                </p>
+              )}
+
+              <div>
+                <ol className="flex gap-1.5">
+                  {steps.map((st) => (
+                    <li key={st.name} className="min-w-0 flex-1">
+                      <span className={`block h-2.5 rounded-full ${st.done ? '' : 'bg-os-line'}`} style={st.done ? { background: ink } : undefined} aria-hidden />
+                      <span className={`mt-2 block text-[1.05rem] leading-tight ${st.done ? 'font-semibold' : 'text-os-muted'}`}>
+                        {st.name}
+                        <span className="sr-only">{st.done ? ', done' : ', to come'}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {speed && <p className="mt-3 text-[1.05rem] text-os-muted">Best speed, {speed.best} beats a minute.</p>}
+              </div>
+
+              <button role="checkbox" aria-checked={picked} onClick={() => pickSong(song.id, !picked)} className="flex min-h-[3.5rem] w-full items-center gap-3 text-left text-[1.15rem] font-medium active:opacity-70">
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${picked ? 'border-os-ok bg-os-ok text-white' : 'border-os-line'}`}>{picked && <Icon.Check size={18} />}</span>
+                Have it come up in my sessions
               </button>
-            ))}
+            </div>
           </div>
-        )}
-        {song.parts && song.parts.length > 1 && (
-          <div className="flex flex-wrap gap-1.5">
-            {song.parts.map((p, i) => (
-              <span key={`${p.name}-${i}`} className="rounded-full bg-os-raised px-3 py-1.5 text-base font-semibold text-os-muted">
-                {p.name}, <span className="font-normal">{p.to === p.from ? 'one bar' : `${p.to - p.from + 1} bars`}</span>
-              </span>
-            ))}
+          <div className="shrink-0 space-y-3 px-9 pb-7 pt-3">
+            {ways[0]}
+            <div className="flex gap-3 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:px-3">{ways.slice(1)}</div>
           </div>
-        )}
-        {(!open || (shelf === 'mine' && missing.length > 0)) && (
-          <p className="rounded-2xl bg-os-hint/10 px-4 py-3 text-[1.05rem] text-os-hint-ink">
-            {missing.length > 0
-              ? chordNote(missing, comes, (c) => !song.variants?.[c] && isSmall(c))
-              : from
-                ? `It comes with the lesson ${from.title}. You can try it now all the same.`
-                : 'It is a step ahead of the lessons so far. You can try it now all the same.'}
-          </p>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          {steps.map((st) => (
-            <span key={st.name} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-base font-semibold ${st.done ? 'bg-os-ok/15 text-os-ok-ink' : 'bg-os-raised text-os-faint'}`}>
-              {st.done && <Icon.Check size={16} />}
-              {st.name}
-            </span>
-          ))}
-          {speed && <span className="rounded-full bg-os-raised px-3 py-1.5 text-base font-semibold text-os-muted">Best speed, {speed.best} beats a minute</span>}
         </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          {song.kind === 'strum' ? (
-            <Button size="lg" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={20} />}>
-              {song.record ? 'Play it with the record' : 'Play it with the band'}
-            </Button>
-          ) : song.loop ? (
-            <Button size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
-              Play it round, a little faster
-            </Button>
-          ) : (
-            <Button size="lg" onClick={() => go({ kind: 'song', id: song.id })} icon={<Icon.Steps size={20} />}>
-              Learn it, step by step
-            </Button>
-          )}
-          {jam && (
-            <Button variant="soft" size="lg" onClick={() => go({ kind: 'loop', id: song.id })} icon={<Icon.Repeat size={20} />}>
-              Play it round, a little faster
-            </Button>
-          )}
-          {(song.loop || song.kind === 'strum') && (
-            <Button variant="soft" size="lg" onClick={() => go({ kind: 'song', id: song.id })} icon={<Icon.Steps size={20} />}>
-              {song.kind === 'strum' ? 'Learn it, step by step' : 'Learn the notes first'}
-            </Button>
-          )}
-          {song.kind !== 'strum' && (song.chart || song.backing) && (
-            <Button variant="soft" size="lg" onClick={() => go({ kind: 'band', id: song.id })} icon={<Icon.Play size={20} />}>
-              Play it with the band
-            </Button>
-          )}
-          <Button variant="soft" size="lg" onClick={hear} icon={<Icon.Ear size={20} />}>
-            {hearing ? 'Stop' : song.kind === 'strum' && !song.melody ? 'Hear the chords' : 'Hear it'}
-          </Button>
-          {shelf === 'mine' && (
-            <Button variant="soft" size="lg" onClick={() => go({ kind: 'edit', id: song.id })}>
-              {canEdit(song) ? 'Change it' : 'Remove it'}
-            </Button>
-          )}
-        </div>
-        <button
-          role="checkbox"
-          aria-checked={picked}
-          onClick={() => pickSong(song.id, !picked)}
-          className="flex min-h-[3.5rem] w-full items-center gap-3 rounded-2xl px-2 text-left text-[1.1rem] font-medium text-os-muted active:bg-os-raised"
-        >
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${picked ? 'border-os-ok bg-os-ok text-white' : 'border-os-line'}`}>{picked && <Icon.Check size={18} />}</span>
-          Have it come up in my sessions
-        </button>
       </div>
-    </Sheet>
-    {looking && <ChordSheet chord={looking} variant={song.variants?.[looking]} onClose={() => setLooking(null)} />}
+      {looking && <ChordSheet chord={looking} variant={song.variants?.[looking]} onClose={() => setLooking(null)} />}
     </>
   );
 }
@@ -301,7 +332,7 @@ export function SongChoice({ onSeeAll }: { onSeeAll: () => void }) {
         {choices.map((s) => (
           <button key={s.id} onClick={() => pickSong(s.id, true)} className="block w-full rounded-xl bg-os-bg px-4 py-3 text-left active:bg-os-raised">
             <div className="font-semibold leading-snug">{s.title}</div>
-            <div className="truncate text-[15px] text-os-muted">{s.kind === 'melody' ? kindWords(s) : songChords(s.id).join(' ')}</div>
+            <div className="truncate text-[1.05rem] text-os-muted">{s.kind === 'melody' ? kindWords(s) : songChords(s.id).join(' ')}</div>
           </button>
         ))}
       </div>
@@ -331,7 +362,7 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
   const known = useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);
   // The learner's own songs are part of the list, so it is made again when they change.
   const book = useMemo(() => songbook({ known, lessons, songs, plays, speeds, picked, twentyIn }), [known, lessons, songs, plays, speeds, picked, twentyIn, mySongs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tonight = useMemo(() => readyTonight(book), [book]);
+  const tonight = useMemo(() => readyTonight(book, 5), [book]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -370,34 +401,30 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
       <div className="mx-auto w-full max-w-5xl space-y-9 px-7 pb-16 pt-8">
         <header className="flex items-end justify-between gap-4">
           <div>
-            <h1 className="font-os-serif text-[2.8rem] leading-none">Songs</h1>
-            <p className="mt-2 text-[1.1rem] text-os-muted">Yours to choose. The songs here never go away.</p>
+            <h1 className="os-title text-[3.2rem] leading-none">Songs</h1>
           </div>
-          <Button variant="soft" onClick={() => setAdding(true)}>
-            Add a song of your own
+          <Button onClick={() => setAdding(true)} icon={<Icon.Record size={22} />}>
+            Bring a song
           </Button>
         </header>
 
         {hasYears && twentyIn === undefined && !askLater && (
-          <Card className="p-6">
-            <div className="text-[1.25rem] font-semibold">When were you twenty?</div>
-            <p className="mt-1 text-[1.05rem] text-os-muted">People know the songs of their own youth best. Say when that was, and songs from those years come first. You can change it in Settings.</p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              {ERAS.map((y) => (
-                <Button key={y} variant="soft" onClick={() => sayTwenty(y)}>
-                  {eraLabel(y)}
-                </Button>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[1.4rem] bg-os-surface py-4 pl-6 pr-4">
+            <div className="min-w-[15rem] flex-1">
+              <div className="os-title text-[1.4rem] leading-tight">When were you twenty?</div>
+              <p className="mt-0.5 text-[1.05rem] leading-snug text-os-muted">Songs from those years will come first.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {ERAS.map((y, i) => (
+                <button key={y} onClick={() => sayTwenty(y)} aria-label={eraLabel(y)} className="h-12 rounded-full bg-os-raised px-3.5 text-[1.05rem] font-semibold tabular-nums active:opacity-70">
+                  {i === ERAS.length - 1 ? `${y} on` : `${y}s`}
+                </button>
               ))}
+              <button onClick={() => setAskLater(true)} className="h-12 px-3 text-[1.05rem] font-semibold text-os-muted">
+                Not now
+              </button>
             </div>
-            <div className="mt-3 flex flex-wrap gap-3">
-              <Button variant="ghost" size="sm" onClick={() => setAskLater(true)}>
-                Ask me another time
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => sayTwenty(0)}>
-                I would rather not say
-              </Button>
-            </div>
-          </Card>
+          </div>
         )}
         {justSaid !== null && twentyIn === justSaid && (
           <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
@@ -425,15 +452,15 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
               text={few.length > 1 ? `Your set list. Next up, ${setWords(few)}.` : 'Your set list.'}
               right={
                 few.length > 0 ? (
-                  <Button onClick={() => onStart({ kind: 'band', id: few[0], set: few })} icon={<Icon.Play size={18} />}>
-                    {few.length === 1 ? 'Play it with the band' : 'Play a set with the band'}
+                  <Button onClick={() => onStart({ kind: 'band', id: few[0], set: few })} icon={<Icon.Play size={18} />} className="shrink-0 whitespace-nowrap">
+                    {few.length === 1 ? 'Play it with the band' : 'Play a set'}
                   </Button>
                 ) : undefined
               }
             />
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={SHELF}>
               {book.set.map((s) => (
-                <SongCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} />
+                <SleeveCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} />
               ))}
             </div>
           </section>
@@ -442,9 +469,9 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
         {book.learning.length > 0 && (
           <section>
             <Heading title="Learning now" />
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={SHELF}>
               {book.learning.map((s) => (
-                <SongCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} />
+                <SleeveCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} />
               ))}
             </div>
           </section>
@@ -453,9 +480,9 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
         {tonight.length > 0 && (
           <section>
             <Heading title="Ready for you now" text="You can start any of these today." />
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={SHELF}>
               {tonight.map((s) => (
-                <SongCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} />
+                <SleeveCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} />
               ))}
             </div>
           </section>
@@ -464,9 +491,9 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
         {book.near.length > 0 && (
           <section>
             <Heading title="One chord away" text="Each of these needs one more chord, and a lesson ahead teaches it." />
-            <div className="grid gap-3 sm:grid-cols-2">
-              {book.near.slice(0, 4).map(({ song, chord }) => (
-                <SongCard key={song.id} song={song} onOpen={() => setOpenId(song.id)} mark={<span className="font-os-serif text-[1.05rem] font-semibold">{chord}</span>} note={`Needs ${chord}, from a lesson ahead`} />
+            <div className={SHELF}>
+              {book.near.slice(0, 5).map(({ song, chord }) => (
+                <SleeveCard key={song.id} song={song} onOpen={() => setOpenId(song.id)} note={`Needs ${chord}`} />
               ))}
             </div>
           </section>
@@ -484,10 +511,10 @@ export function SongsScreen({ onStart, show, onShown }: { onStart: (a: Activity)
                 .map((k) => (
                   <div key={k}>
                     <Heading title={SHELF_TITLE[k][0]} text={SHELF_TITLE[k][1]} />
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className={SHELF}>
                       {shelves[k].map((s) => {
                         const missing = missingChords(s, known);
-                        return <SongCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} note={isOpen(s, { known, lessons }) ? undefined : missing.length > 0 ? `Needs ${missing.join(', ')}` : 'A step ahead of the lessons'} />;
+                        return <SleeveCard key={s.id} song={s} onOpen={() => setOpenId(s.id)} note={isOpen(s, { known, lessons }) || missing.length === 0 ? undefined : `Needs ${missing.join(', ')}`} />;
                       })}
                     </div>
                   </div>

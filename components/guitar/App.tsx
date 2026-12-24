@@ -9,14 +9,20 @@ import { songProgress } from '@/lib/guitar/learn/coach';
 import { currentSong, planDay, type Block } from '@/lib/guitar/learn/planner';
 import { inSet, setWords } from '@/lib/guitar/learn/songbook';
 import { pairOf } from '@/lib/guitar/learn/hands';
-import { daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
+import { daysPlayed, daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
 import { isNative, onWake, setReminder } from '@/lib/guitar/native/bridge';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import Drill from './Drills';
 import { useApplySettings, useListening, usePracticeTimer, useTheme, useToday, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
-import Onboarding from './Onboarding';
-import { LessonsScreen, MethodScreen, PracticeScreen, ProgressScreen, SettingsScreen, TodayScreen, type Activity, type View } from './Screens';
+import Onboarding, { PlanAhead } from './Onboarding';
+import { TodayScreen, headline } from './Home';
+import { JamScreen } from './Jam';
+import { LearnScreen } from './Learn';
+import { CreditsScreen, MethodScreen, SettingsScreen, type Activity, type View } from './Screens';
+import { Poster, PosterTitle } from './Poster';
+import { PrintedSleeve, SLEEVE_TILES } from './Sleeve';
+import { YouScreen, ownSleeve } from './You';
 import BandRoom from './BandRoom';
 import BringSong from './BringSong';
 import LoopRoom from './LoopRoom';
@@ -29,11 +35,10 @@ import { Button, Icon, IconButton } from './ui';
 
 const NAV: Array<{ view: View; label: string; icon: (p: { size?: number }) => JSX.Element }> = [
   { view: 'today', label: 'Today', icon: Icon.Today },
-  { view: 'lessons', label: 'Lessons', icon: Icon.Learn },
+  { view: 'learn', label: 'Learn', icon: Icon.Learn },
   { view: 'songs', label: 'Songs', icon: Icon.Songs },
-  { view: 'practice', label: 'Practice', icon: Icon.Tuner },
-  { view: 'progress', label: 'Progress', icon: Icon.Progress },
-  { view: 'settings', label: 'Settings', icon: Icon.Settings },
+  { view: 'jam', label: 'Jam', icon: Icon.Guitar },
+  { view: 'you', label: 'You', icon: Icon.Progress },
 ];
 
 const REMINDER = 'A few minutes with your guitar? Your session is ready.';
@@ -49,7 +54,7 @@ function TuneActivity({ onClose }: { onClose: () => void }) {
         <IconButton label="Close" onClick={onClose} className="h-14 w-14">
           <Icon.Close size={26} />
         </IconButton>
-        <div className="min-w-0 flex-1 truncate font-os-serif text-[1.5rem]">Tune up</div>
+        <div className="min-w-0 flex-1 truncate os-title text-[1.5rem]">Tune up</div>
       </header>
       <div className="os-scroll min-h-0 flex-1">
         <div className="mx-auto flex min-h-full max-w-6xl flex-col justify-center px-7 py-3">
@@ -119,15 +124,42 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
   return rows;
 }
 
+/** The plan as it stands at this moment, or a day from now. */
+function dayNow(ahead = 0) {
+  const s = useGuitar.getState();
+  return planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, picked: s.picked, plays: s.plays, speeds: s.speeds, now: new Date(Date.now() + ahead * 86400000) });
+}
+
 /** What tomorrow's session holds, to give the next visit something to come back to. */
 function tomorrow(): string | null {
-  const s = useGuitar.getState();
-  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, picked: s.picked, plays: s.plays, speeds: s.speeds, now: new Date(Date.now() + 86400000) });
+  const day = dayNow(1);
   const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song') ?? day.blocks.find((b) => b.kind === 'band');
   if (!first) return null;
   if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
   const then = day.comesIn === 1 ? ', and a new lesson comes the time after' : '';
   return first.kind === 'band' && first.set ? `Tomorrow there is a set to play, ${setWords(first.set)}${then}.` : `Tomorrow carries on with ${first.title}${then}.`;
+}
+
+/** The sleeve that stands for a part of a session: its song's, or one of its own. */
+function sleeveOf(b: Block): string {
+  return b.kind === 'lesson' || b.kind === 'song' || b.kind === 'band' ? headline([b]) : `part ${b.kind} ${b.id}`;
+}
+
+/** The learner's own sleeve with today's tile just printed. */
+function DaySleeve() {
+  const own = ownSleeve(useGuitar((s) => daysPlayed(s.days)));
+  // It is shown as it was yesterday, and then with today on it.
+  const [tiles, setTiles] = useState(Math.max(0, own.tiles - 1));
+  useEffect(() => {
+    const t = setTimeout(() => setTiles(own.tiles), 700);
+    return () => clearTimeout(t);
+  }, [own.tiles]);
+  return (
+    <div className="shrink-0 text-center">
+      <PrintedSleeve id={own.id} done={tiles / SLEEVE_TILES} className="w-[min(24rem,44vh)]" />
+      <p className="mt-4 text-[1.15rem] text-os-muted">{own.tiles === SLEEVE_TILES ? 'Your sleeve is finished. A new one starts next time.' : `Your sleeve, day ${own.tiles} of ${SLEEVE_TILES}`}</p>
+    </div>
+  );
 }
 
 /** Runs the parts of a daily session one after another. */
@@ -220,14 +252,13 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
     <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
       {done ? (
         <>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 px-8 text-center">
-            <div className="os-pop flex h-24 w-24 items-center justify-center rounded-full bg-os-ok text-white">
-              <Icon.Check size={54} />
-            </div>
-            <div className="os-fade-up">
-              <h2 className="font-os-serif text-[3.4rem] leading-tight">Session complete</h2>
+          <div className="flex min-h-0 flex-1 items-center justify-center gap-14 px-12 portrait:flex-col portrait:gap-9">
+            {/* Today's tile goes onto the sleeve they are printing for themselves, a day at a time. */}
+            <DaySleeve />
+            <div className="os-fade-up min-w-0 max-w-xl flex-1 portrait:w-full portrait:flex-none">
+              <h2 className="os-poster text-[4.4rem]">That was today</h2>
               {summary && summary.rows.length > 0 && (
-                <dl className="mx-auto mt-6 w-full max-w-xl divide-y divide-os-line rounded-2xl bg-os-surface px-6 text-left text-[1.3rem]">
+                <dl className="mt-6 w-full divide-y divide-os-line text-left text-[1.3rem]">
                   {summary.rows.map(([label, value]) => (
                     <div key={`${label}-${value}`} className="flex items-baseline justify-between gap-6 py-3">
                       <dt className="text-os-muted">{label}</dt>
@@ -236,8 +267,8 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
                   ))}
                 </dl>
               )}
-              <p className="mx-auto mt-5 max-w-2xl text-[1.3rem] leading-relaxed text-os-muted">
-                What you worked on keeps settling after you stop, and it will feel easier next time. {summary?.next ?? 'Come back tomorrow.'}
+              <p className="mt-5 text-[1.3rem] leading-snug text-os-muted">
+                What you worked on keeps settling after you stop. {summary?.next ?? 'Come back tomorrow.'}
               </p>
             </div>
           </div>
@@ -245,22 +276,26 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
         </>
       ) : (
         <>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 px-8 text-center">
-            <div className="os-fade-up">
-              <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">
+          <Poster
+            songId={sleeveOf(blocks[index])}
+            className="min-h-0 flex-1"
+            art="portrait:h-[52%]"
+            top={
+              <span className="flex items-center gap-4">
                 {index === 0 ? 'First' : 'Next'}, part {index + 1} of {blocks.length}
-              </div>
-              <h2 className="mt-3 font-os-serif text-[4rem] leading-tight">{blocks[index].title}</h2>
-              <p className="os-say mt-3">
-                {blocks[index].detail.replace(/[.\s]+$/, '')}. About {blocks[index].minutes} {blocks[index].minutes === 1 ? 'minute' : 'minutes'}.
-              </p>
-            </div>
-            <div className="flex items-center gap-3" aria-hidden>
-              {blocks.map((b, i) => (
-                <span key={i} className={`h-4 rounded-full ${i === index ? 'w-12 bg-os-ink' : i < index && !b.skipped ? 'w-4 bg-os-ok' : 'w-4 bg-os-line'}`} />
-              ))}
-            </div>
-          </div>
+                <span className="flex items-center gap-1.5" aria-hidden>
+                  {blocks.map((b, i) => (
+                    <span key={i} className={`h-3 rounded-full bg-current ${i === index ? 'w-9' : i < index && !b.skipped ? 'w-3' : 'w-3 opacity-30'}`} />
+                  ))}
+                </span>
+              </span>
+            }
+          >
+            <PosterTitle>{blocks[index].title}</PosterTitle>
+            <p className="mt-4 text-[1.5rem] font-medium leading-snug">
+              {blocks[index].detail.replace(/[.\s]+$/, '')}. About {blocks[index].minutes} {blocks[index].minutes === 1 ? 'minute' : 'minutes'}.
+            </p>
+          </Poster>
           {/* The place to rest between parts. A strum carries on, so the hands can stay where they are. */}
           <ActionBar
             extras={[{ label: 'Stop for today', onClick: onClose }]}
@@ -273,6 +308,17 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
   );
 }
 
+function NavButton({ label, icon: I, active, onClick, className }: { label: string; icon: (p: { size?: number }) => JSX.Element; active: boolean; onClick: () => void; className?: string }) {
+  return (
+    <button onClick={onClick} aria-current={active ? 'page' : undefined} className={`flex flex-1 flex-col items-center justify-center gap-1 text-[15px] font-semibold transition-colors landscape:max-h-[88px] ${active ? 'text-os-ink' : 'text-os-muted'} ${className ?? ''}`}>
+      <span className={`flex h-11 w-16 items-center justify-center rounded-full transition-colors ${active ? 'bg-os-ink text-os-bg' : ''}`}>
+        <I size={26} />
+      </span>
+      {label}
+    </button>
+  );
+}
+
 export default function App() {
   const theme = useTheme();
   const onboarded = useGuitar((s) => s.profile.onboarded);
@@ -281,6 +327,7 @@ export default function App() {
   const playAt = useGuitar((s) => s.profile.playAt);
   const today = useToday();
   const playedToday = useGuitar((s) => (s.days[today]?.seconds ?? 0) >= 60);
+  const planAsked = useGuitar((s) => s.profile.planAsked);
   const [view, setView] = useState<View>('today');
   const [activity, setActivity] = useState<Activity | null>(null);
   // A song just kept in the editor, to open on the Songs screen so it is never lost from sight.
@@ -337,7 +384,7 @@ export default function App() {
       // Development tools, loaded only when asked for in the address.
       void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus')]).then(
         ([robot, catalog, follow, bus]) => {
-          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, planDay };
+          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, planDay, go: setActivity, view: setView, song: setSongToShow };
         },
       );
     }
@@ -364,42 +411,25 @@ export default function App() {
     <div className="os-root" data-theme={theme} data-size={textSize}>
       <div ref={behind} className="flex h-full landscape:flex-row portrait:flex-col-reverse">
         <nav
-          className="flex shrink-0 border-os-line bg-os-surface/70 landscape:w-[92px] landscape:flex-col landscape:border-r landscape:py-5 portrait:h-[76px] portrait:border-t portrait:px-2 os-safe-bottom"
+          className="flex shrink-0 bg-os-surface landscape:w-[96px] landscape:flex-col landscape:pb-4 landscape:pt-5 portrait:h-[82px] portrait:px-2 os-safe-bottom"
           aria-label="Main"
         >
-          <div className="mb-5 hidden items-center justify-center landscape:flex">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-os-ink text-os-bg">
-              <Icon.Guitar size={24} />
-            </span>
-          </div>
           {NAV.map((item) => {
-            const active = view === item.view || (item.view === 'settings' && view === 'method');
-            const I = item.icon;
-            return (
-              <button
-                key={item.view}
-                onClick={() => setView(item.view)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex flex-1 flex-col items-center justify-center gap-1 text-[13px] font-semibold transition-colors landscape:max-h-[80px] ${
-                  item.view === 'settings' ? 'landscape:mt-auto landscape:flex-none landscape:py-3' : ''
-                } ${active ? 'text-os-ink' : 'text-os-muted'}`}
-              >
-                <span className={`flex h-9 w-14 items-center justify-center rounded-full transition-colors ${active ? 'bg-os-ink/10' : ''}`}>
-                  <I size={23} />
-                </span>
-                {item.label}
-              </button>
-            );
+            const active = view === item.view || (item.view === 'you' && (view === 'settings' || view === 'method' || view === 'credits'));
+            return <NavButton key={item.view} label={item.label} icon={item.icon} active={active} onClick={() => setView(item.view)} />;
           })}
+          {/* Not a place to go but a thing to pick up, so it is there from everywhere. */}
+          <NavButton label="Tuner" icon={Icon.Tuner} active={false} onClick={() => setActivity({ kind: 'tune' })} className="landscape:mt-auto" />
         </nav>
         <main className="min-h-0 min-w-0 flex-1 os-safe-top">
           {view === 'today' && <TodayScreen onStart={setActivity} onGo={setView} />}
-          {view === 'lessons' && <LessonsScreen onStart={setActivity} />}
+          {view === 'learn' && <LearnScreen onStart={setActivity} />}
           {view === 'songs' && <SongsScreen onStart={setActivity} show={songToShow} onShown={() => setSongToShow(null)} />}
-          {view === 'practice' && <PracticeScreen onStart={setActivity} />}
-          {view === 'progress' && <ProgressScreen />}
+          {view === 'jam' && <JamScreen onStart={setActivity} />}
+          {view === 'you' && <YouScreen onGo={setView} />}
           {view === 'settings' && <SettingsScreen onGo={setView} />}
           {view === 'method' && <MethodScreen onGo={setView} />}
+          {view === 'credits' && <CreditsScreen onGo={setView} />}
         </main>
       </div>
 
@@ -425,7 +455,16 @@ export default function App() {
           }}
         />
       )}
-      {!onboarded && <Onboarding onDone={() => setView('today')} />}
+      {!onboarded && (
+        <Onboarding
+          // From the welcome straight into playing. The page of the day can wait until there is a day behind them.
+          onDone={() => {
+            setView('today');
+            setActivity({ kind: 'session', blocks: dayNow().blocks });
+          }}
+        />
+      )}
+      {onboarded && planAsked === false && playedToday && activity === null && <PlanAhead onDone={() => setView('today')} />}
     </div>
   );
 }

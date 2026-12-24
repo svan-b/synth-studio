@@ -108,7 +108,7 @@ export function ChordDiagram({
       style={onString ? { touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' } : undefined}
     >
       {name && (
-        <text x={W / 2} y={W * 0.15} textAnchor="middle" fontSize={W * 0.15} fontWeight={700} fill="rgb(var(--os-ink))" fontFamily="ui-serif, Georgia, serif">
+        <text x={W / 2} y={W * 0.16} textAnchor="middle" fontSize={W * 0.2} fill="rgb(var(--os-ink))" className="os-title">
           {shape.chord}
         </text>
       )}

@@ -14,7 +14,7 @@ import type { Score, Step } from '../music/score';
 import { shapeNoteOn } from '../music/chords';
 import type { StringNo } from '../music/theory';
 import { listener } from '../input/listen';
-import { arrange, band, bandEvents, feelsFor, swung, tuneEvents } from './band';
+import { arrange, band, bandBus, bandEvents, feelsFor, swung, tuneEvents } from './band';
 import { guitar } from './engine';
 import { measureBeats, pulseBeats, pulsesPerMeasure } from '../music/theory';
 import { Transport, measureStartFor, playStep, scoreEvents, type TimedEvent } from './transport';
@@ -235,6 +235,75 @@ export function playSong(chords: Score, melody: Score | null, opts: { bpm?: numb
 
 
 /**
+ * The band by itself, for playing over. It comes in at the audio time it is
+ * given, with the sticks counting a bar first where that is asked for, and
+ * plays the score through to an ending. Whoever is playing over it is told of
+ * each chord as it comes, and of each beat.
+ */
+export function playUnder(
+  score: Score,
+  opts: {
+    bpm: number;
+    feel?: SongFeel;
+    parts?: SongPart[];
+    /** The audio time of the first beat, where the microphone is not open. Left out, it is as soon as can be. */
+    at?: number;
+    countIn?: boolean;
+    onChord?: (symbol: string, index: number) => void;
+    onPulse?: (n: number, accent: boolean, countIn: boolean, bar: number) => void;
+    onDone?: () => void;
+  },
+): () => void {
+  const spb = 60 / opts.bpm;
+  const transport = new Transport();
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  const later = (when: number, fn: () => void) => timers.push(setTimeout(fn, Math.max(0, (when - guitar.now()) * 1000)));
+  const pulse = pulseBeats(score.time);
+  const perBar = pulsesPerMeasure(score.time);
+  const bar = measureBeats(score.time);
+  const count = opts.countIn ? bar : 0;
+  const arr = arrange(score, { feel: opts.feel ?? feelsFor(score.time)[0], parts: opts.parts, countIn: false, ending: true });
+  const events: TimedEvent[] = bandEvents(arr, spb);
+  for (let i = 0; i * pulse < count - 1e-6; i++) {
+    events.push({
+      beat: -count + i * pulse,
+      run: (when) => {
+        band.play('stick', when, i === 0 ? 0.9 : 0.7);
+        later(when, () => opts.onPulse?.(i + 1, i === 0, true, -1));
+      },
+    });
+  }
+  for (let b = 0; b < score.totalBeats - 1e-6; b += pulse) {
+    const n = Math.round(b / pulse);
+    events.push({ beat: b, run: (when) => later(when, () => opts.onPulse?.((n % perBar) + 1, n % perBar === 0, false, Math.floor(n / perBar))) });
+  }
+  score.chords.forEach((c, i) => events.push({ beat: c.start, run: (when) => later(when, () => opts.onChord?.(c.symbol, i)) }));
+  const ring = arr.final ? arr.final.beat + Math.max(4, 2.5 / spb) : 0;
+  const end = Math.max(score.totalBeats, arr.endBeat, ring) + 0.75;
+  const go = (finished: () => void) => {
+    transport.start(events, end, {
+      bpm: opts.bpm,
+      fromBeat: -count,
+      lead: opts.at !== undefined ? Math.max(0.02, opts.at - guitar.now()) : 0.12,
+      onDone: () => {
+        finished();
+        opts.onDone?.();
+      },
+    });
+  };
+  // Coming in on a beat that is already under way cannot wait for the microphone to be put down, so that is only for where none is open.
+  let give: () => void = () => undefined;
+  if (opts.at !== undefined) go(() => undefined);
+  else give = example(go);
+  return () => {
+    give();
+    transport.stop();
+    timers.forEach((t) => clearTimeout(t));
+    band.stop();
+  };
+}
+
+/**
  * Play a song with the band: a drummer and a bass player, and a guitar to
  * follow that can be turned off. The sticks count in, the band plays the
  * song through and lands together on the last chord. Nothing listens and
@@ -306,6 +375,7 @@ export function playAlong(
       beat: lean(step.start),
       run: (when) => {
         if (guide) playStep(step, when, spb, opts.backing ? 0.62 : 0.66);
+        bandBus.emit({ voice: 'guitar', when, velocity: 0.7 });
         later(when, () => opts.onStep?.(step.index));
       },
     });

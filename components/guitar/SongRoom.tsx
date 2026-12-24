@@ -472,7 +472,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           <Icon.Close size={26} />
         </IconButton>
         <div className={`min-w-0 flex-1 transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>
-          <div className="truncate font-os-serif text-[1.5rem] leading-tight">{song.title}</div>
+          <div className="truncate os-title text-[1.5rem] leading-tight">{song.title}</div>
           <ProgressBar value={progress} tone="ok" className="mt-1 max-w-sm" />
         </div>
       </header>
@@ -485,7 +485,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
             </div>
             <div className="os-fade-up">
               <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">Song learned</div>
-              <h2 className="mt-2 font-os-serif text-[3.4rem] leading-tight">{song.title}</h2>
+              <h2 className="mt-2 os-title text-[3.4rem] leading-tight">{song.title}</h2>
             </div>
             <p className="os-say os-fade-up max-w-2xl">{verdict?.v.message} Now play it for someone. A song played for a person, even once, is the best practice there is.</p>
             {kept && <p className="os-fade-up max-w-xl text-[1.15rem] text-os-muted">Your recording is kept on the Progress page, so you can hear it again later.</p>}
@@ -499,7 +499,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
       ) : stage === 'timeup' ? (
         <>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
-            <h2 className="os-fade-up font-os-serif text-[3.4rem] leading-tight">{ending === 'kept' ? 'Still yours' : 'A good place to stop'}</h2>
+            <h2 className="os-fade-up os-title text-[3.4rem] leading-tight">{ending === 'kept' ? 'Still yours' : 'A good place to stop'}</h2>
             <p className="os-say os-fade-up max-w-2xl">
               {ending === 'kept'
                 ? 'This song is safe in your fingers. It will come back now and then, so it stays there.'
@@ -599,7 +599,7 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
                 <div key={row.title} className="flex items-center gap-4">
                   <div className="w-44 shrink-0">
                     <div className="text-[1.1rem] font-medium leading-tight">{row.title}</div>
-                    {row.detail && <div className="text-sm text-os-muted">{row.detail}</div>}
+                    {row.detail && <div className="text-[1.05rem] text-os-muted">{row.detail}</div>}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {row.steps.map((st) => (

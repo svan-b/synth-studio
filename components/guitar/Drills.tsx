@@ -26,7 +26,7 @@ function Frame({ title, onClose, children, right }: { title: string; onClose: ()
         <IconButton label="Close" onClick={onClose} className="h-14 w-14">
           <Icon.Close size={26} />
         </IconButton>
-        <div className="min-w-0 flex-1 truncate font-os-serif text-[1.5rem]">{title}</div>
+        <div className="min-w-0 flex-1 truncate os-title text-[1.5rem]">{title}</div>
         {right}
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
@@ -161,7 +161,7 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
                 <div className="flex items-end gap-10">
                   {pair.map((c) => (
                     <div key={c} className="flex flex-col items-center">
-                      <div className="font-os-serif text-[3.6rem] font-semibold leading-none">{c}</div>
+                      <div className="os-title text-[3.6rem] font-semibold leading-none">{c}</div>
                       <ChordDiagram chord={c} width={210} name={false} />
                     </div>
                   ))}
@@ -184,18 +184,18 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
               <>
                 <div className="flex items-end gap-14">
                   <div>
-                    <div className="font-os-serif text-[7rem] font-semibold leading-none tabular-nums">{count}</div>
+                    <div className="os-title text-[7rem] font-semibold leading-none tabular-nums">{count}</div>
                     <div className="text-[1.35rem] text-os-muted">clean changes</div>
                   </div>
                   <div>
-                    <div className={`font-os-serif text-[4.2rem] font-semibold leading-none tabular-nums ${left <= 10 ? 'text-os-hint-ink' : 'text-os-muted'}`}>{left}</div>
+                    <div className={`os-title text-[4.2rem] font-semibold leading-none tabular-nums ${left <= 10 ? 'text-os-hint-ink' : 'text-os-muted'}`}>{left}</div>
                     <div className="text-[1.35rem] text-os-muted">seconds left</div>
                   </div>
                 </div>
                 <div className="flex items-end gap-10">
                   {pair.map((c) => (
                     <div key={c} className={`flex flex-col items-center rounded-[2rem] px-4 pb-2 pt-1 transition-all ${c === now ? 'bg-os-accent/10 ring-4 ring-os-accent' : 'opacity-45'}`}>
-                      <div className={`font-os-serif font-semibold leading-none ${c === now ? 'text-[4.5rem]' : 'text-[3rem]'}`}>{c}</div>
+                      <div className={`os-title leading-none ${c === now ? 'text-[4.5rem]' : 'text-[3rem]'}`}>{c}</div>
                       <ChordDiagram chord={c} width={c === now ? 230 : 170} name={false} />
                     </div>
                   ))}
@@ -204,7 +204,7 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
             )}
             {phase === 'done' && outcome && (
               <>
-                <div className="os-pop font-os-serif text-[7rem] font-semibold leading-none tabular-nums">{outcome.count}</div>
+                <div className="os-pop os-title text-[7rem] font-semibold leading-none tabular-nums">{outcome.count}</div>
                 <div className="text-[1.6rem] font-medium">
                   {outcome.best ? `A new best, up from ${outcome.before}!` : outcome.before > 0 ? `Your best is ${Math.max(outcome.before, outcome.count)}.` : 'Your first score. Beat it another day.'}
                 </div>
@@ -401,7 +401,7 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
     return (
       <Frame title="Strumming" onClose={onClose}>
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
-          <h2 className="os-fade-up font-os-serif text-[3.2rem] leading-tight">That is the strumming for today</h2>
+          <h2 className="os-fade-up os-title text-[3.2rem] leading-tight">That is the strumming for today</h2>
           <p className="os-say os-fade-up max-w-2xl">A few minutes with the click, most days, is what makes a strumming hand steady. It keeps settling after you stop.</p>
         </div>
         <ActionBar
@@ -553,7 +553,7 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
             <div className="os-pop flex h-20 w-20 items-center justify-center rounded-full bg-os-ok text-white">
               <Icon.Check size={44} />
             </div>
-            <h2 className="font-os-serif text-[3.2rem]">{chord ? 'All checked' : 'Nothing to check yet'}</h2>
+            <h2 className="os-title text-[3.2rem]">{chord ? 'All checked' : 'Nothing to check yet'}</h2>
             <p className="os-say max-w-xl">Each chord comes back on a schedule that stretches as you get it right.</p>
           </div>
           <ActionBar primary={{ label: 'Done', onClick: onClose, auto: 8 }} />
@@ -565,7 +565,7 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
             tone={note ? (note === 'Quick and clean.' || note === 'Right.' || note === 'Got it.' ? 'ok' : 'hint') : undefined}
           />
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-            <div className="font-os-serif text-[8rem] font-semibold leading-none">{chord}</div>
+            <div className="os-title text-[8rem] font-semibold leading-none">{chord}</div>
             {sayChord(chord) !== chord && <div className="text-[1.6rem] text-os-muted">{sayChord(chord)}</div>}
             {shown && <ChordDiagram chord={chord} width={240} name={false} />}
           </div>
@@ -692,7 +692,7 @@ function EarDrill({ onClose }: { onClose: () => void }) {
       {finished ? (
         <>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
-            <h2 className="font-os-serif text-[4rem]">
+            <h2 className="os-title text-[4rem]">
               {right} of {questions.length}
             </h2>
             <p className="os-say max-w-xl">Your ear grows with every session, the same way your fingers do.</p>

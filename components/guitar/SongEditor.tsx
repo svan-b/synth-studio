@@ -143,7 +143,7 @@ function CannotChange({ song, onClose }: { song: Song; onClose: (savedId?: strin
         <IconButton label="Close" onClick={() => onClose()} className="h-14 w-14">
           <Icon.Close size={26} />
         </IconButton>
-        <div className="min-w-0 flex-1 truncate font-os-serif text-[1.5rem]">{song.title}</div>
+        <div className="min-w-0 flex-1 truncate os-title text-[1.5rem]">{song.title}</div>
       </header>
       <div className="os-scroll min-h-0 flex-1">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-6 pb-16 pt-2">
@@ -391,7 +391,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
         <IconButton label="Close" onClick={leave} className="h-14 w-14">
           <Icon.Close size={26} />
         </IconButton>
-        <div className="min-w-0 flex-1 truncate font-os-serif text-[1.5rem]">{existing ? 'Change this song' : draft.kind === 'melody' ? 'A tune of your own' : 'A song of your own'}</div>
+        <div className="min-w-0 flex-1 truncate os-title text-[1.5rem]">{existing ? 'Change this song' : draft.kind === 'melody' ? 'A tune of your own' : 'A song of your own'}</div>
         <Button variant="soft" size="sm" onClick={hear} icon={hearing ? <Icon.Stop size={18} /> : <Icon.Ear size={18} />}>
           {hearing ? 'Stop' : 'Hear it'}
         </Button>
@@ -449,7 +449,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
           {draft.kind === 'strum' ? (
             <>
               <Card className="p-6">
-                <h2 className="font-os-serif text-[1.6rem]">The chords, bar by bar</h2>
+                <h2 className="os-title text-[1.6rem]">The chords, bar by bar</h2>
                 <p className="mt-1 text-[1.05rem] text-os-muted">Tap a chord to write it into the bar that is marked. The mark then moves to the next bar.</p>
                 <div className="mt-4 space-y-3">
                   {Array.from({ length: rows }, (_, r) => {
@@ -476,7 +476,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
                                   {i + 1}
                                   {draft.parts[i] ? `, ${draft.parts[i]}` : ''}
                                 </span>
-                                <span className="mt-5 block truncate font-os-serif text-[1.7rem] font-semibold leading-none">{b.filter((x) => x !== '.' && x !== '').join('  ') || '.'}</span>
+                                <span className="mt-5 block truncate os-title text-[1.7rem] font-semibold leading-none">{b.filter((x) => x !== '.' && x !== '').join('  ') || '.'}</span>
                               </button>
                             );
                           })}
@@ -549,7 +549,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
                       <button
                         key={c}
                         onClick={() => putChord(c)}
-                        className={`h-14 min-w-[4rem] rounded-2xl px-4 font-os-serif text-[1.35rem] font-semibold ${c === chordHere ? 'bg-os-ink text-os-bg' : i < known.length ? 'bg-os-raised text-os-ink' : 'border border-os-line bg-os-bg text-os-muted'}`}
+                        className={`h-14 min-w-[4rem] rounded-2xl px-4 os-title text-[1.35rem] font-semibold ${c === chordHere ? 'bg-os-ink text-os-bg' : i < known.length ? 'bg-os-raised text-os-ink' : 'border border-os-line bg-os-bg text-os-muted'}`}
                       >
                         {c}
                       </button>
@@ -583,7 +583,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
               </Card>
 
               <Card className="p-6">
-                <h2 className="font-os-serif text-[1.6rem]">The strum</h2>
+                <h2 className="os-title text-[1.6rem]">The strum</h2>
                 <div className="mt-3 flex flex-wrap items-center gap-6">
                   <div className="flex flex-col gap-2">
                     {strums.map((s) => (
@@ -598,7 +598,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
             </>
           ) : (
             <Card className="p-6">
-              <h2 className="font-os-serif text-[1.6rem]">The tune, note by note</h2>
+              <h2 className="os-title text-[1.6rem]">The tune, note by note</h2>
               <p className="mt-1 text-[1.05rem] text-os-muted">Choose the string and how long the note lasts, then tap its fret. It is written as tab, the way guitar songbooks print it.</p>
               <div className="mt-4 min-h-[9rem] rounded-2xl bg-os-bg p-3">{tuneScore ? <TabView score={tuneScore} fingers={false} compact /> : <div className="flex h-[8rem] items-center justify-center text-os-faint">The tune will appear here.</div>}</div>
               <div className="mt-2 text-[1.05rem] text-os-muted">

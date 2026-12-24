@@ -60,7 +60,6 @@ const config: Config = {
         label: ['"Arial Narrow"', 'Arial', 'sans-serif'],
         'mc-serif': ['ui-serif', '"New York"', '"Iowan Old Style"', '"Palatino Linotype"', 'Palatino', 'Georgia', 'serif'],
         'mc-sans': ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', 'system-ui', '"Segoe UI"', 'Roboto', 'sans-serif'],
-        'os-serif': ['ui-serif', '"New York"', '"Iowan Old Style"', '"Palatino Linotype"', 'Palatino', 'Georgia', 'serif'],
       },
     },
   },

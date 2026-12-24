@@ -44,7 +44,7 @@ export function ChordSheet({ chord, variant, onClose }: { chord: string; variant
   return (
     <Sheet open onClose={onClose} title={`${sayChord(chord)}`} wide>
       <div className="flex flex-col items-center gap-5 py-2">
-        <LiveChord chord={chord} variant={variant} width={260} well onNote={setNote} heading={<div className="font-os-serif text-[4rem] font-semibold leading-none">{chord}</div>} />
+        <LiveChord chord={chord} variant={variant} width={260} well onNote={setNote} heading={<div className="os-title text-[4rem] font-semibold leading-none">{chord}</div>} />
         <Prose text={note ?? (small ? `This is the small ${sayChord(chord)}. The finger you put down now is one the full chord keeps.` : '')} className="max-w-xl text-center text-[1.15rem] text-os-muted" />
         {!variant && hasChoice(chord) && (
           <div className="flex flex-col items-center gap-2">

@@ -77,7 +77,7 @@ export function ChartView({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const fit = () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setCols(el.clientWidth / rem < perRow * 6.6 ? Math.max(1, Math.round(perRow / 2)) : perRow);
+      setCols(el.clientWidth / rem < perRow * 6 ? Math.max(1, Math.round(perRow / 2)) : perRow);
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -134,7 +134,7 @@ export function ChartView({
                 return (
                   <span
                     key={i}
-                    className="absolute font-os-serif font-semibold leading-none"
+                    className="absolute os-title leading-none"
                     style={{ fontSize: `${size}rem`, left: `max(calc(${(c.at / beats) * 88}% + 0.75rem), calc(0.75rem + ${after.toFixed(2)}em))` }}
                   >
                     {c.symbol}
@@ -203,7 +203,7 @@ export function WordsView({ lyrics, measure = null, score, beat = null }: { lyri
                 return words.map((w, j) => (
                   <span key={`${k}-${j}`} className="inline-flex flex-col">
                     {j === 0 && p.chord !== null && (
-                      <span className={`font-os-serif font-bold ${now ? 'h-10 text-[1.75rem] leading-10' : 'h-8 text-[1.4rem] leading-8'}`}>
+                      <span className={`os-title font-bold ${now ? 'h-10 text-[1.75rem] leading-10' : 'h-8 text-[1.4rem] leading-8'}`}>
                         <span className={`mr-2 rounded-lg px-1.5 ${isLive ? 'bg-os-ink text-os-bg' : 'text-os-accent'}`}>{p.chord}</span>
                       </span>
                     )}

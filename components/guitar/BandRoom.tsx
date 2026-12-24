@@ -29,7 +29,7 @@
  * being called up again, and a set is how a player uses songs.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { instrument } from '@/lib/guitar/audio/instrument';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
@@ -44,7 +44,9 @@ import { useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks'
 import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
-import { ActionBar, StageMessage, useFocus } from './Stage';
+import { Players, useStage } from './Players';
+import { SleeveArt } from './Sleeve';
+import { ActionBar, StageMessage, useFocus, useSpoken } from './Stage';
 import { BarSheet, ChartTools, useTape } from './Tape';
 import { Button, Icon, IconButton, Sheet } from './ui';
 
@@ -70,6 +72,21 @@ function strumSaid(next: BandPlace, now: BandPlace, plain: boolean): string {
     return next.way === 'bar' ? 'Next, one strum a bar, with the rest of the bar to change chord in. Keeping going is the thing, and you did.' : 'Next, one plain strum on each beat, so there is less to think about. Keeping going is the thing, and you did.';
   const slower = next.pct < now.pct ? ', a little slower' : '';
   return next.way === 'song' && !plain ? `Twice through, and it felt good. Next, the song's own strum${slower}.` : `Good. You are ready for more of it. Next, one strum on every beat${slower}.`;
+}
+
+/** A song that is theirs from now on: its sleeve is printed in front of them, and it goes on the shelf. */
+function Yours({ songId }: { songId: string }) {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center gap-12 px-8 portrait:flex-col portrait:gap-8">
+      <div className="aspect-square h-[min(23rem,46vh)] overflow-hidden rounded-[1.6rem] shadow-2xl">
+        <SleeveArt song={songId} print />
+      </div>
+      <div className="max-w-md portrait:text-center">
+        <h2 className="os-poster os-fade-up text-[4.6rem]">It is yours</h2>
+        <p className="os-fade-up mt-4 text-[1.4rem] leading-snug text-os-muted">You can play {getSong(songId).title} with a band. It is on your set list from today.</p>
+      </div>
+    </div>
+  );
 }
 
 /** Where a song comes in a set, and the one after it. */
@@ -101,6 +118,7 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   const over = useGuitar((s) => s.settings.overRecord === true);
   const hands = useGuitar((s) => s.hands);
   const setSettings = useGuitar((s) => s.setSettings);
+  const lights = useStage(songId);
   const recordPlay = useGuitar((s) => s.recordPlay);
   const logPractice = useGuitar((s) => s.logPractice);
   const pattern = useGuitar((s) => s.lessons['the-pattern']?.done === true);
@@ -177,7 +195,7 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
       const joined = !before && whole && felt === 'good' && way !== 'bar' && pct >= BAND_SOLID;
       if (joined) instrument.chime();
       const text = joined
-        ? 'This one is yours now. It is on your set list.'
+        ? 'This one is yours now.'
         : next.way !== way
           ? strumSaid(next, { way, pct }, plain)
           : felt === 'good'
@@ -220,6 +238,18 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
     onNext?.();
   }, [onNext, pct, recordPlay, said, songId, way, whole]);
 
+  // What to do, in a line or two.
+  const brief = onTape
+    ? tape.state === 'missing'
+      ? 'The recording is not on this iPad. Choose the file again, or play it with the band.'
+      : `${bandWords(way, plain)} If you lose your place, come back in at the next bar. If a chord sounds wrong, touch its bar to change it.`
+    : strummed
+      ? `${bandWords(way, plain)} If you lose your place, come back in at the next bar. The band will not stop.`
+      : tune
+        ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
+        : 'The band plays the chords. Strum along, or pick over them.';
+  useSpoken(stage === 'ready' ? `${part ? `${part.name}, with` : 'Play along with'} the ${onTape ? 'record' : 'band'}. ${brief}` : null);
+
   // The band stops when the screen is left.
   useEffect(() => () => instrument.stop(), []);
   // And when the iPad is put away, or another app comes up: the band waits at Start, and does not burst back in mid bar.
@@ -238,31 +268,36 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
       .catch(() => undefined);
   }, []);
 
-  const head = (
-    <header className="flex h-16 shrink-0 items-center gap-2 px-3">
+  /** The top of the stage: what is on, and the band. Whatever there is to say stands with the title, so the band keeps its place through it all. */
+  const head = (message?: ReactNode) => (
+    <header className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 px-3 pt-2">
       <IconButton label="Close" onClick={finish} className="h-14 w-14">
         <Icon.Close size={26} />
       </IconButton>
-      <div className={`min-w-0 flex-1 transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>
-        <div className="truncate font-os-serif text-[1.5rem] leading-tight">{song.title}</div>
-        <div className="truncate text-[14px] text-os-muted">{inSetAt ? `Your set, song ${inSetAt.at + 1} of ${inSetAt.of}` : byLine(song)}</div>
-      </div>
-      <div className={`mr-3 text-right transition-opacity duration-300 ${away ? 'opacity-0' : ''}`}>
-        <div className="font-os-serif text-[1.5rem] font-semibold leading-none tabular-nums">{pct} percent</div>
-        <div className="text-[14px] text-os-muted">
-          {strummed ? `${strumName(way, plain)}, ` : ''}
-          {bpm} beats a minute
+      <div className={`min-w-0 pt-2.5 transition-opacity duration-500 portrait:col-span-2 ${away ? 'opacity-45' : ''}`}>
+        <div className="truncate os-poster pb-1 text-[2.7rem]">{song.title}</div>
+        <div className="truncate text-[1.05rem] text-os-muted">
+          <span className="font-semibold tabular-nums text-os-ink">{pct} percent</span>
+          {strummed ? `, ${strumName(way, plain)}` : `, ${bpm} beats a minute`}
+          <span className="mx-2.5 text-os-faint">|</span>
+          {inSetAt ? `Your set, song ${inSetAt.at + 1} of ${inSetAt.of}` : byLine(song)}
         </div>
+      </div>
+      <div className="min-w-0 pt-2 landscape:col-start-2 landscape:row-start-2 portrait:col-span-2">{message}</div>
+      <div className="self-end pr-5 landscape:col-start-3 landscape:row-span-2 landscape:row-start-1 portrait:pr-3">
+        <Players songId={songId} playing={stage === 'playing'} record={onTape} tune={sung && Boolean(melody)} day={lights === null} className="h-[9.6rem] w-auto" />
       </div>
     </header>
   );
+  // The lights go down for the band, unless the learner has asked for a light page.
+  const room = `absolute inset-0 z-40 flex flex-col os-safe-top os-safe-bottom ${lights?.className ?? 'bg-os-bg'}`;
 
   if (stage === 'timeup') {
     return (
-      <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
-        {head}
+      <div className={room} style={lights?.style}>
+        {head()}
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
-          <h2 className="os-fade-up font-os-serif text-[3.4rem] leading-tight">A good place to stop</h2>
+          <h2 className="os-fade-up os-title text-[3.4rem] leading-tight">A good place to stop</h2>
           <p className="os-say os-fade-up max-w-2xl">That is the time set aside for this song today. It will be there tomorrow, and a night of sleep helps it along.</p>
         </div>
         <ActionBar again={{ label: 'Keep going', onClick: start }} primary={{ label: 'Finish', onClick: onClose, auto: 10 }} />
@@ -271,16 +306,22 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   }
 
   return (
-    <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
-      {head}
+    <div className={room} style={lights?.style}>
       {stage === 'after' ? (
         <>
-          <StageMessage
-            text={said ? said.text : 'How did that feel?'}
-            sub={!said || !inSetAt ? null : inSetAt.next ? `Next in your set, ${getSong(inSetAt.next).title}.` : `That was your set. ${COUNT[inSetAt.of] ?? `${inSetAt.of} songs`}, one after another.`}
-            tone={said ? (said.felt === 'rough' ? 'hint' : 'ok') : undefined}
-          />
-          <div className="flex min-h-0 flex-1 items-center justify-center gap-5 px-8">
+          {head(
+            <div className="-mx-7 portrait:-ml-3">
+            <StageMessage
+              text={said ? said.text : 'How did that feel?'}
+              sub={!said || !inSetAt ? null : inSetAt.next ? `Next in your set, ${getSong(inSetAt.next).title}.` : `That was your set. ${COUNT[inSetAt.of] ?? `${inSetAt.of} songs`}, one after another.`}
+              tone={said ? (said.felt === 'rough' ? 'hint' : 'ok') : undefined}
+            />
+            </div>,
+          )}
+          {said?.joined ? (
+            <Yours songId={songId} />
+          ) : (
+          <div className="flex min-h-0 flex-1 items-center justify-center gap-5 px-8 portrait:flex-col">
             {FELT.map((f) => (
               <button
                 key={f.value}
@@ -295,6 +336,7 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
               </button>
             ))}
           </div>
+          )}
           {inSetAt ? (
             <ActionBar
               again={{ label: 'Again', onClick: again }}
@@ -320,22 +362,12 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
         </>
       ) : (
         <>
-          <StageMessage
-            text={`${part ? `${part.name}, with` : 'Play along with'} the ${onTape ? 'record' : 'band'}.`}
-            sub={
-              stage === 'ready'
-                ? onTape
-                  ? tape.state === 'missing'
-                    ? 'The recording is not on this iPad. Choose the file again, or play it with the band.'
-                    : `${bandWords(way, plain)} If you lose your place, come back in at the next bar. If a chord sounds wrong, touch its bar to change it.`
-                  : strummed
-                  ? `${bandWords(way, plain)} If you lose your place, come back in at the next bar. The band will not stop.`
-                  : tune
-                    ? 'The band plays the chords under you. Pick the tune, and if you lose your place, come back in at the next bar.'
-                    : 'The band plays the chords. Strum along, or pick over them.'
-                : null
-            }
-          />
+          {head(
+            // While the band plays there is nothing to read here. The band itself is what there is to see.
+            <div className={`text-[1.25rem] leading-snug transition-opacity duration-500 portrait:pl-4 ${away ? 'opacity-0' : ''}`} aria-live="polite">
+              {brief}
+            </div>,
+          )}
           <div className="min-h-0 flex-1">
             <PlaySurface
               score={score}

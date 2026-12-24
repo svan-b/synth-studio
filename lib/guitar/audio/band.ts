@@ -29,7 +29,7 @@
 import { chordPitchClasses, parseChord, type Quality } from '../music/chords';
 import type { Score } from '../music/score';
 import { isCompound, measureBeats, pitchClass, pulseBeats, pulsesPerMeasure, type TimeSig } from '../music/theory';
-import { clamp, mulberry32 } from '../util/emitter';
+import { Emitter, clamp, mulberry32 } from '../util/emitter';
 import { guitar } from './engine';
 import { bassFor, layerFor, loadKit, type Kit } from './kit';
 import { Biquad, pluck } from './synth';
@@ -1394,6 +1394,7 @@ class BandPlayer {
       this.tuneNote = ring;
     }
     source.start(t);
+    bandBus.emit({ voice, when: t, velocity: v, midi });
     if (pitched && seconds !== undefined && Number.isFinite(seconds)) {
       const hold = Math.max(0.04, seconds);
       if (hold < buf.duration / speed - 0.15) {
@@ -1456,6 +1457,17 @@ class BandPlayer {
     }, 400);
   }
 }
+
+/** A sound of the band on its way, for whatever draws the band to move with it. */
+export interface BandPulse {
+  voice: BandVoice | 'guitar';
+  /** On the sound engine's clock. It may be a moment ahead. */
+  when: number;
+  velocity: number;
+  midi?: number;
+}
+
+export const bandBus = new Emitter<BandPulse>();
 
 const player = new BandPlayer();
 

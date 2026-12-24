@@ -184,7 +184,7 @@ export default function BringSong({ onClose, onKept }: { onClose: () => void; on
       <IconButton label="Close" onClick={onClose} className="h-14 w-14">
         <Icon.Close size={26} />
       </IconButton>
-      <div className="min-w-0 flex-1 truncate font-os-serif text-[1.5rem]">{text}</div>
+      <div className="min-w-0 flex-1 truncate os-title text-[1.5rem]">{text}</div>
     </header>
   );
 
@@ -196,7 +196,7 @@ export default function BringSong({ onClose, onKept }: { onClose: () => void; on
           <div className="os-scroll min-h-0 flex-1">
             <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center gap-8 px-8 pb-10">
               <div className="text-center">
-                <h1 className="font-os-serif text-[3.2rem] leading-[1.1]">Any song you love</h1>
+                <h1 className="os-title text-[3.2rem] leading-[1.1]">Any song you love</h1>
                 <p className="os-say mx-auto mt-3 max-w-3xl">The iPad listens to it once, finds the beat and the chords, and writes it out for your hands. Then you play along with the record, as slowly as you like.</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -237,7 +237,7 @@ export default function BringSong({ onClose, onKept }: { onClose: () => void; on
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-9 px-8 text-center">
             <PrintedSleeve id={id.current} done={done} className="w-[17rem]" />
             <div>
-              <h2 className="font-os-serif text-[2.8rem] leading-tight">{WORK.find((w) => done < w.until)?.text ?? WORK[WORK.length - 1].text}</h2>
+              <h2 className="os-title text-[2.8rem] leading-tight">{WORK.find((w) => done < w.until)?.text ?? WORK[WORK.length - 1].text}</h2>
               <p className="os-say mt-2">This takes a moment. Tune up while you wait.</p>
             </div>
           </div>
@@ -248,7 +248,7 @@ export default function BringSong({ onClose, onKept }: { onClose: () => void; on
         <>
           {head('Bring a song')}
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
-            <h2 className="font-os-serif text-[2.8rem] leading-tight">Not this time</h2>
+            <h2 className="os-title text-[2.8rem] leading-tight">Not this time</h2>
             <p className="os-say max-w-2xl">{problem}</p>
           </div>
           <ActionBar extras={[{ label: 'Close', onClick: onClose }]} primary={{ label: 'Try again', onClick: () => setStage(fromRoom.current ? 'room' : 'choose') }} />
@@ -328,7 +328,7 @@ function Room({ going, onBegin, onBack, onAgain, onOver, head }: { going: boolea
           <Disc spinning={going} />
         </div>
         <div>
-          <h2 className="font-os-serif text-[2.9rem] leading-tight">{going ? `Listening, ${clock(seconds)}` : 'Get the song ready'}</h2>
+          <h2 className="os-title text-[2.9rem] leading-tight">{going ? `Listening, ${clock(seconds)}` : 'Get the song ready'}</h2>
           <p className="os-say mx-auto mt-2 max-w-2xl">
             {going
               ? faint

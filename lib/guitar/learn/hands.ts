@@ -24,7 +24,12 @@ export interface ChangeTime {
   n: number;
   /** The day it was last heard. */
   on: string;
+  /** The first time it was ever heard, and then where it stood at the end of each day, oldest first, to show how far these hands have come. */
+  h?: Array<[string, number]>;
 }
+
+/** Days kept for each change. The first is kept for good, since that is the one to look back at. */
+const KEPT_DAYS = 40;
 
 /** By pair of chords, the same whichever way round. */
 export type HandLog = Record<string, ChangeTime>;
@@ -84,7 +89,36 @@ export function changeSeconds(log: HandLog, from: string, to: string): number {
 
 function put(log: HandLog, key: string, s: number, n: number, day: string): HandLog {
   const before = log[key];
-  return { ...log, [key]: { s: Math.round(Math.min(LONGEST, Math.max(QUICKEST, s)) * 100) / 100, n: Math.min(9999, (before?.n ?? 0) + n), on: day } };
+  const now = Math.round(Math.min(LONGEST, Math.max(QUICKEST, s)) * 100) / 100;
+  // The very first time heard is the start of the line, so the first day keeps it and adds where it ended.
+  const past = before?.h ?? (before ? [[before.on, before.s] as [string, number]] : []);
+  const rest = past.length > 1 && past[past.length - 1][0] === day ? past.slice(0, -1) : past;
+  const h = [...rest, [day, now] as [string, number]];
+  return { ...log, [key]: { s: now, n: Math.min(9999, (before?.n ?? 0) + n), on: day, h: h.length > KEPT_DAYS ? [h[0], ...h.slice(-(KEPT_DAYS - 1))] : h } };
+}
+
+/** How far one change has come. */
+export interface Quicker {
+  from: string;
+  to: string;
+  small: [boolean, boolean];
+  /** Seconds, the first time and now. */
+  was: number;
+  now: number;
+  line: Array<[string, number]>;
+}
+
+/** The changes that have become quicker, the ones that came furthest first. */
+export function quicker(log: HandLog): Quicker[] {
+  return Object.keys(log)
+    .flatMap((key) => {
+      const { s, h } = log[key];
+      if (!h || h.length < 2) return [];
+      const { chords, small } = pairOf(key);
+      const was = h[0][1];
+      return was - s >= 0.2 ? [{ from: chords[0], to: chords[1], small, was, now: s, line: h }] : [];
+    })
+    .sort((a, b) => b.was / b.now - a.was / a.now);
 }
 
 function byPair<T extends { from: string; to: string }>(list: T[]): Map<string, T[]> {

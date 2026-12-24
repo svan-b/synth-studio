@@ -67,7 +67,7 @@ export default function PrivacyPage() {
       <main className="os-scroll h-full">
         <article className="mx-auto w-full max-w-2xl px-6 py-12">
           <p className="text-[0.95rem] font-semibold uppercase tracking-widest text-os-muted">Fretward</p>
-          <h1 className="mb-6 mt-1 font-os-serif text-5xl">Privacy</h1>
+          <h1 className="mb-6 mt-1 os-title text-5xl">Privacy</h1>
           <p className="text-[1rem] text-os-muted">Last changed {UPDATED}</p>
           <p className="mt-3 text-[1.25rem] leading-relaxed text-os-ink">
             Fretward collects nothing about you. It has no accounts, no advertising, no analytics and no tracking, and the iPad app does not connect to the internet.
@@ -75,7 +75,7 @@ export default function PrivacyPage() {
           <div className="mt-6 space-y-6">
             {SECTIONS.map((s) => (
               <section key={s.heading}>
-                <h2 className="font-os-serif text-2xl">{s.heading}</h2>
+                <h2 className="os-title text-2xl">{s.heading}</h2>
                 <p className="mt-2 text-[1.05rem] leading-relaxed text-os-ink">{s.text}</p>
               </section>
             ))}

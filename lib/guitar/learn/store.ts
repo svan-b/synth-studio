@@ -38,6 +38,8 @@ export interface Profile {
   guitarOut: boolean;
   /** The decade the learner was twenty in, as its first year, when they have said. Songs from those years are put first. */
   twentyIn?: number;
+  /** False until they have been asked when and for how long they mean to play, which is after the first session. Left out for anyone who was asked before that. */
+  planAsked?: boolean;
   /** Until this day, as YYYY-MM-DD, Today does not offer songs to choose from: the learner said not now. */
   songOfferFrom?: string;
 }
