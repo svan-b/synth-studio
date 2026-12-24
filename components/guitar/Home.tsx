@@ -119,7 +119,7 @@ export function TodayScreen({ onStart, onGo }: { onStart: (a: Activity) => void;
   const offerLesson = upNext !== undefined && day.held !== null && !firstTime;
   const tonight = !doneToday && plan.some((b) => b.kind === 'concert');
   // A day with no time in it still has five minutes, and five minutes are worth having.
-  const inBrief = !doneToday && !resume && !firstTime && !tonight && toGo > SHORT_SESSION + 1 && quick.blocks.length > 0;
+  const inBrief = !doneToday && !resume && !firstTime && !tonight && profile.minutes > SHORT_SESSION && toGo > SHORT_SESSION + 1 && quick.blocks.length > 0;
   const session: Activity = resume ? { kind: 'session', blocks: resume.blocks, from: resume.index, opened: resume.opened } : { kind: 'session', blocks: plan };
 
   const songId = headline(plan, nextPart);
