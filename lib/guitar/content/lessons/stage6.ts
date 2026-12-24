@@ -145,14 +145,19 @@ export const STAGE6: Lesson[] = [
         title: 'Finding a song\'s chords',
         text: 'Hum the song and find its last note on the guitar. That is usually the home chord. Then try the four and five chords where the tune seems to move away, and listen for which one fits. It is slow at first, and it is one of the most rewarding things a guitar can do.',
       },
+      {
+        kind: 'band',
+        text: 'One, four and five at work. **Michael, Row the Boat** is in G, so listen for D7 leaning, and for G when it comes home.',
+        music: { song: 'michael-row' },
+      },
     ],
   },
   {
     id: 'your-song',
     stage: 6,
     title: 'A song of your own',
-    summary: 'Pick four chords, a pattern, and make something up.',
-    minutes: 8,
+    summary: 'Pick four chords, a pattern, and a band to try them on.',
+    minutes: 10,
     steps: [
       {
         kind: 'say',
@@ -169,9 +174,14 @@ export const STAGE6: Lesson[] = [
         tempoPct: 90,
       },
       {
+        kind: 'jam',
+        text: 'Now yours. Go round three or four chords of your own, an even count on each. Once a band has heard them twice, it joins in.',
+        after: 'That was a song beginning. Hum something over it tomorrow, and it may have words by the weekend.',
+      },
+      {
         kind: 'say',
-        title: 'Keep going',
-        text: 'You have come all the way through the course. From here, the best teacher is the music you love. Keep your songs in your fingers, add new ones, and play for the people around you.',
+        title: 'Four roads from here',
+        text: 'You have finished the course that every player starts with. You can keep time, change chords, play a tune and pick one out. That is a guitarist.\n\nFrom here there are **four roads**, and you can take them in any order. One is the sound of the records you grew up with. One is taking a solo. One is a guitar on its own, with nobody else in the room. And one goes up the neck.',
       },
     ],
   },

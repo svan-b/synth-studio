@@ -83,7 +83,7 @@ const UP_THE_NECK = 'fifth-fret';
 /** Bars after which it has been a jam. */
 const REAL_JAM = 8;
 
-export default function JamRoom({ start, onClose }: { start: JamStart; onClose: () => void }) {
+export default function JamRoom({ start, inLesson = false, onClose }: { start: JamStart; /** Opened from a lesson, which counts the minutes itself. */ inLesson?: boolean; onClose: () => void }) {
   const song = useMemo(() => (hasSong(start) ? getSong(start) : null), [start]);
   const written = useMemo(() => (song ? roundOfSong(song) : null), [song]);
   const [phase, setPhase] = useState<Phase>(written ? 'ready' : start === 'choose' ? 'choose' : 'listen');
@@ -110,7 +110,9 @@ export default function JamRoom({ start, onClose }: { start: JamStart; onClose: 
   const logPractice = useGuitar((s) => s.logPractice);
   useShapes();
   useWakeLock(true);
-  usePracticeTimer((seconds, first) => logPractice(seconds, 0, first ? 1 : 0));
+  usePracticeTimer((seconds, first) => {
+    if (!inLesson) logPractice(seconds, 0, first ? 1 : 0);
+  });
   const { status, start: openMic, ask } = useListening(phase === 'listen' || phase === 'ready' || phase === 'after');
 
   // Every jam has a look of its own, dealt out from its chords.

@@ -20,6 +20,7 @@ import { HandChanges, changeAdvice } from './Hand';
 import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
+import JamRoom from './JamRoom';
 import { Players, stageFor, useStage } from './Players';
 import { soloLook, SoloStep } from './Solo';
 import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
@@ -51,8 +52,11 @@ function Why({ text }: { text: string }) {
   );
 }
 
+/** What the Jam looks like before there is one. */
+const JAM_LOOK = 'open-road';
+
 /** The kinds of step that are played, not read or heard. A lesson counts as taken when at least one of them was played through. */
-const PLAYING = new Set(['play', 'band', 'solo', 'strings', 'find', 'echo', 'changes']);
+const PLAYING = new Set(['play', 'band', 'solo', 'jam', 'strings', 'find', 'echo', 'changes']);
 
 /** Start listening, when the browser needs a tap for it. Inside the iPad app it starts by itself. */
 function MicStart({ start }: { start: () => void }) {
@@ -425,6 +429,26 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
           primary={stage === 'ready' ? { label: 'Start', onClick: start, icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' } : { label: 'Continue', onClick: onNext, auto: 7 }}
         />
       )}
+    </div>
+  );
+}
+
+/** The way into the Jam from a lesson, and back out of it. The room itself opens over the whole lesson. */
+function JamStep({ step, been, onOpen, onNext }: { step: StepOf<'jam'>; been: boolean; onOpen: () => void; onNext: () => void }) {
+  const back = useBack();
+  const lit = useStage() !== null;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <StageMessage text={been ? (step.after ?? 'That was you, with a band.') : step.text} tone={been ? 'ok' : undefined} />
+      <div className="flex min-h-0 flex-1 items-center justify-center px-7">
+        <Players songId={JAM_LOOK} playing={false} day={!lit} className="max-h-full w-full max-w-[38rem]" />
+      </div>
+      <ActionBar
+        back={back}
+        again={been ? { label: 'Another', onClick: onOpen } : null}
+        skip={been ? null : { label: 'Skip', onClick: onNext }}
+        primary={been ? { label: 'Continue', onClick: onNext } : { label: 'Open the Jam', onClick: onOpen, icon: <Icon.Play size={22} /> }}
+      />
     </div>
   );
 }
@@ -913,8 +937,21 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
       setPaused(true);
     }
   }, [addCards, completeLesson, goTo, index, lesson, lessonId, minutes]);
+  const [jam, setJam] = useState<{ step: number; open: boolean } | null>(null);
   const known = progress?.skipped === true;
   const back = useMemo(() => (index > 0 && !finished ? () => goTo(index - 1) : null), [finished, goTo, index]);
+
+  if (jam?.open)
+    return (
+      <JamRoom
+        start="listen"
+        inLesson
+        onClose={() => {
+          setJam({ step: index, open: false });
+          onPass();
+        }}
+      />
+    );
 
   let body: JSX.Element;
   if (paused) {
@@ -974,6 +1011,9 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
       case 'solo':
         body = <SoloStep key={index} step={step} back={back} onNext={next} onPass={onPass} />;
         break;
+      case 'jam':
+        body = <JamStep key={index} step={step} been={jam?.step === index} onOpen={() => setJam({ step: index, open: true })} onNext={next} />;
+        break;
       case 'strings':
         body = <StringsStep key={index} step={step} onNext={next} onPass={onPass} />;
         break;
@@ -993,7 +1033,7 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
   }
 
   // Where the band plays, the lights go down, in the colours of its song.
-  const lights = finished || paused || !lit ? null : step.kind === 'band' ? stageFor(step.music.song) : step.kind === 'solo' ? stageFor(soloLook(step.round)) : null;
+  const lights = finished || paused || !lit ? null : step.kind === 'band' ? stageFor(step.music.song) : step.kind === 'solo' ? stageFor(soloLook(step.round)) : step.kind === 'jam' ? stageFor(JAM_LOOK) : null;
 
   return (
     <div className={`absolute inset-0 z-40 flex flex-col os-safe-top os-safe-bottom ${lights?.className ?? 'bg-os-bg'}`} style={lights?.style}>

@@ -47,6 +47,11 @@ export const STAGE5: Lesson[] = [
         music: { song: 'evening-song-picked' },
         display: 'tab',
       },
+      {
+        kind: 'band',
+        text: 'Now **Evening Song** with the band behind your picking. Keep the thumb steady, and let the fingers fall in.',
+        music: { song: 'evening-song-picked' },
+      },
     ],
   },
   {
@@ -102,6 +107,12 @@ export const STAGE5: Lesson[] = [
         display: 'tab',
         hints: 'delay',
       },
+      {
+        kind: 'band',
+        text: 'And the whole of it with the band, slow and rolling.',
+        music: { song: 'rising-sun' },
+        tempoPct: 70,
+      },
     ],
   },
   {
@@ -137,6 +148,19 @@ export const STAGE5: Lesson[] = [
         music: { song: 'greensleeves', from: 1, to: 9 },
         display: 'tab',
         hints: 'delay',
+      },
+      {
+        kind: 'play',
+        text: 'And the second, which begins the same and finds another way home.',
+        music: { song: 'greensleeves', from: 10, to: 16 },
+        display: 'tab',
+        hints: 'delay',
+      },
+      {
+        kind: 'band',
+        text: 'Now the whole tune with the band, four hundred years after it was new.',
+        music: { song: 'greensleeves' },
+        tempoPct: 65,
       },
     ],
   },

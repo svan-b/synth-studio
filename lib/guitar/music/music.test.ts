@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EASY, SHAPES, anchorFingers, chordPitchClasses, easyShape, fingerCount, fingersMoving, fretSpan, hasBookShape, hasShape, parseChord, playedStrings, sayChord, setHeld, shapeFor, shapeMidis, shapesOf } from './chords';
-import { ONE_A_BAR, bassStrings, changeRoom, changeSteps, changeTip, changesIn, isSlurred, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
+import { ONE_A_BAR, bassStrings, changeRoom, changeSteps, changeTip, changesIn, heldAt, isSlurred, liftSteps, makeRoom, movesIn, parseChart, parseScore, sliceScore, strumsIn } from './score';
 import { OPEN_MIDI, firstPosition, nearestString, noteName, parseNote, pitchClass } from './theory';
 
 describe('the guitar', () => {
@@ -168,7 +168,13 @@ describe('chords', () => {
   it('picks bass notes for a boom chick pattern', () => {
     expect(bassStrings(shapeFor('G'), 'G')).toEqual({ root: 6, alt: 4 });
     expect(bassStrings(shapeFor('C'), 'C')).toEqual({ root: 5, alt: 4 });
-    expect(bassStrings(shapeFor('D'), 'D')).toEqual({ root: 4, alt: 3 });
+    // The open A string is no part of a strummed D, and the best second bass note there is for one.
+    expect(bassStrings(shapeFor('D'), 'D')).toEqual({ root: 4, alt: 5 });
+    expect(bassStrings(shapeFor('D7'), 'D7')).toEqual({ root: 4, alt: 5 });
+    // A chord written over another bass note has that one in the bass.
+    expect(bassStrings(shapeFor('G/B'), 'G/B').root).toBe(5);
+    // The small chords have only thin strings, and the lowest of them will do. The bass player has the rest.
+    for (const s of EASY) expect(bassStrings(s, s.chord), s.chord).toEqual({ root: playedStrings(s)[0], alt: playedStrings(s)[1] });
     expect(bassStrings(shapeFor('E'), 'E')).toEqual({ root: 6, alt: 5 });
     expect(bassStrings(shapeFor('A'), 'A')).toEqual({ root: 5, alt: 4 });
   });
@@ -320,6 +326,45 @@ describe('notes the fretting hand sounds, and strums with the strings stopped', 
     expect(wide.steps.map((st) => st.start)).toEqual([0, 1.5, 2, 4, 5.5, 6]);
     expect(wide.moves).toEqual([3]);
     expect(movesIn(one, 0).get(6)).toBe('Em');
+  });
+});
+
+describe('holding a chord while its strings are played', () => {
+  it('picks from the whole chord, also where the learner still strums the small one', () => {
+    const src = { chart: 'G | C', pick: 'p 3 2 3 1 3 2 3' };
+    const usual = parseScore(src);
+    setHeld(() => 'easy');
+    try {
+      const small = parseScore(src);
+      expect(small.steps.map((s) => s.notes[0].place)).toEqual(usual.steps.map((s) => s.notes[0].place));
+      expect(small.steps[0].notes[0].place.string).toBe(6);
+      expect(small.steps[8].notes[0].place.string).toBe(5);
+      // Strummed, it is the chord as they hold it.
+      expect(parseScore({ chart: 'G', strum: 'D.......' }).steps[0].strum?.strings).toEqual([4, 3, 2, 1]);
+    } finally {
+      setHeld(null);
+    }
+  });
+
+  it('says in a line what the hand holds, bar by bar, whatever is plucked', () => {
+    const s = parseScore({ line: '{C} C3q@5 [C]q@3+2+1 E3q@4 [C]q@3+2+1 | {G7} G2q [G7]q@3+2+1 B2h@5 | G2w' });
+    expect(s.kind).toBe('mixed');
+    expect(s.chords.map((c) => [c.symbol, c.measure, c.start, c.beats])).toEqual([
+      ['C', 0, 0, 4],
+      ['G7', 1, 4, 4],
+      ['G7', 2, 8, 4],
+    ]);
+    expect(heldAt(s, 0)).toMatchObject({ now: { symbol: 'C' }, next: { symbol: 'G7' } });
+    expect(heldAt(s, 9)).toMatchObject({ now: { symbol: 'G7', measure: 2 }, next: null });
+    expect(heldAt(sliceScore(s, 1, 2), 0).now?.symbol).toBe('G7');
+    expect(heldAt(parseScore({ line: 'E4w' }), 0)).toEqual({ now: null, next: null });
+  });
+
+  it('brushes only the strings named, which have to be strings of the chord', () => {
+    const s = parseScore({ line: '[C]q@3+2+1 [C]qu@3+2+1 [C]h' });
+    expect(s.steps.map((st) => st.strum?.strings)).toEqual([[3, 2, 1], [1, 2, 3], [5, 4, 3, 2, 1]]);
+    expect(() => parseScore({ line: '[D]w@6+5' })).toThrow('does not sound');
+    expect(() => parseScore({ line: '{C} [G]w' })).toThrow('while C is held');
   });
 });
 

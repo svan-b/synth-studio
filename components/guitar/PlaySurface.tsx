@@ -11,7 +11,7 @@ import { listener } from '@/lib/guitar/input/listen';
 import { clearedBy } from '@/lib/guitar/learn/delay';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { sayChord, shapeFor } from '@/lib/guitar/music/chords';
-import { changeSteps, movesIn, strumsIn, type Score, type Step, type StrumWay } from '@/lib/guitar/music/score';
+import { changeSteps, heldAt, movesIn, strumsIn, type Score, type Step, type StrumWay } from '@/lib/guitar/music/score';
 import { STRING_NAME, noteLetter, pulseBeats, pulsesPerMeasure, sayLetter } from '@/lib/guitar/music/theory';
 import { ChartView, WordsView } from './ChartView';
 import { ChordDiagram, LiveChord, type Sweep } from './ChordDiagram';
@@ -173,6 +173,8 @@ export default function PlaySurface(props: SurfaceProps) {
     return null;
   }, [current, stepNow, steps]);
   const nextChord = nextUp?.chord ?? null;
+  // In picked music, and in a tune played inside a chord, the hand holds a chord while the strings are plucked one by one.
+  const holding = useMemo(() => (display === 'tab' && score.chords.length > 0 ? heldAt(score, stepNow?.start ?? 0) : null), [display, score, stepNow]);
 
   // A strike heard anywhere, to show the app is listening.
   useEffect(() => strikeBus.subscribe(() => setHeard((h) => h + 1)), []);
@@ -684,10 +686,30 @@ export default function PlaySurface(props: SurfaceProps) {
             )}
             {display === 'tab' && (
               <>
-                <div className="min-h-0 flex-1 rounded-3xl bg-os-surface py-2">
-                  <TabView score={score} current={current} marks={marks} hint={showHint ? current : null} />
+                <div className="flex min-h-0 flex-1 gap-5 portrait:flex-col">
+                  {/* The chord to hold, with the string to pluck lit on it, and the one after it. */}
+                  {holding?.now && (
+                    <div className="flex shrink-0 items-start gap-6 landscape:w-[15.5rem] landscape:flex-col landscape:items-center landscape:gap-3">
+                      <div className="flex flex-col items-center">
+                        <div className="os-title text-[3.6rem] leading-none">{holding.now.symbol}</div>
+                        <ChordDiagram shape={holding.now.shape} width={214} name={false} fretNumbers strings={current !== null || mode === 'wait' ? Object.fromEntries((stepNow?.strum ? stepNow.strum.strings : (stepNow?.notes ?? []).map((n) => n.place.string)).map((s) => [s, 'now' as const])) : undefined} />
+                      </div>
+                      {holding.next && (
+                        <div className={`flex items-center gap-3 rounded-[1.25rem] py-1 pl-3 pr-1 transition-colors duration-150 ${holding.next.start - (stepNow?.start ?? 0) <= 1 && current !== null ? 'bg-os-accent/20 ring-4 ring-os-accent' : 'bg-os-surface'}`}>
+                          <div>
+                            <div className="text-[1rem] font-semibold uppercase tracking-widest text-os-muted">Next</div>
+                            <div className="os-title text-[2.2rem] font-semibold leading-tight">{holding.next.symbol}</div>
+                          </div>
+                          <ChordDiagram shape={holding.next.shape} width={104} name={false} letters={false} />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="min-h-0 min-w-0 flex-1 rounded-3xl bg-os-surface py-2">
+                    <TabView score={score} current={current} marks={marks} hint={showHint ? current : null} />
+                  </div>
                 </div>
-                {notesHint && (
+                {notesHint && !holding?.now && (
                   <div className="flex shrink-0 justify-center">
                     <div className="w-full max-w-[420px]">
                       <Neck

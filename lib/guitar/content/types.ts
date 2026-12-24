@@ -196,6 +196,8 @@ export type Step =
       /** What is said when it is over. */
       after?: string;
     }
+  /** The Jam, opened from the lesson: chords of the learner's own, round and round, and a band that joins in behind them. */
+  | { kind: 'jam'; text: string; /** What is said when they come back from it. */ after?: string }
   /** Pick each string of a chord, one at a time, and hear which ones ring. */
   | { kind: 'strings'; text: string; chord: string; variant?: string; why?: string }
   /** Play the strings asked for, by name. */
