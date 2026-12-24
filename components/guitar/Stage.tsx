@@ -116,24 +116,27 @@ function partsOf(line: Spoken): string[] {
  */
 export function useSpoken(line: Spoken, once = false): void {
   const on = useGuitar((s) => s.settings.speak === true);
-  const text = partsOf(line).join('\n');
+  // One string for all of its parts, so that a page drawn again with the same words does not begin them again.
+  // Each part stays whole: a text of two paragraphs is one recording.
+  const words = JSON.stringify(partsOf(line));
   const said = useRef(new Set<string>());
   useEffect(() => {
-    if (!on || !text) {
+    const parts = JSON.parse(words) as string[];
+    if (!on || parts.length === 0) {
       stopSpeaking();
       return;
     }
     // What is being said may finish: the word on a run that has just ended, as the next one waits to begin.
-    if (once && said.current.has(text)) return;
+    if (once && said.current.has(words)) return;
     // A breath, so quick changes of wording are not each begun and cut off.
-    const take = speakSoon(text.split('\n'), 250);
+    const take = speakSoon(parts, 250);
     // Said, unless it is taken back within that breath.
-    const t = setTimeout(() => said.current.add(text), 250);
+    const t = setTimeout(() => said.current.add(words), 250);
     return () => {
       take();
       clearTimeout(t);
     };
-  }, [on, once, text]);
+  }, [on, once, words]);
   useEffect(() => () => stopSpeaking(), []);
 }
 

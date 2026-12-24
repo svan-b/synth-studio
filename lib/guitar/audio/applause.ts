@@ -9,12 +9,15 @@
 
 import { guitar } from './engine';
 import { hold } from './instrument';
+import { speaking, voiceBus } from './speech';
 
 export type Applause = 'song' | 'night';
 
 const FILES: Record<Applause, string> = { song: '/guitar/applause.mp3', night: '/guitar/ovation.mp3' };
 /** Seconds over which it dies away when the learner moves on. */
 const FADE = 0.5;
+/** How loud the room claps while the voice says how it went, next to how loud it claps otherwise. */
+const UNDER_VOICE = 0.3;
 
 const made = new Map<Applause, { ctx: AudioContext; buffer: AudioBuffer }>();
 const reading = new Map<Applause, Promise<AudioBuffer | null>>();
@@ -53,6 +56,7 @@ export function applaud(kind: Applause, onDone?: () => void): () => void {
   let source: AudioBufferSourceNode | null = null;
   let gain: GainNode | null = null;
   let over = false;
+  let unsubscribe: (() => void) | null = null;
   const release = hold((finished) => {
     void read(kind).then((buffer) => {
       const ctx = guitar.ctx;
@@ -64,10 +68,16 @@ export function applaud(kind: Applause, onDone?: () => void): () => void {
       }
       source = ctx.createBufferSource();
       source.buffer = buffer;
-      gain = ctx.createGain();
-      source.connect(gain);
-      gain.connect(into);
+      const level = ctx.createGain();
+      gain = level;
+      level.gain.value = speaking() ? UNDER_VOICE : 1;
+      unsubscribe = voiceBus.subscribe((talking) => {
+        if (!over) level.gain.setTargetAtTime(talking ? UNDER_VOICE : 1, ctx.currentTime, talking ? 0.08 : 0.4);
+      });
+      source.connect(level);
+      level.connect(into);
       source.onended = () => {
+        unsubscribe?.();
         finished();
         if (!over) onDone?.();
         gain?.disconnect();
@@ -78,6 +88,7 @@ export function applaud(kind: Applause, onDone?: () => void): () => void {
   return () => {
     if (over) return;
     over = true;
+    unsubscribe?.();
     const ctx = guitar.ctx;
     if (source && gain && ctx) {
       gain.gain.setTargetAtTime(0, ctx.currentTime, FADE / 4);

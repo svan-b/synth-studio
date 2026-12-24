@@ -177,7 +177,9 @@ function writtenIn(path: string): string[] {
     if (!/[.?!,:]/.test(t)) return;
     const marks = t.match(/^([^.?!,:]*)([\s\S]*?)([^.?!,:]*)$/);
     if (!marks) return;
-    const whole = `${first ? marks[1] : ''}${first ? marks[2] : marks[2].replace(/^[.?!,:]+/, '')}${last ? marks[3] : ''}`.trim();
+    // What starts with a capital is a sentence of its own, whatever stands before it.
+    const fresh = first || /^\s*[A-Z]/.test(t);
+    const whole = `${fresh ? marks[1] : ''}${fresh ? marks[2] : marks[2].replace(/^[.?!,:]+/, '')}${last ? marks[3] : ''}`.trim();
     for (const s of sentencesOf(whole)) if (/[.?!]$/.test(s)) out.push(s);
     else clausesOf(s).forEach((c) => out.push(c));
   };
@@ -226,6 +228,10 @@ for (const much of ['Every', 'Nearly every', 'Most of the', 'Some of the', 'A fe
 add('if the whole one is still too much.');
 for (const each of ['strum', 'note'])
   for (const way of ['late by about the same amount. Once more, and aim to land with the click, not after it.', 'early by about the same amount. Once more, and let the click lead.']) say(`Every ${each} came ${way}`);
+say(
+  "Next, a strum on every beat. Next, the song's own strum. You know the changes already. You know the notes already. Back to the song, a little slower. Back to the song.",
+  'A little work on the changes, then the beat. A little work on the notes, then the beat. The rest of it can wait for tomorrow. The step after this can wait for tomorrow.',
+);
 say('It was the app that was hearing you late, and it has put that right. It was the app that was hearing you early, and it has put that right.');
 
 // ------------------------------------------------------- the rooms

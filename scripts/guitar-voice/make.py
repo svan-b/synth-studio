@@ -39,6 +39,10 @@ RATE = 24000
 SPEED = 0.92
 # Loudness of the speech itself, without the pauses in it, and the most a peak may reach, in dB under full scale.
 LEVEL, PEAK = -19.0, -1.5
+# The model learned from sentences. A word or two on its own comes out wrong: a lone "E" begins with the vowel of "A".
+# So a line with fewer sounds than this is said after a sentence, and cut out at the pause between the two.
+SHORT = 18
+BEFORE = 'ðə nˈɛkst kˈɔɹd ɪz ðˈɪs wˌʌn. '
 
 
 def lines():
@@ -101,8 +105,27 @@ class Voice:
     def say(self, text):
         """The words, spoken. A long text comes in parts, with a breath between them."""
         self.torch.manual_seed(7)
+        sounds = [ps for _, ps, _ in self.pipe.en_tokenize(self.pipe.g2p(text)[1])]
+        if len(sounds) == 1 and len(sounds[0]) < SHORT:
+            return self.short(sounds[0].strip())
         parts = [r.audio.numpy() for r in self.pipe(text, voice=self.voice, speed=SPEED, split_pattern=None)]
         return np.concatenate(parts) if len(parts) > 1 else parts[0]
+
+    def short(self, sounds):
+        """A word or two, said after a sentence and cut out of it."""
+        model = self.pipe.model
+        every = BEFORE + sounds + ('' if sounds[-1] in '.?!,:;' else '.')
+        out = model(every, self.voice[len(every) - 1], SPEED, return_output=True)
+        x, lasts = out.audio.numpy(), out.pred_dur.numpy()
+        # How long each sound lasts, in steps of 25 ms, with a step of quiet at either end that is counted too.
+        begins = int(lasts[: 1 + sum(c in model.vocab for c in BEFORE)].sum()) * RATE // 40
+        n = RATE // 100
+        env = np.sqrt(np.convolve(x ** 2, np.ones(n) / n, mode='same'))
+        a = max(0, begins - RATE * 3 // 20)
+        cut = a + int(np.argmin(env[a : begins + RATE // 40]))
+        if env[cut] > 0.003:
+            raise ValueError(f'no pause before "{sounds}"')
+        return x[cut:]
 
 
 def record(todo, folder, threads):
@@ -133,24 +156,45 @@ def plain(text):
 
 
 def check(todo, threads):
-    """Listens to the recordings, and prints the words heard wherever they are not those that were meant."""
+    """
+    Listens to the recordings, and prints the words heard wherever they are not
+    those that were meant. It hears half a minute at a time whatever is in it,
+    and short words better among others, so the short ones are heard together.
+    """
     from difflib import SequenceMatcher
     import soundfile as sf
     from faster_whisper import WhisperModel
     from scipy.signal import resample_poly
 
     ears = WhisperModel('small.en', device='cpu', compute_type='int8', cpu_threads=threads)
+    rate, gap, longest = 16000, 0.8, 27.0
     wrong = 0
-    for i, line in enumerate(todo):
-        sound = sf.read(os.path.join(OUT, line['name'] + '.mp3'), dtype='float32')[0]
-        # It hears short words better with a little silence on either side.
-        sound = np.pad(resample_poly(sound, 2, 3).astype(np.float32), 8000)
-        heard = ' '.join(s.text for s in ears.transcribe(sound, beam_size=2, condition_on_previous_text=False)[0])
-        a, b = plain(line['read']), plain(heard)
-        if ''.join(a) != ''.join(b):
-            same = SequenceMatcher(None, a, b).ratio()
-            wrong += 1
-            print(f"{same:.2f} {line['name']} | {' '.join(a)} | {' '.join(b)}", flush=True)
+
+    def listen(batch):
+        nonlocal wrong
+        sound = np.concatenate([np.concatenate([np.zeros(int(gap / 2 * rate), np.float32), x, np.zeros(int(gap / 2 * rate), np.float32)]) for _, x in batch])
+        ends = np.cumsum([len(x) / rate + gap for _, x in batch])
+        heard = [[] for _ in batch]
+        for part in ears.transcribe(sound, beam_size=2, condition_on_previous_text=False, word_timestamps=True)[0]:
+            for w in part.words:
+                heard[min(len(batch) - 1, int(np.searchsorted(ends, (w.start + w.end) / 2)))].append(w.word)
+        for (line, _), words in zip(batch, heard):
+            a, b = plain(line['read']), plain(''.join(words))
+            if ''.join(a) != ''.join(b):
+                wrong += 1
+                print(f"{SequenceMatcher(None, a, b).ratio():.2f} {line['name']} | {' '.join(a)} | {' '.join(b)}", flush=True)
+
+    batch, held = [], 0.0
+    for line in todo:
+        x = sf.read(os.path.join(OUT, line['name'] + '.mp3'), dtype='float32')[0]
+        x = resample_poly(x, 2, 3).astype(np.float32)
+        if batch and held + len(x) / rate + gap > longest:
+            listen(batch)
+            batch, held = [], 0.0
+        batch.append((line, x))
+        held += len(x) / rate + gap
+    if batch:
+        listen(batch)
     print(f'{wrong} of {len(todo)} heard differently', flush=True)
 
 

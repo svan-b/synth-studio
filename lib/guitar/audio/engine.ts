@@ -64,8 +64,13 @@ const BAND_LIFT = 2.5;
 const BAND_FLOOR_HZ = 70;
 /** How loud a record is played for a setting of the band's volume. At its usual place, as the record was made. */
 const recordLevel = (volume: number): number => Math.min(1.5, (volume * volume) / 0.64);
-/** How loud the teacher's voice is played. Its recordings are all of one loudness, a little under that of a strum in an example. */
-const VOICE_LEVEL = 1;
+/**
+ * How loud the teacher's voice is played. Its recordings are all of one
+ * loudness, with their peaks near full scale. Played a little above that, with
+ * the limiter rounding the peaks, it is as loud as other spoken audio, and
+ * not much under the band that comes in after it.
+ */
+const VOICE_LEVEL = 1.4;
 /** After the last click, how long the listener still allows for one, in seconds: longer than a beat at the slowest speed. */
 const CLICK_HOLD_S = 2;
 

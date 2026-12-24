@@ -313,11 +313,11 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
 
   /** The top of the stage: what is on, and the band. Whatever there is to say stands with the title, so the band keeps its place through it all. */
   const head = (message?: ReactNode) => (
-    <header className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 px-3 pt-2">
+    <header className="relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 px-3 pt-2">
       <IconButton label="Close" onClick={finish} className="h-14 w-14">
         <Icon.Close size={26} />
       </IconButton>
-      <div className={`min-w-0 pt-2.5 transition-opacity duration-500 portrait:col-span-2 ${away ? 'opacity-45' : ''}`}>
+      <div className={`min-w-0 pt-2.5 transition-opacity duration-500 portrait:col-span-2 portrait:pr-14 ${away ? 'opacity-45' : ''}`}>
         <div className="truncate os-poster pb-1 text-[2.7rem]">{song.title}</div>
         <div className="truncate text-[1.05rem] text-os-muted">
           <span className="font-semibold tabular-nums text-os-ink">{pct} percent</span>
@@ -332,7 +332,7 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
           {concert ? (inSetAt && inSetAt.of > 1 ? `Your concert, song ${inSetAt.at + 1} of ${inSetAt.of}` : 'The encore') : inSetAt ? `Your set, song ${inSetAt.at + 1} of ${inSetAt.of}` : byLine(song)}
         </div>
       </div>
-      <VoiceButton className={`self-start transition-opacity duration-500 landscape:col-start-1 landscape:row-start-2 portrait:hidden ${away ? 'opacity-0' : ''}`} />
+      <VoiceButton className={`self-start transition-opacity duration-500 landscape:col-start-1 landscape:row-start-2 portrait:absolute portrait:right-3 portrait:top-2 ${away ? 'opacity-0' : ''}`} />
       <div className="min-w-0 pt-2 landscape:col-start-2 landscape:row-start-2 portrait:col-span-2">{message}</div>
       <div className="self-end pr-5 landscape:col-start-3 landscape:row-span-2 landscape:row-start-1 portrait:pr-3">
         <Players songId={songId} playing={stage === 'playing'} record={onTape} tune={sung && Boolean(melody)} day={lights === null} className="h-[min(9.6rem,21dvh)] w-auto" />
