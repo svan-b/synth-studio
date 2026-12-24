@@ -172,12 +172,11 @@ export function usePracticeTimer(onReport: (seconds: number, first: boolean) => 
   }, []);
 }
 
-/** Element size, for layouts that depend on it. */
-export function useSize<T extends HTMLElement>(): [React.RefObject<T>, { w: number; h: number }] {
-  const ref = useRef<T>(null);
+/** Element size, for layouts that depend on it. The element may come and go. */
+export function useSize<T extends HTMLElement>(): [(el: T | null) => void, { w: number; h: number }] {
+  const [el, ref] = useState<T | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
@@ -185,9 +184,12 @@ export function useSize<T extends HTMLElement>(): [React.RefObject<T>, { w: numb
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [el]);
   return [ref, size];
 }
+
+/** One rem in pixels. The text size setting changes it. */
+export const remNow = (): number => (typeof document === 'undefined' ? 18 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 18);
 
 /** The chords the learner has been taught, for the chord check to compare a strum with. */
 /** Goes up when the way the learner holds their chords changes, so music and pictures made with the old shapes are made again. */

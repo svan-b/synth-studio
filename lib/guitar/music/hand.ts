@@ -225,10 +225,12 @@ export function changeWords(a: Shape, b: Shape): string | null {
     .filter((n) => !stay.includes(n))
     .sort();
   // A finger that keeps its string but goes from its tip to lying flat, or comes up again, has something to do all the same.
+  // One that lies flat in both does not, however many of the strings under it are left to it.
   const over = (s: Shape, n: number) => s.fingers.filter((f) => f === n).length;
-  const turn = stay.find((n) => over(a, n) !== over(b, n));
+  const flat = (s: Shape, n: number) => over(s, n) > 1 || s.barre?.finger === n;
+  const turn = stay.find((n) => flat(a, n) !== flat(b, n));
   if (turn !== undefined) {
-    return over(b, turn) > over(a, turn)
+    return flat(b, turn)
       ? `Your ${NAMES[turn]} finger keeps its place ${way}, and leans over to lie flat across ${over(b, turn) === 2 ? 'two' : over(b, turn) === 3 ? 'three' : 'the'} strings.`
       : `Your ${NAMES[turn]} finger keeps its place ${way}, and comes up onto its tip.`;
   }
@@ -281,5 +283,9 @@ export function landingWords(b: Shape): string | null {
   const first = STRINGS.findIndex((_, i) => b.frets[i] !== null);
   const n = first < 0 ? null : b.fingers[first];
   if (!n || places(b).size < 2) return null;
+  if (b.barre?.finger === n) {
+    const others = places(b).size - 1;
+    return `Your ${NAMES[n]} finger lies flat across the strings for ${b.chord}. Let ${others === 1 ? 'the other finger find its place' : `the other ${COUNTS[others]} take their shape`}, and lay it down behind ${others === 1 ? 'it' : 'them'}.`;
+  }
   return `Aim your ${NAMES[n]} finger first, for the ${STRING_NAME[STRINGS[first]]} string. That is the string the strum of ${b.chord} meets first.`;
 }

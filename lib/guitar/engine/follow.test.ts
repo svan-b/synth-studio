@@ -252,6 +252,72 @@ describe('the follower, with notes the fretting hand sounds by itself', () => {
   });
 });
 
+describe('the follower, with bass notes and brushes in one line', () => {
+  // The hand holds G: the low G, a brush over the thin strings, the open D string, and the brush again.
+  const line = '{G} G2q [G]q@3+2+1 D3q [G]q@3+2+1';
+
+  it('takes each for what it is, and a string left ringing for no slip', () => {
+    const f = new Follower(parseScore({ line }), { mode: 'wait', hintDelayMs: Infinity });
+    expect(f.score.kind).toBe('mixed');
+    const { events, result } = run(f);
+    note(43);
+    vi.advanceTimersByTime(600);
+    strike(of('G'));
+    vi.advanceTimersByTime(800);
+    // The strings of the brush ring on, and are named again before the next bass note.
+    note(59);
+    note(67);
+    expect(events.some((e) => e.type === 'wrong')).toBe(false);
+    note(50);
+    vi.advanceTimersByTime(600);
+    strike(of('G'));
+    expect(result()!.clean).toBe(true);
+    expect(result()!.totalSteps).toBe(4);
+  });
+
+  it('takes a bass note that is felt under the ringing strings, though nobody could name it', () => {
+    const f = new Follower(parseScore({ line }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events } = run(f);
+    note(43);
+    vi.advanceTimersByTime(600);
+    strike(of('G'));
+    vi.advanceTimersByTime(700);
+    strike(chroma([2, 7, 11]));
+    vi.advanceTimersByTime(500);
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(4);
+    expect(events.some((e) => e.type === 'unclear')).toBe(false);
+    f.stop();
+  });
+
+  it('still hears a bass note that is not the one asked for', () => {
+    const f = new Follower(parseScore({ line }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events } = run(f);
+    note(45);
+    expect(events.filter((e) => e.type === 'wrong')).toHaveLength(1);
+    f.stop();
+  });
+
+  it('keeps time with both, the pluck of a bass note and the brush after it', () => {
+    const f = new Follower(parseScore({ line, tempo: 72 }), { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { result } = run(f);
+    const due = f.steps.map((_, i) => f.timeOfStep(i));
+    due.forEach((t, i) => {
+      vi.advanceTimersByTime(Math.max(0, (t - guitar.now()) * 1000));
+      if (i % 2 === 0) {
+        strike(chroma([f.steps[i].notes[0].midi % 12]));
+        note(f.steps[i].notes[0].midi);
+      } else strike(of('G'));
+    });
+    vi.advanceTimersByTime(4000);
+    const r = result()!;
+    expect(r.missedSteps).toBe(0);
+    expect(r.extraStrikes).toBe(0);
+    expect(r.wrongTries).toBe(0);
+    expect(r.chordsRight).toBe(1);
+    expect(r.onTime).toBe(1);
+  });
+});
+
 describe('the follower, never leaving a learner stranded', () => {
   it('lets a chord go after three tries that were not heard as right, and marks it as not quite', () => {
     const f = new Follower(parseScore({ chart: 'G | C', strum: 'D.......' }), { mode: 'wait', hintDelayMs: Infinity, hintAfterWrong: 99, giveAfter: 3 });

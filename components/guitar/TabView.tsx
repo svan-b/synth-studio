@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import type { Score, Slur } from '@/lib/guitar/music/score';
+import type { Score, Slur, Step } from '@/lib/guitar/music/score';
 import { STRING_LETTER, measureBeats, pulseBeats, type StringNo } from '@/lib/guitar/music/theory';
 import { useSize } from './hooks';
+import { Scroll } from './ui';
 
 export type StepMark = 'ok' | 'warn' | 'bad';
 
@@ -19,9 +20,17 @@ function fitted(sizes: typeof PLAYED, by: number): typeof PLAYED {
 }
 
 /** Room at the top of a row for what is drawn over the top string, bows and the names of chords, and the height of the whole row. */
-function rowOf(k: typeof PLAYED, has: { bows: boolean; names: boolean; fingers: boolean }): { head: number; height: number } {
-  const head = k.line * (has.bows ? 1.15 : 0.72) + (has.names ? k.chord * 1.15 : 0);
-  return { head, height: head + k.line * 5 + k.foot * (has.fingers ? 1 : 0.8) };
+function rowOf(k: typeof PLAYED, has: { bows: boolean; names: boolean; fingers: number }): { head: number; height: number } {
+  const head = k.line * (has.bows ? 1.15 : 0.78) + (has.names ? k.chord * 1.15 : 0);
+  return { head, height: head + k.line * 5 + k.foot * (has.fingers > 0 ? 1 : 0.8) + k.under * 1.1 * Math.max(0, has.fingers - 1) };
+}
+
+/** The fingers that hold a step's notes down, the one on the thinnest string first, as the tab itself is written. */
+function fingersOf(st: Step): number[] {
+  return st.notes
+    .filter((n) => (n.finger ?? 0) > 0)
+    .sort((a, b) => a.place.string - b.place.string)
+    .map((n) => n.finger as number);
 }
 
 /** What is written over the bow that joins two notes: hammered, pulled, or slid. */
@@ -31,9 +40,10 @@ const SLUR_LETTER: Record<Slur, string> = { hammer: 'h', pull: 'p', slide: 'sl' 
  * Tab: six lines, the thinnest string at the top, a fret number for each
  * note. Measures run left to right and wrap into rows. The step being played
  * is ringed, each step played is coloured by how it went, and a step that has
- * been shown as a hint is lit in amber. A note that is not plucked is joined
- * by a bow to the one it comes out of. Where the hand holds a chord, its name
- * stands over the place it is taken up.
+ * been shown as a hint is lit in amber. Under a note is the finger that holds
+ * it, and under two of them both, the thin string's first. A note that is not
+ * plucked is joined by a bow to the one it comes out of. Where the hand holds a
+ * chord, its name stands over the place it is taken up.
  */
 export function TabView({
   score,
@@ -65,15 +75,16 @@ export function TabView({
     () => ({
       bows: score.steps.some((st) => st.notes.some((n) => n.slur)),
       names: named || score.kind === 'strum',
-      fingers: fingers && score.steps.some((st) => st.notes.some((n) => (n.finger ?? 0) > 0)),
+      fingers: fingers ? Math.max(0, ...score.steps.map((st) => fingersOf(st).length)) : 0,
     }),
     [fingers, named, score],
   );
-  const k = useMemo(() => {
-    if (compact || !size.h) return base;
+  // As many whole rows as there is room for, and never one cut through at the foot. A single row shrinks further, so that all six strings are there.
+  const { k, seen } = useMemo(() => {
+    if (compact || !size.h) return { k: base, seen: rows };
     const one = rowOf(base, has).height;
-    const seen = Math.max(1, Math.min(rows, Math.floor(size.h / (one * 0.84))));
-    return fitted(base, Math.max(0.84, Math.min(rows > seen ? 1 : 1.12, size.h / (seen * one))));
+    const n = Math.max(1, Math.min(rows, Math.floor(size.h / (one * 0.84))));
+    return { k: fitted(base, Math.max(n === 1 ? 0.62 : 0.84, Math.min(rows > n ? 1 : 1.12, size.h / (n * one)))), seen: n };
   }, [base, compact, has, rows, size.h]);
   const { head, height: rowH } = rowOf(k, has);
   const y = (s: StringNo) => head + (s - 1) * k.line;
@@ -138,7 +149,7 @@ export function TabView({
 
   return (
     <div ref={ref} className="h-full w-full">
-      <div ref={scroller} className="os-scroll h-full w-full">
+      <Scroll ref={scroller} fade={Math.max(0, size.h - seen * rowH)} className="h-full w-full">
         <svg width={width} height={rows * rowH} role="img" aria-label="Tab">
           {Array.from({ length: rows }, (_, r) => (
             <g key={r} transform={`translate(0 ${r * rowH})`}>
@@ -225,16 +236,17 @@ export function TabView({
                     </text>
                   </g>
                 ))}
-                {fingers && (st.notes[0]?.finger ?? 0) > 0 && (
-                  <text x={x} y={y(6) + k.foot * 0.78} textAnchor="middle" fontSize={k.under} fontWeight={700} fill="rgb(var(--os-muted))">
-                    {st.notes[0].finger}
-                  </text>
-                )}
+                {fingers &&
+                  fingersOf(st).map((f, i) => (
+                    <text key={i} x={x} y={y(6) + k.foot * 0.78 + i * k.under * 1.1} textAnchor="middle" fontSize={k.under} fontWeight={700} fill="rgb(var(--os-muted))">
+                      {f}
+                    </text>
+                  ))}
               </g>
             );
           })}
         </svg>
-      </div>
+      </Scroll>
     </div>
   );
 }

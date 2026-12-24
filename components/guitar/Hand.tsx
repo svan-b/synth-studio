@@ -195,7 +195,7 @@ export function HandPicture({
   return (
     <svg
       viewBox={`${LEFT} ${-ABOVE} ${W} ${H}`}
-      className={`block h-auto w-full ${className ?? ''}`}
+      className={`block h-auto max-h-[50dvh] w-full ${className ?? ''}`}
       role="img"
       aria-label={names.length === 1 ? `A hand holding ${names[0]}` : `A hand going from ${names.slice(0, -1).join(' to ')} to ${names[names.length - 1]}`}
       style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}

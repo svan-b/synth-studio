@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 
 // ------------------------------------------------------------------ icons
 
@@ -370,6 +370,42 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   );
 }
 
+/**
+ * A part of the screen that scrolls. While there is more of it below, its last
+ * lines fade out, so that nothing looks cut through. `fade` is how much of it
+ * fades, in pixels, where what it holds comes in rows of a known height.
+ */
+export const Scroll = forwardRef<HTMLDivElement, { className?: string; fade?: number; children: ReactNode }>(function Scroll({ className = '', fade, children }, given) {
+  const own = useRef<HTMLDivElement>(null);
+  useImperativeHandle(given, () => own.current as HTMLDivElement);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = own.current;
+    if (!el) return;
+    const look = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+    const sizes = new ResizeObserver(look);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(el);
+      Array.from(el.children).forEach((c) => sizes.observe(c));
+    };
+    const within = new MutationObserver(watch);
+    watch();
+    within.observe(el, { childList: true });
+    el.addEventListener('scroll', look, { passive: true });
+    return () => {
+      sizes.disconnect();
+      within.disconnect();
+      el.removeEventListener('scroll', look);
+    };
+  }, []);
+  return (
+    <div ref={own} className={`os-scroll ${more ? 'os-more' : ''} ${className}`} style={fade !== undefined ? ({ '--os-fade': `${fade}px` } as CSSProperties) : undefined}>
+      {children}
+    </div>
+  );
+});
+
 export function Sheet({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; wide?: boolean }) {
   const [shown, setShown] = useState(open);
   useEffect(() => {
@@ -397,7 +433,7 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
             <Icon.Close />
           </IconButton>
         </div>
-        <div className="os-scroll min-h-0 flex-1 px-7 pb-7 pt-3">{children}</div>
+        <Scroll className="min-h-0 flex-1 px-7 pb-7 pt-3">{children}</Scroll>
       </div>
     </div>
   );

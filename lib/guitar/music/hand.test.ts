@@ -101,6 +101,19 @@ describe('what a teacher says about a change', () => {
     expect(say('Am', 'E')).toMatch(/toward the thick strings/);
   });
 
+  it('sees a whole hand that slides, as shapes up the neck do', () => {
+    const at = (chord: string) => shapeFor(chord, 'barre6');
+    expect(changeWords(at('G'), at('A'))).toBe('The whole hand slides up two frets from G to A, and nothing else changes. Ease off as you go, and press again when you are there.');
+    expect(changeWords(at('F'), shapeFor('E'))).not.toMatch(/whole hand/);
+    expect(changeWords(shapeFor('A5', 'barre6'), shapeFor('G5', 'barre6'))).toMatch(/^The whole hand slides down two frets from A5 to G5/);
+  });
+
+  it('knows a finger that lies flat in both, whatever is left to it', () => {
+    expect(changeWords(shapeFor('A', 'barre6'), shapeFor('Am', 'barre6'))).toBe('Just lift your second finger from A to Am. The rest of the hand stays where it is.');
+    expect(changeWords(shapeFor('Am', 'barre6'), shapeFor('A', 'barre6'))).toMatch(/Just add the second\.$/);
+    expect(changeWords(shapeFor('C'), shapeFor('F'))).toMatch(/leans over to lie flat across two strings/);
+  });
+
   it('sees a finger that slides along its string', () => {
     expect(say('A', 'D')).toBe('Your third finger stays on the B string from A to D. Let it slide up one fret, and the others follow.');
     expect(say('D', 'A')).toMatch(/slide down one fret/);
@@ -122,6 +135,9 @@ describe('what a teacher says about a change', () => {
     expect(changeTip('C', 'G')).toBeNull();
     expect(landingWords(shapeFor('G'))).toMatch(/Aim your second finger first, for the low E string/);
     expect(landingWords(shapeFor('D'))).toBeNull();
+    // Where the first finger lies flat there is no string to aim for. The shape comes first, as the lesson says.
+    expect(landingWords(shapeFor('A', 'barre6'))).toBe('Your first finger lies flat across the strings for A. Let the other three take their shape, and lay it down behind them.');
+    expect(landingWords(shapeFor('Am', 'barre6'))).toMatch(/the other two take their shape/);
   });
 
   it('never says something that is not so, for any two chords', () => {

@@ -29,7 +29,7 @@ import { soloLook, SoloStep } from './Solo';
 import { Sleeve } from './Sleeve';
 import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
 import Tuner from './Tuner';
-import { Button, Icon, IconButton, Pill, Prose } from './ui';
+import { Button, Icon, IconButton, Pill, Prose, Scroll } from './ui';
 
 type StepOf<K extends Step['kind']> = Extract<Step, { kind: K }>;
 
@@ -96,7 +96,7 @@ function TextStep({ title, children, figure, roomy = false, primary, skip, extra
   useSpoken(say);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="os-scroll min-h-0 flex-1">
+      <Scroll className="min-h-0 flex-1">
         <div className="flex min-h-full items-center">
           <div className={`os-fade-up mx-auto grid w-full items-center gap-x-10 gap-y-6 px-8 py-5 ${!figure ? 'max-w-4xl' : roomy ? 'max-w-7xl landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]' : 'max-w-6xl landscape:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]'}`}>
             <div>
@@ -106,7 +106,7 @@ function TextStep({ title, children, figure, roomy = false, primary, skip, extra
             {figure && <div className="flex w-full justify-center">{figure}</div>}
           </div>
         </div>
-      </div>
+      </Scroll>
       <ActionBar back={back} extras={extras} skip={skip} primary={primary} />
     </div>
   );
@@ -144,11 +144,11 @@ function TuneStep({ step, onNext }: { step: StepOf<'tune'>; onNext: () => void }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <StageMessage text={step.text} />
-      <div className="os-scroll min-h-0 flex-1 px-7 pb-2 pt-1">
+      <Scroll className="min-h-0 flex-1 px-7 pb-2 pt-1">
         <div className="flex min-h-full flex-col justify-center">
           <Tuner onDone={onNext} bar />
         </div>
-      </div>
+      </Scroll>
       <ActionBar back={back} primary={{ label: 'It is in tune', onClick: onNext, quiet: true }} />
     </div>
   );
@@ -574,13 +574,13 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
   return (
     <div className="flex h-full min-h-0 flex-col">
       <StageMessage text={message} tone={result === 'all' ? 'ok' : note || result === 'some' ? 'hint' : undefined} />
-      <div className="os-scroll min-h-0 flex-1 px-7 pb-2">
+      <Scroll className="min-h-0 flex-1 px-7 pb-2">
         {ask ? (
           <MicStart start={start} />
         ) : (
           <div className="flex min-h-full flex-col items-center justify-center gap-2">
             <div className="grid items-center gap-x-10 gap-y-2 landscape:grid-cols-[auto_minmax(0,22rem)]">
-              <ChordDiagram shape={shape} width={320} strings={marks} />
+              <ChordDiagram shape={shape} width={320} strings={marks} fretNumbers />
               <div className="text-center landscape:text-left">
                 {!result && (
                   <>
@@ -597,7 +597,7 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
             </div>
           </div>
         )}
-      </div>
+      </Scroll>
       <ActionBar
         back={back}
         extras={choice}
@@ -652,7 +652,7 @@ function FindStep({ step, onNext, onPass }: { step: StepOf<'find'>; onNext: () =
   return (
     <div className="flex h-full min-h-0 flex-col">
       <StageMessage text={done ? 'Every string, found by name.' : (note ?? step.text)} tone={done ? 'ok' : note ? 'hint' : undefined} />
-      <div className="os-scroll min-h-0 flex-1 px-7 pb-2">
+      <Scroll className="min-h-0 flex-1 px-7 pb-2">
         {ask ? (
           <MicStart start={start} />
         ) : (
@@ -667,7 +667,7 @@ function FindStep({ step, onNext, onPass }: { step: StepOf<'find'>; onNext: () =
             {step.why && !done && <Why text={step.why} />}
           </div>
         )}
-      </div>
+      </Scroll>
       <ActionBar back={back} again={done ? { label: 'Again', onClick: () => setRun((r) => r + 1) } : null} skip={done ? null : { label: 'Skip', onClick: onNext }} primary={done ? { label: 'Continue', onClick: onNext, auto: 3 } : null} />
     </div>
   );
@@ -821,7 +821,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
           ) : undefined
         }
       />
-      <div className="os-scroll min-h-0 flex-1 px-7 pb-2">
+      <Scroll className="min-h-0 flex-1 px-7 pb-2">
         {ask ? (
           <MicStart start={start} />
         ) : (
@@ -838,7 +838,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
             {step.why && <Why text={step.why} />}
           </div>
         )}
-      </div>
+      </Scroll>
       <ActionBar
         back={back}
         again={verdict ? { label: 'Again', onClick: () => setRun((r) => r + 1) } : null}

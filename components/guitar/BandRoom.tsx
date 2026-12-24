@@ -320,7 +320,7 @@ function BandSong({ songId, inSetAt, minutes, concert, onNext, onClose }: { song
       </div>
       <div className="min-w-0 pt-2 landscape:col-start-2 landscape:row-start-2 portrait:col-span-2">{message}</div>
       <div className="self-end pr-5 landscape:col-start-3 landscape:row-span-2 landscape:row-start-1 portrait:pr-3">
-        <Players songId={songId} playing={stage === 'playing'} record={onTape} tune={sung && Boolean(melody)} day={lights === null} className="h-[9.6rem] w-auto" />
+        <Players songId={songId} playing={stage === 'playing'} record={onTape} tune={sung && Boolean(melody)} day={lights === null} className="h-[min(9.6rem,21dvh)] w-auto" />
       </div>
     </header>
   );

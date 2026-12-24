@@ -314,7 +314,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
       {sung && <KeySheet song={song} open={keying} onClose={() => setKeying(false)} />}
       {watching && (
         <Sheet open onClose={() => setWatching(false)} title="The changes" wide>
-          <HandChanges chords={wayRound(song, chords)} talk className="mx-auto max-w-2xl py-2" />
+          <HandChanges chords={wayRound(song, chords)} variants={song.variants} talk className="mx-auto max-w-2xl py-2" />
         </Sheet>
       )}
     </>

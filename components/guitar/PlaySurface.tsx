@@ -14,14 +14,14 @@ import { sayChord, shapeFor } from '@/lib/guitar/music/chords';
 import { changeSteps, chordOf, heldAt, movesIn, strumsIn, type Score, type Step, type StrumWay } from '@/lib/guitar/music/score';
 import { STRING_NAME, noteLetter, pulseBeats, pulsesPerMeasure, sayLetter } from '@/lib/guitar/music/theory';
 import { ChartView, WordsLine, WordsView } from './ChartView';
-import { ChordDiagram, LiveChord, type Sweep } from './ChordDiagram';
+import { ChordDiagram, LiveChord, whereWords, type Sweep } from './ChordDiagram';
 import { ShapeSwitch } from './Shapes';
 import { Neck, PatternView } from './Figures';
 import { HandChanges } from './Hand';
-import { useDeviceVolume, useListening } from './hooks';
+import { remNow, useDeviceVolume, useListening, useSize } from './hooks';
 import { TabView, type StepMark } from './TabView';
 import { setFocus, useRemoteKey } from './Stage';
-import { Button, Icon, Segmented } from './ui';
+import { Button, Icon, Scroll, Segmented } from './ui';
 
 export type SurfaceMode = 'listen' | 'wait' | 'tempo';
 export type Display = 'chord' | 'chart' | 'tab' | 'hidden';
@@ -169,11 +169,14 @@ export default function PlaySurface(props: SurfaceProps) {
       const c = chordOf(steps[i]);
       // Within a beat of the change, the next chord is the thing to look at.
       // So it is from the last strum of this chord on, however long that leaves: the hand is free to go.
-      if (c && c !== here) return { chord: c, soon: steps[i].start - stepNow.start <= 1 || i === (current ?? 0) + 1 };
+      // It is drawn the way this music holds it, which a song may ask for in its own way.
+      if (c && c !== here) return { chord: c, shape: heldAt(score, steps[i].start).now?.shape ?? shapeFor(c), soon: steps[i].start - stepNow.start <= 1 || i === (current ?? 0) + 1 };
     }
     return null;
-  }, [current, stepNow, steps]);
-  const nextChord = nextUp?.chord ?? null;
+  }, [current, score, stepNow, steps]);
+  // How each chord is held in this music. Where that is also the learner's own way, it is theirs to change.
+  const asHeld = useMemo(() => Object.fromEntries(score.chords.map((c) => [c.symbol, c.shape.variant ?? ''])), [score]);
+  const theirs = (chord: string) => !(chord in asHeld) || asHeld[chord] === (shapeFor(chord).variant ?? '');
   // In picked music, and in a tune played inside a chord, the hand holds a chord while the strings are plucked one by one.
   const holding = useMemo(() => (display === 'tab' && score.chords.length > 0 ? heldAt(score, stepNow?.start ?? 0) : null), [display, score, stepNow]);
 
@@ -522,6 +525,22 @@ export default function PlaySurface(props: SurfaceProps) {
     return () => setFocus(false);
   }, [underWay]);
 
+  // The stretch of neck this music is played on, so that the picture of it stays still from note to note.
+  const reach = useMemo(() => {
+    const down = score.steps.flatMap((s) => s.notes.map((n) => n.place.fret)).filter((f) => f > 0);
+    const high = Math.max(0, ...down);
+    const from = high <= 5 ? 1 : Math.max(1, Math.min(...down) - 1);
+    return { from, frets: Math.max(5, high - from + 1) };
+  }, [score]);
+  // Where the words above take more of the screen, the chord picture is drawn a little smaller, so that all of it can be seen.
+  const [room, roomSize] = useSize<HTMLDivElement>();
+  const pictureWidth = roomSize.h > 0 ? Math.max(190, Math.min(310, Math.floor((roomSize.h - 38) / 1.14))) : 310;
+  // The same beside a tab: the name, the picture and the next chord, one above the other, and the next chord is the one to go where there is no room for all three.
+  const [tabRow, tabRowSize] = useSize<HTMLDivElement>();
+  const upright = tabRowSize.w > 0 && tabRowSize.w < 800;
+  const tabRoom = tabRowSize.h > 0 ? tabRowSize.h - 3.6 * remNow() : 340;
+  const nextBeside = upright || tabRoom - 104 - 0.75 * remNow() >= 150;
+  const heldWidth = upright ? 214 : Math.max(130, Math.min(214, Math.floor(nextBeside && holding?.next ? tabRoom - 104 - 0.75 * remNow() : tabRoom)));
   // The chord to hold now. Where a bar begins on a bass note, it is plucked inside the chord the hand is holding, and that string is lit.
   const chordNow = useMemo(() => {
     if (display !== 'chord' && display !== 'chart') return null;
@@ -562,11 +581,11 @@ export default function PlaySurface(props: SurfaceProps) {
           {partNow && <div className="text-[1.55rem] font-semibold leading-tight">{partNow}</div>}
           {/* Waiting to begin: one plain line, large, and a strum is all it takes. */}
           {gateOpen && !note && (
-            <div className="os-fade-up inline-flex items-center gap-3 rounded-full bg-os-accent py-2 pl-2 pr-6 text-white">
-              <span className="os-pulse flex h-10 w-10 items-center justify-center rounded-full bg-white/20">
-                <Icon.Guitar size={24} />
+            <div className="os-fade-up inline-flex items-center gap-3 rounded-full bg-os-accent py-1.5 pl-1.5 pr-6 text-white">
+              <span className="os-pulse flex h-9 w-9 items-center justify-center rounded-full bg-white/20">
+                <Icon.Guitar size={22} />
               </span>
-              <span className="text-[1.55rem] font-semibold leading-tight">{score.steps.some((st) => st.strum) ? 'Strum once to begin' : 'Play one note to begin'}</span>
+              <span className="text-[1.5rem] font-semibold leading-tight">{score.steps.some((st) => st.strum) ? 'Strum once to begin' : 'Play one note to begin'}</span>
             </div>
           )}
           {note && <div className={`os-fade-up text-[1.35rem] font-medium leading-snug ${note.tone === 'ok' ? 'text-os-ok-ink' : note.tone === 'bad' ? 'text-os-bad' : 'text-os-hint-ink'}`}>{note.text}</div>}
@@ -612,22 +631,22 @@ export default function PlaySurface(props: SurfaceProps) {
         {props.extra}
       </div>
 
-      <div className="min-h-0 flex-1 px-7 pb-3">
+      <div ref={room} className="min-h-0 flex-1 px-7 pb-3 pt-2">
         {micBlock ?? (
           <div className="flex h-full min-h-0 flex-col gap-4">
             {chordNow && (
-              <div className={`grid min-h-0 flex-1 gap-x-7 gap-y-4 ${big ? '' : 'landscape:grid-cols-[auto_minmax(0,1fr)] portrait:grid-rows-[auto_minmax(0,1fr)]'}`}>
+              <div className={`grid min-h-0 flex-1 gap-x-7 gap-y-4 ${big ? '' : 'landscape:grid-cols-[auto_minmax(0,1fr)] landscape:grid-rows-[minmax(0,1fr)] portrait:grid-rows-[auto_minmax(0,1fr)]'}`}>
                 {/* The chord to play now, the largest thing in view: its picture, and beside it its name, where the fingers go, and the chord after it. */}
                 <div className={`flex justify-center ${big ? 'h-full items-center' : 'items-start'}`}>
                   <div className={`relative rounded-[2rem] px-3 py-2 ${wrongNow ? 'ring-[6px] ring-os-hint' : ''}`}>
                     {flash && <div key={flash.key} className={`pointer-events-none absolute inset-0 rounded-[2rem] ${flashClass}`} />}
                     {props.change ? (
                       <div className="w-[calc(100vw-5rem)] max-w-3xl">
-                        <HandChanges chords={[props.change.from, props.change.to]} at={chordNow.chord === props.change.from ? 0 : 1} tip={false} large taken={26} className="mx-auto" />
+                        <HandChanges chords={[props.change.from, props.change.to]} at={chordNow.chord === props.change.from ? 0 : 1} variants={asHeld} tip={false} large taken={26} className="mx-auto" />
                         {/* A change that is hard for now can be made easier here. */}
                         <div className="mt-3 flex flex-wrap justify-center gap-3">
-                          <ShapeSwitch chord={props.change.from} named />
-                          <ShapeSwitch chord={props.change.to} named />
+                          {theirs(props.change.from) && <ShapeSwitch chord={props.change.from} named />}
+                          {theirs(props.change.to) && <ShapeSwitch chord={props.change.to} named />}
                         </div>
                       </div>
                     ) : (
@@ -635,12 +654,12 @@ export default function PlaySurface(props: SurfaceProps) {
                       shape={chordNow.shape}
                       pluck={pluck}
                       capo={score.capo}
-                      width={big ? 320 : 310}
+                      width={big ? 320 : pictureWidth}
                       pulse={strumPulse}
                       canHear={canHear}
                       well={mode === 'listen'}
                       onNote={(text) => setNote({ tone: 'hint', text })}
-                      under={shapeFor(chordNow.chord).variant === chordNow.shape.variant ? <ShapeSwitch chord={chordNow.chord} /> : undefined}
+                      under={theirs(chordNow.chord) ? <ShapeSwitch chord={chordNow.chord} /> : undefined}
                       heading={
                         <div>
                           <div className={`os-title leading-none ${big ? 'text-[6rem]' : 'text-[5rem]'}`}>{chordNow.chord}</div>
@@ -648,13 +667,14 @@ export default function PlaySurface(props: SurfaceProps) {
                         </div>
                       }
                       aside={
-                        nextChord ? (
+                        nextUp ? (
                           <div className={`flex items-center gap-3 rounded-[1.25rem] py-1 pl-3 pr-1 transition-colors duration-150 ${changeSoon ? 'bg-os-accent/20 ring-4 ring-os-accent' : 'bg-os-surface'}`}>
                             <div>
                               <div className={`text-[1rem] font-semibold uppercase tracking-widest ${changeSoon ? 'text-os-ink' : 'text-os-muted'}`}>{changeSoon ? 'Move to' : 'Next'}</div>
-                              <div className="os-title text-[2.6rem] font-semibold leading-tight">{nextChord}</div>
+                              <div className="os-title text-[2.6rem] font-semibold leading-tight">{nextUp.chord}</div>
+                              {whereWords(nextUp.shape) && <div className="-mt-0.5 whitespace-nowrap text-[1.1rem] font-medium">{whereWords(nextUp.shape)}</div>}
                             </div>
-                            <ChordDiagram chord={nextChord} width={132} name={false} letters={false} />
+                            <ChordDiagram shape={nextUp.shape} width={132} name={false} letters={false} />
                           </div>
                         ) : undefined
                       }
@@ -669,19 +689,19 @@ export default function PlaySurface(props: SurfaceProps) {
                         <PatternView pattern={strums} time={score.time} now={(mode === 'tempo' && phase === 'playing') || mode === 'listen' ? slot : null} move={move} large />
                       </div>
                     )}
-                    <div className="os-scroll min-h-0 flex-1">
+                    <Scroll className="min-h-0 flex-1">
                       {props.words && props.lyrics ? (
                         <WordsView lyrics={props.lyrics} measure={current !== null && stepNow ? stepNow.measure + score.measureOffset : null} score={score} beat={beatNow} />
                       ) : (
                         chart
                       )}
-                    </div>
+                    </Scroll>
                   </div>
                 )}
               </div>
             )}
             {display === 'chart' && !chordNow && (
-              <div className="os-scroll min-h-0 flex-1">{chart}</div>
+              <Scroll className="min-h-0 flex-1">{chart}</Scroll>
             )}
             {display === 'chord' && stepNow && !stepNow.strum && (
               <div className="flex justify-center">
@@ -697,19 +717,20 @@ export default function PlaySurface(props: SurfaceProps) {
             )}
             {display === 'tab' && (
               <>
-                <div className="flex min-h-0 flex-1 gap-5 portrait:flex-col">
+                <div ref={tabRow} className="flex min-h-0 flex-1 gap-5 portrait:flex-col">
                   {/* The chord to hold, with the string to pluck lit on it, and the one after it. */}
                   {holding?.now && (
                     <div className="flex shrink-0 items-start gap-6 landscape:w-[15.5rem] landscape:flex-col landscape:items-center landscape:gap-3">
                       <div className="flex flex-col items-center">
                         <div className="os-title text-[3.6rem] leading-none">{holding.now.symbol}</div>
-                        <ChordDiagram shape={holding.now.shape} width={214} name={false} fretNumbers strings={current !== null || mode === 'wait' ? Object.fromEntries((stepNow?.strum ? stepNow.strum.strings : (stepNow?.notes ?? []).map((n) => n.place.string)).map((s) => [s, 'now' as const])) : undefined} />
+                        <ChordDiagram shape={holding.now.shape} width={heldWidth} name={false} fretNumbers strings={current !== null || mode === 'wait' ? Object.fromEntries((stepNow?.strum ? stepNow.strum.strings : (stepNow?.notes ?? []).map((n) => n.place.string)).map((s) => [s, 'now' as const])) : undefined} />
                       </div>
-                      {holding.next && (
+                      {holding.next && nextBeside && (
                         <div className={`flex items-center gap-3 rounded-[1.25rem] py-1 pl-3 pr-1 transition-colors duration-150 ${holding.next.start - (stepNow?.start ?? 0) <= 1 && current !== null ? 'bg-os-accent/20 ring-4 ring-os-accent' : 'bg-os-surface'}`}>
                           <div>
                             <div className="text-[1rem] font-semibold uppercase tracking-widest text-os-muted">Next</div>
                             <div className="os-title text-[2.2rem] font-semibold leading-tight">{holding.next.symbol}</div>
+                            {whereWords(holding.next.shape) && <div className="-mt-0.5 whitespace-nowrap text-[1.05rem] font-medium">{whereWords(holding.next.shape)}</div>}
                           </div>
                           <ChordDiagram shape={holding.next.shape} width={104} name={false} letters={false} />
                         </div>
@@ -732,7 +753,8 @@ export default function PlaySurface(props: SurfaceProps) {
                             label: notesHint.finger ? String(notesHint.finger) : noteLetter(notesHint.midi),
                           },
                         ]}
-                        frets={5}
+                        from={reach.from}
+                        frets={reach.frets}
                         highlight={{
                           string: notesHint.place.string,
                           fret: notesHint.place.fret,

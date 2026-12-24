@@ -123,7 +123,7 @@ export const STAGE10: Lesson[] = [
       },
       {
         kind: 'band',
-        text: 'Now with the band, one strum to a bar if you like. If your hand has had enough, play the chords you know by the nut. The band will not mind.',
+        text: 'Now with the band. When your hand has had enough, play the chords you know by the nut.',
         music: { song: 'winds-got-up' },
       },
     ],

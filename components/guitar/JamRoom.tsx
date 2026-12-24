@@ -37,7 +37,7 @@ import { dayInks, litInks } from './Sleeve';
 import { Strip, Turn, useBeat, useTrade, type Beat } from './Solo';
 import { SoloNeck, type Lit } from './SoloNeck';
 import { ActionBar, useSpoken } from './Stage';
-import { Icon, IconButton, Segmented, Sheet } from './ui';
+import { Icon, IconButton, Scroll, Segmented, Sheet } from './ui';
 
 /** How a jam begins: by listening, by choosing chords, or on the round of a song, by its id. */
 export type JamStart = 'listen' | 'choose' | string;
@@ -697,7 +697,7 @@ function Choose({ from, ink, onClose, onDone }: { from: Round | null; ink: strin
           <p className="mt-1 text-[1.15rem] text-os-muted">Touch them in the order you want them. Each one lasts a bar.</p>
         </div>
       </div>
-      <div className="os-scroll min-h-0 flex-1 px-8 pt-4">
+      <Scroll className="min-h-0 flex-1 px-8 pt-4">
         <div className="flex min-h-full flex-col justify-between gap-5">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="mr-2 text-[1.2rem] text-os-muted">Chords that go well with</span>
@@ -735,7 +735,7 @@ function Choose({ from, ink, onClose, onDone }: { from: Round | null; ink: strin
             )}
           </div>
         </div>
-      </div>
+      </Scroll>
       <ActionBar
         extras={[
           { label: 'Take one off', onClick: () => setBars(bars.slice(0, -1)), disabled: bars.length === 0 },

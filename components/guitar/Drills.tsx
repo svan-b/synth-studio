@@ -18,7 +18,7 @@ import { HandChanges } from './Hand';
 import { useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { ActionBar, StageMessage } from './Stage';
-import { Button, Icon, IconButton, Pill } from './ui';
+import { Button, Icon, IconButton, Pill, Scroll } from './ui';
 
 function Frame({ title, onClose, children, right }: { title: string; onClose: () => void; children: React.ReactNode; right?: React.ReactNode }) {
   return (
@@ -157,7 +157,7 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
         <MicNeeded start={start} denied={status.state === 'denied'} />
       ) : (
         <>
-          <div className="os-scroll flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 pb-2 text-center">
+          <Scroll className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 pb-2 text-center">
             {phase === 'ready' && (
               <div className="grid w-full max-w-6xl items-center gap-x-10 gap-y-7 landscape:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)]">
                 <div className="flex flex-col items-center gap-5 landscape:items-start landscape:text-left">
@@ -209,7 +209,7 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
                 <p className="max-w-xl text-[1.3rem] text-os-muted">Numbers like this climb quickly over a few days of short tries. They are all kept under You.</p>
               </>
             )}
-          </div>
+          </Scroll>
           {phase === 'ready' && (
             <ActionBar
               primary={{

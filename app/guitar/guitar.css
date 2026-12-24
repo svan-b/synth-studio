@@ -84,11 +84,12 @@ html:has(.os-root[data-theme='dark']) body {
 
 /* Larger text, for reading from the music stand or with tired eyes. Everything sized in rem grows with it. */
 /* Text is read from a chair with a guitar on the lap, an arm's length or more from the iPad. */
+/* As large as the setting says, or as large as leaves room for the music on a short screen. */
 html:has(.os-root[data-size='1']) {
-  font-size: 18px;
+  font-size: min(18px, 2.35dvh);
 }
 html:has(.os-root[data-size='2']) {
-  font-size: 20px;
+  font-size: min(20px, 2.45dvh);
 }
 
 .os-root {
@@ -119,6 +120,11 @@ html:has(.os-root[data-size='2']) {
 }
 .os-scroll::-webkit-scrollbar {
   display: none;
+}
+/* More to see below: the last lines fade out. */
+.os-more {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--os-fade, 3.25rem)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--os-fade, 3.25rem)), transparent);
 }
 
 .os-safe-top {

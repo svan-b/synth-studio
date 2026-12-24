@@ -20,6 +20,18 @@ export interface Sweep {
   ms?: number;
 }
 
+/** The first fret a picture of this shape shows. */
+function firstFret(shape: Shape): number {
+  const span = fretSpan(shape);
+  return span.high <= 4 ? 1 : span.low;
+}
+
+/** Where on the neck a shape is held, in a word or two, for one that is not by the nut. */
+export function whereWords(shape: Shape): string | null {
+  const at = firstFret(shape);
+  return at > 1 ? `at fret ${at}` : null;
+}
+
 /**
  * A chord picture, the way chord books draw them: the neck standing up, the
  * thick string on the left, frets across, a dot for each finger with its
@@ -67,7 +79,7 @@ export function ChordDiagram({
   useShapes();
   const shape = given ?? shapeFor(chord as string, variant);
   const span = fretSpan(shape);
-  const base = span.high <= 4 ? 1 : span.low;
+  const base = firstFret(shape);
   const frets = Math.max(4, span.high - base + 1);
   const W = width;
   const mx = W * 0.16;
@@ -127,8 +139,8 @@ export function ChordDiagram({
         />
       ))}
       {base > 1 && !fretNumbers && (
-        <text x={mx - sx * 0.35} y={top + fy * 0.62} textAnchor="end" fontSize={W * 0.075} fill="rgb(var(--os-muted))" fontWeight={600}>
-          {base}fr
+        <text x={mx - sx * 0.8} y={yFret(base) + W * 0.042} textAnchor="middle" fontSize={W * (base > 9 ? 0.095 : 0.12)} fill="rgb(var(--os-muted))" fontWeight={700}>
+          {base}
         </text>
       )}
       {/* Which fret is which, down the side away from the bass strings' open marks. */}

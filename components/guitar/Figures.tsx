@@ -16,14 +16,14 @@ export function Neck({ marks, frets = 5, from, highlight }: { marks: Array<{ str
   const highest = Math.max(0, ...marks.map((m) => m.fret));
   const first = from ?? (highest <= frets ? 1 : highest - frets + 1);
   const W = 520;
-  const left = 54;
-  const right = 20;
-  const top = 22;
-  const gap = 26;
+  const left = 66;
+  const right = 8;
+  const top = 20;
+  const gap = 33;
   const fw = (W - left - right) / frets;
-  const H = top * 2 + gap * 5 + 18;
+  const H = top * 2 + gap * 5 + 22;
   const y = (s: StringNo) => top + (s - 1) * gap;
-  const x = (f: number) => (f === 0 ? left - 22 : left + (f - first + 0.5) * fw);
+  const x = (f: number) => (f === 0 ? left - 21 : left + (f - first + 0.5) * fw);
   return (
     <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="The neck">
       <rect x={left} y={y(1) - 6} width={W - left - right} height={gap * 5 + 12} rx={4} fill="rgb(var(--os-wood) / 0.12)" />
@@ -31,18 +31,18 @@ export function Neck({ marks, frets = 5, from, highlight }: { marks: Array<{ str
         <line key={i} x1={left + i * fw} x2={left + i * fw} y1={y(1) - 6} y2={y(6) + 6} stroke="rgb(var(--os-ink))" strokeOpacity={i === 0 && first === 1 ? 0.9 : 0.3} strokeWidth={i === 0 && first === 1 ? 5 : 2} />
       ))}
       {[3, 5, 7, 9].filter((f) => f >= first && f < first + frets).map((f) => (
-        <circle key={f} cx={x(f)} cy={(y(3) + y(4)) / 2} r={5} fill="rgb(var(--os-ink))" fillOpacity={0.12} />
+        <circle key={f} cx={x(f)} cy={(y(3) + y(4)) / 2} r={6} fill="rgb(var(--os-ink))" fillOpacity={0.12} />
       ))}
       {([1, 2, 3, 4, 5, 6] as StringNo[]).map((s) => (
         <g key={s}>
-          <text x={8} y={y(s) + 5} fontSize={14} fontWeight={700} fill="rgb(var(--os-faint))">
+          <text x={4} y={y(s) + 7} fontSize={20} fontWeight={700} fill="rgb(var(--os-muted))">
             {STRING_LETTER[s]}
           </text>
-          <line x1={left - 30} x2={W - right} y1={y(s)} y2={y(s)} stroke="rgb(var(--os-string))" strokeWidth={1 + (s - 1) * 0.45} />
+          <line x1={left - 36} x2={W - right} y1={y(s)} y2={y(s)} stroke="rgb(var(--os-string))" strokeWidth={1 + (s - 1) * 0.5} />
         </g>
       ))}
       {Array.from({ length: frets }, (_, i) => (
-        <text key={i} x={left + (i + 0.5) * fw} y={H - 4} textAnchor="middle" fontSize={12} fill="rgb(var(--os-faint))">
+        <text key={i} x={left + (i + 0.5) * fw} y={H - 3} textAnchor="middle" fontSize={20} fontWeight={600} fill="rgb(var(--os-muted))">
           {first + i}
         </text>
       ))}
@@ -50,9 +50,9 @@ export function Neck({ marks, frets = 5, from, highlight }: { marks: Array<{ str
         const lit = highlight && highlight.string === m.string && highlight.fret === m.fret;
         return (
           <g key={i}>
-            <circle cx={x(m.fret)} cy={y(m.string)} r={12} fill={lit ? 'rgb(var(--os-hint))' : m.fret === 0 ? 'rgb(var(--os-bg))' : 'rgb(var(--os-ink))'} stroke="rgb(var(--os-ink))" strokeWidth={m.fret === 0 ? 2 : 0} />
+            <circle cx={x(m.fret)} cy={y(m.string)} r={15.5} fill={lit ? 'rgb(var(--os-hint))' : m.fret === 0 ? 'rgb(var(--os-bg))' : 'rgb(var(--os-ink))'} stroke="rgb(var(--os-ink))" strokeWidth={m.fret === 0 ? 2.5 : 0} />
             {m.label && (
-              <text x={x(m.fret)} y={y(m.string) + 5} textAnchor="middle" fontSize={m.label.length > 1 ? 11 : 13} fontWeight={800} fill={m.fret === 0 && !lit ? 'rgb(var(--os-ink))' : 'rgb(var(--os-bg))'}>
+              <text x={x(m.fret)} y={y(m.string) + 6.5} textAnchor="middle" fontSize={m.label.length > 1 ? 15 : 19} fontWeight={800} fill={m.fret === 0 && !lit ? 'rgb(var(--os-ink))' : 'rgb(var(--os-bg))'}>
                 {m.label}
               </text>
             )}
@@ -145,7 +145,7 @@ export function PatternView({ pattern, time = [4, 4], now = null, large = false,
     const ah = large ? 52 : 34;
     parts.push(
       <div key={i} className={`flex min-w-0 shrink ${large ? 'w-[4.1rem] py-2' : 'w-12 py-1.5'} flex-col items-center rounded-2xl transition-colors duration-75 ${lit ? 'bg-os-accent/30 ring-2 ring-os-accent' : ''}`}>
-        <span className={`flex items-center justify-center ${large ? 'h-14' : 'h-9'} ${c === '.' ? 'text-os-line' : 'text-os-ink'}`}>
+        <span className={`flex w-full items-center justify-center ${large ? 'h-14' : 'h-9'} ${c === '.' ? 'text-os-line' : 'text-os-ink'}`}>
           {c === 'D' && (
             <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="down">
               <path d="M13 3v26M5 21l8 9 8-9" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
@@ -157,7 +157,9 @@ export function PatternView({ pattern, time = [4, 4], now = null, large = false,
             </svg>
           )}
           {(c === 'B' || c === 'A') && (
-            <span className={`flex items-center justify-center rounded-full bg-os-ink font-bold text-os-bg ${large ? 'h-12 w-12 text-base' : 'h-9 w-9 text-sm'}`}>{c === 'B' ? 'bass' : 'alt'}</span>
+            <span className={`flex aspect-square items-center justify-center rounded-full bg-os-ink font-bold text-os-bg ${large ? 'w-[min(3rem,100%)]' : 'w-9'}`} style={{ containerType: 'inline-size' }}>
+              <span style={{ fontSize: `min(${large ? 1 : 0.875}rem, 33cqw)` }}>{c === 'B' ? 'bass' : 'alt'}</span>
+            </span>
           )}
           {c === 'x' && (
             <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="strings stopped">
