@@ -8,6 +8,7 @@ import { listener } from '@/lib/guitar/input/listen';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { currentSong, planDay, type Block } from '@/lib/guitar/learn/planner';
 import { inSet, setWords } from '@/lib/guitar/learn/songbook';
+import { pairOf } from '@/lib/guitar/learn/hands';
 import { daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
 import { isNative, onWake, setReminder } from '@/lib/guitar/native/bridge';
 import { dayKey } from '@/lib/guitar/util/emitter';
@@ -109,7 +110,7 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
   for (const [key, rec] of Object.entries(now.changes)) {
     const old = before.changes[key]?.best ?? 0;
     if (rec.best > old && old > 0) {
-      const [a, b] = key.split('|');
+      const [a, b] = pairOf(key).chords;
       rows.push([`${a} and ${b} changes`, `New best, ${rec.best} in a minute`]);
     }
   }

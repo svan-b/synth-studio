@@ -40,7 +40,7 @@ import { roomFor } from '@/lib/guitar/learn/hands';
 import { BAND_SOLID, BAND_STEPS, bandPlace, bandWords, inSet, type BandPlace } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { parseScore, sliceScore, type StrumWay } from '@/lib/guitar/music/score';
-import { useListening, usePracticeTimer, useWakeLock } from './hooks';
+import { useListening, usePracticeTimer, useShapes, useWakeLock } from './hooks';
 import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
@@ -132,12 +132,14 @@ function BandSong({ songId, inSetAt, minutes, onNext, onClose }: { songId: strin
   // While it waits to begin, the app listens, so a strum can start the band. It lets the microphone go before the band comes in.
   const { status: hearing } = useListening(stage === 'ready' || stage === 'after');
 
+  const shapes = useShapes();
   const score = useMemo(() => {
+    void shapes;
     const all = strummed || tune ? songScore(songId, way) : parseScore({ time: song.time, tempo: song.tempo, chart: song.chart, strum: simpleStrum(song.time), variants: song.variants, capo: songCapo(song) });
     const cut = part ? sliceScore(all, part.from - 1, part.to - 1) : all;
     // Each change is given the room these hands need for it, as it is with the coach.
     return strummed ? roomFor(cut, hands, (song.tempo * pct) / 100) : cut;
-  }, [hands, part, pct, song, songId, strummed, tune, way]);
+  }, [hands, part, pct, shapes, song, songId, strummed, tune, way]);
   // The song's tune, for the band to play over the chords, unless the learner would sooner sing it.
   const melody = useMemo(() => (strummed ? songMelody(songId, score) : null), [score, songId, strummed]);
   // Under a tune the band plays the chords written for it. Those begin at the tune's first full bar.

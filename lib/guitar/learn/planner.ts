@@ -202,12 +202,13 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
       ? { kind: 'drill', id: 'recall', minutes: 2, title: 'Chord check', detail: due.length === 1 ? `${due[0]} is due for a check` : `${due.length} chords are due for a check` }
       : null;
 
-  // One new lesson, early, while attention is fresh. The very first lesson has no music in it, so the second follows on the first day.
+  // One new lesson, early, while attention is fresh. The first is short and ends with a band, and the second brings a whole song, so where there is time they share the first day.
   const order = lessonOrder();
   const taken = Object.values(input.lessons).filter((l) => l.done && !l.skipped && l.doneOn);
   const lessonToday = taken.some((l) => l.doneOn === today);
   const takenIds = order.filter((id) => input.lessons[id]?.done && !input.lessons[id]?.skipped);
-  const onlyTheFirst = takenIds.length === 1 && takenIds[0] === order[0];
+  const roomForTwo = budget + OVER >= getLesson(order[0]).minutes + 5;
+  const onlyTheFirst = roomForTwo && takenIds.length === 1 && takenIds[0] === order[0];
   const upNext = order.find((id) => !isDone(id) && lessonUnlocked(id, isDone));
   const lastLesson = taken.map((l) => l.doneOn as string).sort().pop();
   const practised = Object.keys(input.days ?? {})
@@ -228,7 +229,7 @@ export function planDay(input: PlanInput): { blocks: Block[]; upNext: string | u
     return { kind: 'lesson', id, minutes: l.minutes, title: l.title, detail: l.summary };
   };
   let lesson: Block | null = upNext && !held ? lessonBlock(upNext) : null;
-  const second: Block | null = lesson && upNext === order[0] && order.length > 1 ? lessonBlock(order[1]) : null;
+  const second: Block | null = lesson && roomForTwo && upNext === order[0] && order.length > 1 ? lessonBlock(order[1]) : null;
 
   // A song of the learner's own choosing leads. Strummed, it is played with the band, unless the coach is already part way through it.
   const ownId = pickedSong(input.picked ?? [], input.songs, plays, speeds);

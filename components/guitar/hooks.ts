@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { guitar, type AudioStatus } from '@/lib/guitar/audio/engine';
 import { chordsKnown } from '@/lib/guitar/content/catalog';
 import type { FollowResult } from '@/lib/guitar/engine/follow';
 import { listener, type ListenStatus } from '@/lib/guitar/input/listen';
 import { weighDelay, type Weighed } from '@/lib/guitar/learn/delay';
 import { useGuitar } from '@/lib/guitar/learn/store';
+import { heldNow, onHeld } from '@/lib/guitar/music/chords';
 import { isNative, onVolume } from '@/lib/guitar/native/bridge';
 import { dayKey, type Emitter } from '@/lib/guitar/util/emitter';
 
@@ -189,6 +190,11 @@ export function useSize<T extends HTMLElement>(): [React.RefObject<T>, { w: numb
 }
 
 /** The chords the learner has been taught, for the chord check to compare a strum with. */
+/** Goes up when the way the learner holds their chords changes, so music and pictures made with the old shapes are made again. */
+export function useShapes(): number {
+  return useSyncExternalStore(onHeld, heldNow, () => 0);
+}
+
 export function useKnownChords(): string[] {
   const lessons = useGuitar((s) => s.lessons);
   return useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);

@@ -16,7 +16,8 @@
  * tell their students to expect.
  */
 
-import { fingersMoving, shapeFor } from '../music/chords';
+import { pairKey } from '../learn/hands';
+import { fingersMoving, isSmall, shapeFor } from '../music/chords';
 
 export interface HandSettings {
   /** Seconds for a first try at a change, for each finger that moves, on top of `settle`. */
@@ -51,8 +52,13 @@ export class Hands {
     readonly behind = 0,
   ) {}
 
+  /** A chord as it is held now. What the hand learned of the small one is not yet known of the full one. */
+  private as(chord: string): string {
+    return isSmall(chord) ? `${chord} small` : chord;
+  }
+
   private key(a: string, b: string): string {
-    return [a, b].sort().join('|');
+    return pairKey(a, b);
   }
 
   private knacks = new Map<string, number>();
@@ -67,7 +73,7 @@ export class Hands {
     if (from === to) return 0;
     const own = this.done.get(this.key(from, to)) ?? 0;
     // Knowing a chord from other changes helps with this one, though not as much as practising it.
-    const elsewhere = (this.byChord.get(from) ?? 0) + (this.byChord.get(to) ?? 0) - 2 * own;
+    const elsewhere = (this.byChord.get(this.as(from)) ?? 0) + (this.byChord.get(this.as(to)) ?? 0) - 2 * own;
     const n = own + 0.2 * Math.max(0, elsewhere);
     // Every pair has its own knack, so no two take quite as long as their fingers alone would say.
     const first = (this.s.settle + this.s.perFinger * fingersMoving(shapeFor(from), shapeFor(to))) * this.knack(from, to);
@@ -80,8 +86,7 @@ export class Hands {
     const t = this.seconds(from, to) * (0.8 + 0.4 * this.rnd());
     const k = this.key(from, to);
     this.done.set(k, (this.done.get(k) ?? 0) + 1);
-    this.byChord.set(from, (this.byChord.get(from) ?? 0) + 1);
-    this.byChord.set(to, (this.byChord.get(to) ?? 0) + 1);
+    for (const c of [this.as(from), this.as(to)]) this.byChord.set(c, (this.byChord.get(c) ?? 0) + 1);
     this.total++;
     return t;
   }

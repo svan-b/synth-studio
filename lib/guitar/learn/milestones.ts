@@ -5,6 +5,7 @@
 
 import { allSongs, allStages } from '../content/catalog';
 import type { SongState } from './coach';
+import { pairOf } from './hands';
 import type { ChangeRecord, LessonProgress } from './store';
 
 export interface Milestone {
@@ -14,9 +15,11 @@ export interface Milestone {
 }
 
 const FIRSTS: Record<string, string> = {
-  'meet-guitar': 'Tuned the guitar and played every string',
-  'first-chord': 'Played a first chord',
-  'a-chord': 'Played a first song',
+  'meet-guitar': 'Tuned the guitar and played with a band',
+  'one-finger': 'Played a whole song of three chords',
+  'fourth-chord': 'Played the four chords behind countless hits',
+  'first-chord': 'Played a first chord on all six strings',
+  'a-chord': 'Played Skip to My Lou',
   'the-pattern': 'Strummed a real pattern',
   'waltz-time': 'Played in waltz time',
   'c-chord': 'Played G, C and D, the campfire chords',
@@ -48,7 +51,7 @@ export function milestones(startedOn: string, lessons: Record<string, LessonProg
     if (s?.learned && s.learnedOn) out.push({ on: s.learnedOn, title: `Learned ${song.title}`, kind: 'song' });
   }
   for (const [pair, rec] of Object.entries(changes)) {
-    const [a, b] = pair.split('|');
+    const [a, b] = pairOf(pair).chords;
     for (const mark of CHANGE_MARKS) {
       const first = rec.history.find(([, n]) => n >= mark);
       if (first) out.push({ on: first[0], title: `${mark} clean changes in a minute, ${a} and ${b}`, kind: 'record' });

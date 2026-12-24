@@ -29,7 +29,7 @@ import { useGuitar } from '@/lib/guitar/learn/store';
 import { deleteTake, exportTake, loadTake, playTake, saveTake } from '@/lib/guitar/learn/takes';
 import { sliceScore, type StrumWay } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
-import { readingMs, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
+import { readingMs, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import { songMelody } from './LessonPlayer';
 import PlaySurface from './PlaySurface';
 import { ActionBar, StageMessage, useFocus } from './Stage';
@@ -69,7 +69,11 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   // How long each chord change takes this learner sets the beat of everything here.
   const hands = useGuitar((s) => s.hands);
   const noteHands = useGuitar((s) => s.noteHands);
-  const info = useMemo(() => songInfoFor(songId, hands), [hands, songId]);
+  const shapes = useShapes();
+  const info = useMemo(() => {
+    void shapes;
+    return songInfoFor(songId, hands);
+  }, [hands, shapes, songId]);
   const stored = useGuitar((s) => s.songs[songId]);
   const kept = useGuitar((s) => s.recordings[songId]);
   const setSong = useGuitar((s) => s.setSong);
@@ -171,12 +175,13 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   const handsThen = stand.run === run ? stand.hands : hands;
 
   const score = useMemo(() => {
+    void shapes;
     if (!shown) return songScore(songId);
     const timed = shown.mode === 'tempo' || shown.mode === 'band';
     const base = shown.change ? (timed ? changeLoop(shown.change.from, shown.change.to, shown.way, song) : changeScore(shown.change.from, shown.change.to, 4, 60, song)) : sliceScore(songScore(songId, shown.way), shown.from, shown.to);
     // With a beat, each change is given the room these hands need for it.
     return timed ? roomFor(base, handsThen, (base.tempo * shown.tempoPct) / 100) : base;
-  }, [handsThen, shown, song, songId]);
+  }, [handsThen, shapes, shown, song, songId]);
   const melody = useMemo(() => ((shown?.mode === 'listen' || shown?.mode === 'band') && !shown.change ? songMelody(songId, score) : null), [score, shown, songId]);
   const display = shown?.change ? (shown.mode === 'tempo' ? 'chart' : 'chord') : song.kind === 'strum' ? 'chart' : 'tab';
   const withBand = shown?.mode === 'band';

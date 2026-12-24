@@ -257,7 +257,7 @@ export const ORIGINALS: Song[] = [
     origin: 'Written for this book',
     rights: 'original',
     shelf: 'styles',
-    stage: 3,
+    stage: 1,
     level: 2,
     kind: 'strum',
     key: 'G',

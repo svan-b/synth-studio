@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
@@ -10,14 +10,15 @@ import { Follower, notAttempted, type FollowEvent, type FollowResult } from '@/l
 import { diagnose, tempoSummary, waitSummary } from '@/lib/guitar/learn/coach';
 import { roomFor } from '@/lib/guitar/learn/hands';
 import { bandStart, bandWords } from '@/lib/guitar/learn/songbook';
-import { useGuitar } from '@/lib/guitar/learn/store';
-import { playedStrings, sayChord, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
+import { setTeaching, useGuitar } from '@/lib/guitar/learn/store';
+import { isSmall, playedStrings, sayChord, shapeFor, shapeNoteOn } from '@/lib/guitar/music/chords';
 import { chordsUsed, parseScore, type StrumWay } from '@/lib/guitar/music/score';
 import { OPEN_MIDI, STRING_NAME, noteLetter, noteName, sayLetter, type StringNo } from '@/lib/guitar/music/theory';
 import { ChordDiagram, type StringMark } from './ChordDiagram';
 import FigureView, { StringsFigure } from './Figures';
-import { readingMs, useListenStatus, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
+import { readingMs, useListenStatus, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
+import { ShapeSwitch, hasChoice, shapeOffer } from './Shapes';
 import { ActionBar, StageMessage, useFocus, useSpoken, type PrimaryAction } from './Stage';
 import Tuner from './Tuner';
 import { Button, Icon, IconButton, Pill, Prose } from './ui';
@@ -144,7 +145,11 @@ function TuneStep({ step, onNext }: { step: StepOf<'tune'>; onNext: () => void }
 
 function ListenStep({ step, onNext }: { step: StepOf<'listen'>; onNext: () => void }) {
   const back = useBack();
-  const score = useMemo(() => resolveMusic(step.music), [step.music]);
+  const shapes = useShapes();
+  const score = useMemo(() => {
+    void shapes;
+    return resolveMusic(step.music);
+  }, [shapes, step.music]);
   const song = 'song' in step.music ? getSong(step.music.song) : null;
   const melody = useMemo(() => (step.tune === false ? null : songMelody(song?.id ?? null, score)), [score, song, step.tune]);
   const [run, setRun] = useState(0);
@@ -211,10 +216,11 @@ function PlayStep({ step, onNext, onPass }: { step: StepOf<'play'>; onNext: () =
   const [stand, setStand] = useState(() => ({ run, hands: useGuitar.getState().hands }));
   if (stand.run !== run) setStand({ run, hands: useGuitar.getState().hands });
   const planned = step.way ?? 'song';
-  const { score, way, pct } = useMemo(
-    () => (mode === 'tempo' && !step.anyStrike ? setToHands(step.music, step.tempoPct ?? 100, stand.hands, planned) : { score: resolveMusic(step.music), way: planned, pct: step.tempoPct ?? 100 }),
-    [mode, planned, stand.hands, step],
-  );
+  const shapes = useShapes();
+  const { score, way, pct } = useMemo(() => {
+    void shapes;
+    return mode === 'tempo' && !step.anyStrike ? setToHands(step.music, step.tempoPct ?? 100, stand.hands, planned) : { score: resolveMusic(step.music), way: planned, pct: step.tempoPct ?? 100 };
+  }, [mode, planned, shapes, stand.hands, step]);
   const less = way !== planned;
   const slower = !less && pct < (step.tempoPct ?? 100);
   const [have, setHave] = useState(0);
@@ -331,11 +337,16 @@ function BandStep({ step, onNext, onPass }: { step: StepOf<'band'>; onNext: () =
   const [run, setRun] = useState(0);
   const [stage, setStage] = useState<'ready' | 'playing' | 'after'>('ready');
   const [hands] = useState(() => useGuitar.getState().hands);
+  const shapes = useShapes();
   const place = useMemo(() => {
+    void shapes;
     const at = bandStart({ plain, fit: songFit(id, hands) });
     return { way: step.way ?? at.way, pct: step.tempoPct ?? at.pct };
-  }, [hands, id, plain, step.tempoPct, step.way]);
-  const score = useMemo(() => roomFor(songScore(id, place.way), hands, (song.tempo * place.pct) / 100), [hands, id, place, song.tempo]);
+  }, [hands, id, plain, shapes, step.tempoPct, step.way]);
+  const score = useMemo(() => {
+    void shapes;
+    return roomFor(songScore(id, place.way), hands, (song.tempo * place.pct) / 100);
+  }, [hands, id, place, shapes, song.tempo]);
   const melody = useMemo(() => songMelody(id, score), [id, score]);
   // While it waits to begin, the app listens, so a strum can start the band. It lets the microphone go before the band comes in.
   const { status: hearing } = useListening(stage !== 'playing');
@@ -406,7 +417,14 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
   const passed = useRef(onPass);
   passed.current = onPass;
   const back = useBack();
-  const shape = useMemo(() => shapeFor(step.chord, step.variant), [step.chord, step.variant]);
+  const shapes = useShapes();
+  const choose = useGuitar((s) => s.chooseShape);
+  const shape = useMemo(() => {
+    void shapes;
+    return shapeFor(step.chord, step.variant);
+  }, [shapes, step.chord, step.variant]);
+  // Too much for tonight, or more than enough of the small one: the way to hold it is theirs to choose, here as everywhere.
+  const choice = !step.variant && hasChoice(step.chord) ? [{ label: shapeOffer(step.chord), onClick: () => choose(step.chord, isSmall(step.chord) ? 'full' : 'small'), icon: <Icon.Hand size={20} /> }] : undefined;
   const strings = useMemo(() => playedStrings(shape), [shape]);
   const score = useMemo(() => parseScore({ line: strings.map((s) => `${noteName(shapeNoteOn(shape, s) as number)}q@${s}`).join(' '), time: [strings.length, 4] as [number, number], tempo: 60 }), [shape, strings]);
   const { status, start, ask } = useListening(true);
@@ -502,6 +520,7 @@ function StringsStep({ step, onNext, onPass }: { step: StepOf<'strings'>; onNext
       </div>
       <ActionBar
         back={back}
+        extras={choice}
         again={result ? { label: 'Again', onClick: () => setRun((r) => r + 1) } : null}
         skip={result ? null : { label: 'Skip', onClick: onNext }}
         primary={result ? { label: 'Continue', onClick: onNext, auto: result === 'all' ? 3 : readSeconds(message) } : null}
@@ -664,7 +683,11 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
   const passed = useRef(onPass);
   passed.current = onPass;
   const back = useBack();
-  const score = useMemo(() => changeScore(step.from, step.to, step.times), [step.from, step.to, step.times]);
+  const shapes = useShapes();
+  const score = useMemo(() => {
+    void shapes;
+    return changeScore(step.from, step.to, step.times);
+  }, [shapes, step.from, step.to, step.times]);
   const [run, setRun] = useState(0);
   const [current, setCurrent] = useState(0);
   const [verdict, setVerdict] = useState<string | null>(null);
@@ -727,6 +750,7 @@ function ChangesStep({ step, onNext, onPass }: { step: StepOf<'changes'>; onNext
                   <div key={live ? `${c}-${flash}` : c} className={`flex flex-col items-center rounded-[2rem] px-4 pb-2 pt-1 transition-opacity ${live ? 'os-flash-ok bg-os-accent/10 ring-4 ring-os-accent' : 'opacity-45'}`}>
                     <div className={`font-os-serif font-semibold leading-none ${live ? 'text-[5.5rem]' : 'text-[3.5rem]'}`}>{c}</div>
                     <ChordDiagram chord={c} width={live ? 280 : 190} name={false} />
+                    {!verdict && <ShapeSwitch chord={c} className="mb-2" />}
                   </div>
                 );
               })}
@@ -808,7 +832,18 @@ function QuizStep({ step, onNext }: { step: StepOf<'quiz'>; onNext: () => void }
   );
 }
 
+/** A lesson, with each of its chords held the way it teaches them for as long as it is open. */
 export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; onClose: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    setTeaching(lessonId);
+    setOpen(lessonId);
+    return () => setTeaching(null);
+  }, [lessonId]);
+  return open === lessonId ? <LessonSteps key={lessonId} lessonId={lessonId} onClose={onClose} /> : null;
+}
+
+function LessonSteps({ lessonId, onClose }: { lessonId: string; onClose: () => void }) {
   const lesson = getLesson(lessonId);
   const progress = useGuitar((s) => s.lessons[lessonId]);
   const setLessonStep = useGuitar((s) => s.setLessonStep);
@@ -842,7 +877,7 @@ export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; 
       const taken = playing.length === 0 || playing.some((i) => passed.includes(i));
       completeLesson(lessonId, taken);
       if (taken) {
-        if (lesson.chords) addCards(lesson.chords.map((c) => `chord:${c}`));
+        addCards([...(lesson.small ?? []), ...(lesson.chords ?? [])].map((c) => `chord:${c}`));
         instrument.chime();
       }
       setFinished(true);
@@ -856,6 +891,7 @@ export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; 
   let body: JSX.Element;
   if (finished) {
     const songs = (lesson.songs ?? []).map((id) => getSong(id).title);
+    const chords = [...(lesson.small ?? []), ...(lesson.chords ?? [])];
     body = (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
@@ -866,9 +902,9 @@ export default function LessonPlayer({ lessonId, onClose }: { lessonId: string; 
             <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">{known ? 'Kept as known' : 'Lesson done'}</div>
             <h2 className="mt-2 font-os-serif text-[3.4rem] leading-tight">{lesson.title}</h2>
             {known && <p className="os-say mx-auto mt-4 max-w-2xl">The playing in this lesson was passed over, so it is kept as one you already know. Open it again any time to play it through.</p>}
-            {!known && (lesson.chords?.length || songs.length > 0) && (
+            {!known && (chords.length > 0 || songs.length > 0) && (
               <p className="os-say mx-auto mt-4 max-w-2xl">
-                {lesson.chords?.length ? `New ${lesson.chords.length === 1 ? 'chord' : 'chords'}: ${lesson.chords.join(', ')}. ` : ''}
+                {chords.length > 0 ? `New ${chords.length === 1 ? 'chord' : 'chords'}, ${chords.join(' and ')}. ` : ''}
                 {songs.length ? `${songs.join(' and ')} ${songs.length === 1 ? 'has' : 'have'} joined your songs.` : ''}
               </p>
             )}

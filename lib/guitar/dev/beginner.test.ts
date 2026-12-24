@@ -34,7 +34,7 @@ import { pairKey, roomFor } from '../learn/hands';
 import { planDay, type Block, type PlanInput } from '../learn/planner';
 import { bandPlace, bandStart, inSet } from '../learn/songbook';
 import { outcomeFromAccuracy } from '../learn/srs';
-import { useGuitar } from '../learn/store';
+import { setTeaching, useGuitar } from '../learn/store';
 import { chordPitchClasses } from '../music/chords';
 import { changesIn, chordsUsed, sliceScore, type Score } from '../music/score';
 import { dayKey, mulberry32 } from '../util/emitter';
@@ -166,6 +166,8 @@ const state = () => useGuitar.getState();
 function takeLesson(id: string, hands: Hands, d: Diary): void {
   const lesson = getLesson(id);
   d.lessons.push(id);
+  // The lesson shows each chord the way it teaches it.
+  setTeaching(id);
   for (const step of lesson.steps) {
     if (step.kind === 'changes') {
       const r = perform(changeScore(step.from, step.to, step.times), hands, { mode: 'wait', hintDelayMs: Infinity, giveAfter: 3 });
@@ -200,7 +202,8 @@ function takeLesson(id: string, hands: Hands, d: Diary): void {
     } else pass(25);
   }
   state().completeLesson(id, true);
-  if (lesson.chords) state().addCards(lesson.chords.map((c) => `chord:${c}`));
+  setTeaching(null);
+  state().addCards([...(lesson.small ?? []), ...(lesson.chords ?? [])].map((c) => `chord:${c}`));
 }
 
 function workOnSong(id: string, minutes: number, hands: Hands, d: Diary): void {

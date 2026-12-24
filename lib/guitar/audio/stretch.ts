@@ -3,7 +3,7 @@
  *
  * Played slower, the sound runs on as it is for a moment, then steps back a
  * hundredth of a second or two to a spot where the wave runs most nearly the
- * same, and crosses over to it (WSOLA, after Verhelst and Hejazi, ICASSP
+ * same, and crosses over to it (WSOLA, after Verhelst and Roelands, ICASSP
  * 1993). Done forty times a second at the right spots, the joins are not
  * heard.
  *

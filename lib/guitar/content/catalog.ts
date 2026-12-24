@@ -2,6 +2,7 @@
 
 import { defaultSections, type SongInfo } from '../learn/coach';
 import { fitBeat, fitBpm, roomFor, type HandLog } from '../learn/hands';
+import { onHeld } from '../music/chords';
 import { ONE_A_BAR, parseScore, sliceScore, chordsUsed, type Score, type ScoreSource, type StrumWay } from '../music/score';
 import { measureBeats, pulseBeats, type TimeSig } from '../music/theory';
 import { LESSONS, STAGES } from './lessons';
@@ -11,6 +12,8 @@ import type { Lesson, Music, MusicRef, Shelf, Song, Stage } from './types';
 const songById = new Map(SONGS.map((s) => [s.id, s]));
 const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 const scoreCache = new Map<string, Score>();
+// Music holds the shapes its chords are played with, so it is made again when those change.
+onHeld(() => scoreCache.clear());
 /** Songs the learner has added on this device. They live beside the songbook, never in it. */
 let ownSongs: Song[] = [];
 const ownById = new Map<string, Song>();
@@ -272,14 +275,20 @@ export function currentStage(done: (id: string) => boolean): number {
   return next ? next.stage : STAGES[STAGES.length - 1].id;
 }
 
-/** Chords the finished lessons have taught, in the order they were taught. */
+/** Chords the finished lessons have taught, small or whole, in the order they were taught. */
 export function chordsKnown(done: (id: string) => boolean): string[] {
   const out: string[] = [];
   for (const id of lessonOrder()) {
     if (!done(id)) continue;
-    for (const c of getLesson(id).chords ?? []) if (!out.includes(c)) out.push(c);
+    const l = getLesson(id);
+    for (const c of [...(l.small ?? []), ...(l.chords ?? [])]) if (!out.includes(c)) out.push(c);
   }
   return out;
+}
+
+/** The lesson that teaches the whole of a chord, if one does. */
+export function lessonForChord(chord: string): Lesson | null {
+  return LESSONS.find((l) => l.chords?.includes(chord)) ?? null;
 }
 
 /** Songs whose every chord the learner knows: ones they could play today. */

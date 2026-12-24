@@ -6,6 +6,7 @@ import { fretSpan, playedStrings, shapeFor, shapeNoteOn, type Shape } from '@/li
 import { strumStrings, type Direction } from '@/lib/guitar/music/score';
 import { STRINGS, STRING_LETTER, STRING_NAME, type StringNo } from '@/lib/guitar/music/theory';
 import { useGuitar } from '@/lib/guitar/learn/store';
+import { useShapes } from './hooks';
 import { Icon } from './ui';
 
 export type StringMark = 'ok' | 'bad' | 'now' | 'muted';
@@ -63,6 +64,7 @@ export function ChordDiagram({
   onString?: (s: StringNo) => void;
 }) {
   const leftHanded = useGuitar((s) => s.settings.leftHanded);
+  useShapes();
   const shape = given ?? shapeFor(chord as string, variant);
   const span = fretSpan(shape);
   const base = span.high <= 4 ? 1 : span.low;
@@ -325,6 +327,7 @@ export function ChordWords({
   lit?: StringNo | null;
   onString?: (s: StringNo) => void;
 }) {
+  useShapes();
   const shape = given ?? shapeFor(chord as string);
   return (
     <div className={`text-left text-[1.1rem] leading-snug text-os-ink ${className}`}>
@@ -377,6 +380,7 @@ export function LiveChord({
   heading,
   aside,
   stack = false,
+  under,
 }: {
   chord?: string;
   variant?: string;
@@ -401,7 +405,10 @@ export function LiveChord({
   aside?: ReactNode;
   /** Put the words under the picture, not beside it. */
   stack?: boolean;
+  /** Something more to touch, under the button that sounds the strings, while touching makes sound. */
+  under?: ReactNode;
 }) {
+  useShapes();
   const shape = given ?? shapeFor(chord as string, variant);
   const [lit, setLit] = useState<StringNo | null>(null);
   const [own, setOwn] = useState<Sweep | null>(null);
@@ -488,6 +495,7 @@ export function LiveChord({
           {walking ? <Icon.Stop size={18} /> : <Icon.Ear size={18} />}
           {walking ? 'Stop' : 'Hear each string'}
         </button>
+        {canHear && under}
         <div className={`text-[0.95rem] leading-snug text-os-muted ${canHear && !walking ? '' : 'invisible'}`} aria-hidden={!canHear || walking}>
           Or touch a string on the picture.
         </div>

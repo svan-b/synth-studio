@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allSongs, chordsKnown, getSong, lessonOrder, plainStrum, setOwnSongs, shelfOf, songFit, songInfo, songScore } from '../content/catalog';
 import type { Shelf, Song } from '../content/types';
 import { newSongState } from './coach';
+import { changeSeconds } from './hands';
 import { milestones } from './milestones';
 import { pickedSong } from './planner';
 import { BAND_SOLID, BAND_STEPS, bandNext, bandPlace, bandStart, chordNote, chordsToCome, eraDistance, isOpen, ladder, oneChord, readyTonight, setWords, songbook, type BandPlace } from './songbook';
@@ -85,7 +86,7 @@ describe('days played', () => {
   it('marks firsts and records on the path', () => {
     const ms = milestones('2026-11-30', { 'first-chord': { done: true, doneOn: '2026-11-30', step: 0 } }, {}, { 'A|E7': { best: 31, history: [['2026-12-02', 22], ['2026-12-04', 31]] } });
     const titles = ms.map((m) => m.title);
-    expect(titles).toContain('Played a first chord');
+    expect(titles).toContain('Played a first chord on all six strings');
     expect(titles).toContain('20 clean changes in a minute, A and E7');
     expect(titles).toContain('30 clean changes in a minute, A and E7');
   });
@@ -302,6 +303,7 @@ describe('what is kept of playing with the band', () => {
 
   it('learns from a run that felt good how quick the changes in it are', () => {
     const s = fresh();
+    s.setSettings({ chordShapes: 'full' });
     useGuitar.setState({ hands: { 'A|D': { s: 6, n: 4, on: '2026-12-01' } } });
     s.recordPlay('porch-swing', 90, 'good', true, 'bar');
     const after = useGuitar.getState().hands['A|D'].s;
@@ -312,6 +314,7 @@ describe('what is kept of playing with the band', () => {
     // Nor does one part of it say anything about the changes in the rest.
     s.recordPlay('porch-swing', 100, 'good', false, 'bar');
     expect(useGuitar.getState().hands['A|D'].s).toBe(after);
+    s.setSettings({ chordShapes: undefined });
   });
 });
 
@@ -400,6 +403,7 @@ describe('how quick the hands are, kept with the rest', () => {
   it('is kept from every change heard, and changes nothing when none was', () => {
     const s = useGuitar.getState();
     s.resetAll();
+    s.setSettings({ chordShapes: 'full' });
     s.noteHands([]);
     const empty = useGuitar.getState().hands;
     expect(empty).toEqual({});
@@ -408,6 +412,20 @@ describe('how quick the hands are, kept with the rest', () => {
     expect(JSON.parse(exportData()).hands['A|D'].s).toBe(3);
     s.recordChanges('A', 'D', 40);
     expect(useGuitar.getState().hands['A|D'].s).toBeLessThan(3);
+    s.setSettings({ chordShapes: undefined });
+    s.resetAll();
+  });
+
+  it('is kept apart for small chords and full ones', () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    s.noteHands([{ from: 'G', to: 'C', measure: 0, state: 'ok', seconds: 1.5 }]);
+    expect(Object.keys(useGuitar.getState().hands)).toEqual(['C*|G*']);
+    // With G grown and C still small, the quick time between the small ones is not taken for the time of this change.
+    s.chooseShape('G', 'full');
+    expect(changeSeconds(useGuitar.getState().hands, 'G', 'C')).toBeGreaterThan(1.5);
+    s.chooseShape('G', 'small');
+    expect(changeSeconds(useGuitar.getState().hands, 'G', 'C')).toBe(1.5);
     s.resetAll();
   });
 

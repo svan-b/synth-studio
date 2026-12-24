@@ -20,7 +20,7 @@ import { getSong, songScore } from '@/lib/guitar/content/catalog';
 import { notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { useFocus } from './Stage';
-import { readingMs, useListening, usePracticeTimer, useWakeLock, weighRun } from './hooks';
+import { readingMs, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
 import { byLine } from './Songbook';
 import { ActionBar, StageMessage, type PrimaryAction } from './Stage';
@@ -33,7 +33,11 @@ type Verdict = { ok: boolean; text: string; sub: string | null; /** What the but
 
 export default function LoopRoom({ songId, onClose }: { songId: string; onClose: () => void }) {
   const song = getSong(songId);
-  const score = useMemo(() => songScore(songId), [songId]);
+  const shapes = useShapes();
+  const score = useMemo(() => {
+    void shapes;
+    return songScore(songId);
+  }, [shapes, songId]);
   const record = useGuitar((s) => s.speeds[songId]);
   const recordSpeed = useGuitar((s) => s.recordSpeed);
   const logPractice = useGuitar((s) => s.logPractice);

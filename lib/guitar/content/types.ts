@@ -202,6 +202,8 @@ export interface Lesson {
   steps: Step[];
   /** Chords this lesson teaches, which then join the chord review. */
   chords?: string[];
+  /** Chords this lesson brings in their small shape, with a finger or two on the thin strings. Another lesson teaches the whole of them. */
+  small?: string[];
   /** Songs this lesson brings, which then join the practice. */
   songs?: string[];
 }

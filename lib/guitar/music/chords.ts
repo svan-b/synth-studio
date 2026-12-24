@@ -382,6 +382,8 @@ export function shapesOf(chord: string): Shape[] {
 
 /** How the learner holds a chord now, when they hold it some other way than the usual one. Set from what is known of the learner. */
 let held: (chord: string) => string | undefined = () => undefined;
+let heldStamp = 0;
+const heldWatchers = new Set<() => void>();
 
 /**
  * Say how the learner holds each chord: the name of a variant, or nothing for
@@ -391,6 +393,26 @@ let held: (chord: string) => string | undefined = () => undefined;
  */
 export function setHeld(fn: ((chord: string) => string | undefined) | null): void {
   held = fn ?? (() => undefined);
+  heldStamp += 1;
+  heldWatchers.forEach((w) => w());
+}
+
+/** Goes up each time the way the learner holds their chords changes, so that music worked out before can be worked out again. */
+export function heldNow(): number {
+  return heldStamp;
+}
+
+/** Be told when the way the learner holds their chords changes. */
+export function onHeld(fn: () => void): () => void {
+  heldWatchers.add(fn);
+  return () => {
+    heldWatchers.delete(fn);
+  };
+}
+
+/** Does the learner hold this chord small for now? */
+export function isSmall(chord: string): boolean {
+  return held(chord) === 'easy' && easyShape(chord) !== null;
 }
 
 /**
@@ -403,6 +425,13 @@ export function shapeFor(chord: string, variant?: string): Shape {
   if (list.length === 0) throw new Error(`No shape for chord "${chord}"`);
   const want = variant ?? held(chord);
   return (want && list.find((s) => s.variant === want)) || list[0];
+}
+
+/** The shape taught as the chord itself, however the learner holds it now. */
+export function fullShape(chord: string): Shape {
+  const list = shapesOf(chord);
+  if (list.length === 0) throw new Error(`No shape for chord "${chord}"`);
+  return list[0];
 }
 
 /** The small shape for a chord, when there is one that asks less of the hand than the usual one. */

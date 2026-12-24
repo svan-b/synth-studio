@@ -189,7 +189,9 @@ function listOf(names: string[]): string {
  * What a song's page says about the chords in it the learner has not been
  * taught. Only a chord a lesson ahead really teaches is said to be coming.
  */
-export function chordNote(missing: string[], comes: Map<string, number>): string {
+export function chordNote(missing: string[], comes: Map<string, number>, small: (chord: string) => boolean = () => false): string {
+  // Drawn small, a new chord is a finger or two, and nothing to wait for a lesson with.
+  if (missing.every(small)) return `${listOf(missing)} ${missing.length === 1 ? 'is' : 'are'} new to you, and drawn small here, with a finger or two. Touch ${missing.length === 1 ? 'it' : 'one'} to see it large and hear it. Try the change to it a few times, then play.`;
   const later = missing.filter((c) => comes.has(c));
   const never = missing.filter((c) => !comes.has(c));
   const tail = 'You can try it now all the same.';

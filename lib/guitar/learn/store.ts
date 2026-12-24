@@ -9,7 +9,7 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { getSong, hasSong, isBuiltIn, plainStrum, setOwnSongs, songFit, songInfo, songScore } from '../content/catalog';
+import { getLesson, getSong, hasSong, isBuiltIn, plainStrum, setOwnSongs, songFit, songInfo, songScore } from '../content/catalog';
 import type { Song } from '../content/types';
 import type { ChangeStat } from '../engine/follow';
 import { changeRoom, type StrumWay } from '../music/score';
@@ -19,6 +19,7 @@ import { fitState, type SongState } from './coach';
 import { fromMinutes, noteChanges, noteMinute, noteRun, pairKey, roomFor, type HandLog } from './hands';
 import type { Block } from './planner';
 import { deleteRecord } from './records';
+import { holdShapes, lessonsBefore, shapeWay, shapesBefore, type ShapeChoice, type ShapeWay } from './shapes';
 import { bandNext, setWords } from './songbook';
 import { newCard, review, type Outcome, type StoredCard } from './srs';
 
@@ -67,6 +68,8 @@ export interface Settings {
   tune?: boolean;
   /** The app's own guitar strums the chords over a record the learner brought. */
   overRecord?: boolean;
+  /** Small chords that grow with the lessons, or every chord small, or every chord whole. Left out, it goes by whether they have played before. */
+  chordShapes?: ShapeWay;
 }
 
 export interface LessonProgress {
@@ -176,7 +179,11 @@ interface State {
   speeds: Record<string, SpeedRecord>;
   /** Songs the learner has chosen to learn, most recent last. */
   picked: string[];
+  /** Chords the learner chose to hold small, or whole, whatever the lessons say. */
+  shapes: Record<string, ShapeChoice>;
 
+  /** Hold a chord small or whole from now on. */
+  chooseShape: (chord: string, shape: ShapeChoice) => void;
   saveMySong: (song: Song) => void;
   deleteMySong: (id: string) => void;
   /**
@@ -269,6 +276,13 @@ function record<T>(value: Record<string, T> | undefined | null): Record<string, 
 function handsFrom(hands: unknown, changes: unknown): HandLog {
   const kept = record(hands as HandLog | undefined);
   return Object.keys(kept).length > 0 ? kept : fromMinutes(record(changes as Record<string, ChangeRecord> | undefined));
+}
+
+/** How the learner holds their chords. Progress saved before there were small ones is read for the chords already played whole. */
+function shapesFrom(saved: Partial<State>): Record<string, ShapeChoice> {
+  if (saved.shapes === undefined) return shapesBefore(record(saved.cards), handsFrom(saved.hands, saved.changes), record(saved.lessons));
+  const kept = record(saved.shapes);
+  return only(kept, (c) => kept[c] === 'small' || kept[c] === 'full');
 }
 
 /** Songs under way, brought onto the ladder as it is now. One this version does not know is kept as it stands. */
@@ -391,7 +405,9 @@ export const useGuitar = create<State>()(
       plays: {},
       speeds: {},
       picked: [],
+      shapes: {},
 
+      chooseShape: (chord, shape) => set((s) => ({ shapes: { ...s.shapes, [chord]: shape } })),
       // A song of the learner's own is kept under its own kind of id, and never under one the songbook uses, where it would never be seen.
       saveMySong: (song) => {
         if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || isBuiltIn(song.id)) return;
@@ -538,7 +554,8 @@ export const useGuitar = create<State>()(
           profile: { ...defaultProfile, ...data.profile },
           // How this iPad hears and reminds belongs to this iPad, not to the one the backup came from.
           settings: { ...defaultSettings, ...(data.settings ?? {}), latencyMs: here.latencyMs, reminder: here.reminder },
-          lessons: record(data.lessons),
+          lessons: lessonsBefore(record(data.lessons)),
+          shapes: shapesFrom(data),
           songs: songsFrom(only(record(data.songs), hasSong)),
           cards: record(data.cards),
           days: record(data.days),
@@ -571,6 +588,7 @@ export const useGuitar = create<State>()(
           plays: {},
           speeds: {},
           picked: [],
+          shapes: {},
         }),
     }),
     {
@@ -590,7 +608,8 @@ export const useGuitar = create<State>()(
           ...old,
           profile: { ...current.profile, ...(old.profile ?? {}) },
           settings: { ...current.settings, ...(old.settings ?? {}) },
-          lessons: record(old.lessons),
+          lessons: lessonsBefore(record(old.lessons)),
+          shapes: shapesFrom(old),
           songs: songsFrom(old.songs),
           cards: record(old.cards),
           days: record(old.days),
@@ -626,10 +645,36 @@ export const useGuitar = create<State>()(
         plays: s.plays,
         speeds: s.speeds,
         picked: s.picked,
+        shapes: s.shapes,
       }),
     },
   ),
 );
+
+/** The lesson open now, which shows each of its chords the way it teaches it. */
+let teaching: string | null = null;
+
+function hold(): void {
+  const s = useGuitar.getState();
+  holdShapes({ lessons: s.lessons, shapes: s.shapes, way: shapeWay(s.profile.experience, s.settings.chordShapes), teaching });
+}
+
+/** Is this chord held small because the lesson open now teaches it so, whatever the learner chose? */
+export function shapeFixed(chord: string): boolean {
+  return teaching !== null && getLesson(teaching).small?.includes(chord) === true;
+}
+
+/** Say which lesson is open, or that none is. */
+export function setTeaching(lesson: string | null): void {
+  teaching = lesson;
+  hold();
+}
+
+// Every picture, every strum and every beat follows how the learner holds their chords now.
+hold();
+useGuitar.subscribe((s, prev) => {
+  if (s.lessons !== prev.lessons || s.shapes !== prev.shapes || s.settings.chordShapes !== prev.settings.chordShapes || s.profile.experience !== prev.profile.experience) hold();
+});
 
 // The catalog follows the learner's own songs as they are added, changed and removed.
 useGuitar.subscribe((s, prev) => {
@@ -686,6 +731,7 @@ export function exportData(): string {
       plays: s.plays,
       speeds: s.speeds,
       picked: s.picked,
+      shapes: s.shapes,
     },
     null,
     2,

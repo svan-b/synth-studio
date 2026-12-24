@@ -13,7 +13,7 @@
  */
 
 import type { ChangeStat } from '../engine/follow';
-import { fingersMoving, hasShape, shapeFor } from '../music/chords';
+import { easyShape, fingersMoving, fullShape, hasShape, isSmall, type Shape } from '../music/chords';
 import { changeRoom, makeRoom, type Score } from '../music/score';
 import { pulseBeats } from '../music/theory';
 
@@ -29,9 +29,20 @@ export interface ChangeTime {
 /** By pair of chords, the same whichever way round. */
 export type HandLog = Record<string, ChangeTime>;
 
-/** The key a pair of chords is kept under, the same whichever way round. */
+/** Put after the name of a chord that was held small. A change between small shapes is not the same change as between full ones, and says little of how long that will take. */
+const SMALL = '*';
+
+/** The key a pair of chords is kept under, the same whichever way round, and with the shapes they are held in now. */
 export function pairKey(a: string, b: string): string {
-  return [a, b].sort().join('|');
+  const named = (c: string) => (isSmall(c) ? c + SMALL : c);
+  return [named(a), named(b)].sort().join('|');
+}
+
+/** The two chords a key stands for, and whether each was held small. */
+export function pairOf(key: string): { chords: [string, string]; small: [boolean, boolean] } {
+  const [a = '', b = ''] = key.split('|');
+  const bare = (c: string) => (c.endsWith(SMALL) ? c.slice(0, -1) : c);
+  return { chords: [bare(a), bare(b)], small: [a.endsWith(SMALL), b.endsWith(SMALL)] };
 }
 
 /** A change that took longer than this was a pause for something else. */
@@ -44,9 +55,22 @@ const median = (xs: number[]): number => {
 };
 
 /** About how long a change takes someone who has never made it: longer the more fingers move. */
-function firstTry(from: string, to: string): number {
-  if (!hasShape(from) || !hasShape(to)) return 5;
-  return 1.6 + 1.3 * fingersMoving(shapeFor(from), shapeFor(to));
+function firstTry(key: string): number {
+  const { chords, small } = pairOf(key);
+  if (!chords.every(hasShape)) return 5;
+  const [from, to] = chords.map((c, i): Shape => (small[i] ? easyShape(c) : null) ?? fullShape(c));
+  return 1.6 + 1.3 * fingersMoving(from, to);
+}
+
+/** How long the change under this key takes these hands now, in seconds. */
+function secondsFor(log: HandLog, key: string): number {
+  const own = log[key];
+  if (own) return own.s;
+  const shares = Object.keys(log)
+    .map((k) => log[k].s / firstTry(k))
+    .filter((x) => Number.isFinite(x));
+  const share = shares.length > 0 ? Math.min(1.2, Math.max(0.2, median(shares))) : 1;
+  return firstTry(key) * Math.sqrt(share);
 }
 
 /**
@@ -55,16 +79,7 @@ function firstTry(from: string, to: string): number {
  * practice on one change helps the others, though not as much as their own.
  */
 export function changeSeconds(log: HandLog, from: string, to: string): number {
-  const own = log[pairKey(from, to)];
-  if (own) return own.s;
-  const shares = Object.keys(log)
-    .map((key) => {
-      const [a, b] = key.split('|');
-      return log[key].s / firstTry(a, b);
-    })
-    .filter((x) => Number.isFinite(x));
-  const share = shares.length > 0 ? Math.min(1.2, Math.max(0.2, median(shares))) : 1;
-  return firstTry(from, to) * Math.sqrt(share);
+  return secondsFor(log, pairKey(from, to));
 }
 
 function put(log: HandLog, key: string, s: number, n: number, day: string): HandLog {
@@ -98,8 +113,11 @@ export function noteChanges(log: HandLog, changes: ChangeStat[], day: string): H
 
 /** Take in a minute of changes between two chords, by how many were clean. */
 export function noteMinute(log: HandLog, a: string, b: string, count: number, day: string): HandLog {
+  return noteCount(log, pairKey(a, b), count, day);
+}
+
+function noteCount(log: HandLog, key: string, count: number, day: string): HandLog {
   if (count < 3) return log;
-  const key = pairKey(a, b);
   const now = 60 / count;
   const before = log[key]?.s;
   return put(log, key, before === undefined ? now : before + 0.6 * (now - before), count, day);
@@ -109,11 +127,10 @@ export function noteMinute(log: HandLog, a: string, b: string, count: number, da
 export function fromMinutes(minutes: Record<string, { history?: Array<[string, number]> }>): HandLog {
   let out: HandLog = {};
   for (const key of Object.keys(minutes)) {
-    const [a, b] = key.split('|');
     const history = minutes[key]?.history;
-    if (!a || !b || !Array.isArray(history)) continue;
+    if (!pairOf(key).chords.every(Boolean) || !Array.isArray(history)) continue;
     // The last few days say how quick the change is now.
-    for (const [day, count] of history.slice(-3)) out = noteMinute(out, a, b, count, day);
+    for (const [day, count] of history.slice(-3)) out = noteCount(out, key, count, day);
   }
   return out;
 }
@@ -122,8 +139,7 @@ export function fromMinutes(minutes: Record<string, { history?: Array<[string, n
 export function noteRun(log: HandLog, changes: ChangeStat[], day: string): HandLog {
   let out = log;
   byPair(changes.filter((c) => c.room !== undefined && c.room > 0)).forEach((list, key) => {
-    const [a, b] = key.split('|');
-    const now = changeSeconds(out, a, b);
+    const now = secondsFor(out, key);
     const room = median(list.map((c) => c.room as number));
     const made = list.filter((c) => c.state === 'ok').length / list.length;
     // Made in time, so it takes no longer than that. Mostly late, so it takes longer.

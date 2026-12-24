@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { chordPitchClasses, hasShape } from '../music/chords';
+import { chordPitchClasses, easyShape, fingerCount, fullShape, hasShape } from '../music/chords';
 import { changeRoom, parseChart, parseScore } from '../music/score';
 import { changeSeconds, type HandLog } from '../learn/hands';
-import { allLessons, allSongs, allStages, changeLoop, changeScore, chordsKnown, getLesson, getSong, lessonOrder, plainStrum, resolveMusic, setToHands, shelfOf, songChords, songInfo, songScore, strumShown } from './catalog';
+import { allLessons, allSongs, allStages, changeLoop, changeScore, chordsKnown, getLesson, getSong, lessonForChord, lessonOrder, plainStrum, resolveMusic, setToHands, shelfOf, songChords, songInfo, songScore, strumShown } from './catalog';
 import { NOT_USED, PRINCIPLES, TIPS } from './method';
 import type { Music, Step } from './types';
 
@@ -198,13 +198,39 @@ describe('the course', () => {
     }
   });
 
-  it('opens with a lesson that needs nothing, and a first chord on the first day', () => {
+  it('opens with a chord and a band, and has three chords and a whole song in the second lesson', () => {
     expect(order[0]).toBe('meet-guitar');
-    expect(getLesson(order[1]).chords).toContain('Em');
+    expect(getLesson(order[0]).small).toEqual(['Em']);
+    expect(getLesson(order[0]).steps.some((s) => s.kind === 'band')).toBe(true);
+    expect(getLesson(order[1]).small).toEqual(['G', 'C']);
+    // Each of them is one finger.
+    for (const c of ['Em', 'G', 'C']) expect(fingerCount(easyShape(c)!), c).toBe(1);
   });
 
-  it('plays with the band on the first day, and in every lesson that brings a strummed song', () => {
-    expect(getLesson(order[1]).steps.some((s) => s.kind === 'band')).toBe(true);
+  it('brings a chord small only when a later lesson teaches the whole of it, and keeps the fingers of the small one in their places', () => {
+    for (const l of allLessons()) {
+      for (const c of l.small ?? []) {
+        const whole = lessonForChord(c);
+        expect(whole, `${c} is never taught whole`).not.toBeNull();
+        expect(lessonIndex(whole!.id), c).toBeGreaterThan(lessonIndex(l.id));
+        const small = easyShape(c)!;
+        const full = fullShape(c);
+        small.fingers.forEach((f, i) => {
+          if (f) expect([full.fingers[i], full.frets[i]], `${c}, string ${6 - i}`).toEqual([f, small.frets[i]]);
+        });
+      }
+    }
+  });
+
+  it('opens a shelf of songs with the four small chords', () => {
+    const known = knownAfter('fourth-chord');
+    const open = allSongs().filter((s) => s.kind === 'strum' && songChords(s.id).every((c) => known.includes(c)));
+    expect(open.length).toBeGreaterThanOrEqual(15);
+    expect(open.map((s) => s.id)).toContain('whiskey-in-the-jar');
+    expect(open.map((s) => s.id)).toContain('auld-lang-syne');
+  });
+
+  it('plays with the band in every lesson that brings a strummed song', () => {
     for (const l of allLessons()) {
       const strummed = (l.songs ?? []).filter((id) => getSong(id).kind === 'strum');
       const band = l.steps.filter((s): s is Extract<Step, { kind: 'band' }> => s.kind === 'band');

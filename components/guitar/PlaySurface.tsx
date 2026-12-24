@@ -15,6 +15,7 @@ import { changeSteps, movesIn, strumsIn, type Score, type Step, type StrumWay } 
 import { STRING_NAME, noteLetter, pulseBeats, pulsesPerMeasure, sayLetter } from '@/lib/guitar/music/theory';
 import { ChartView, WordsView } from './ChartView';
 import { ChordDiagram, LiveChord, type Sweep } from './ChordDiagram';
+import { ShapeSwitch } from './Shapes';
 import { Neck, PatternView } from './Figures';
 import { useDeviceVolume, useListening } from './hooks';
 import { TabView, type StepMark } from './TabView';
@@ -602,6 +603,7 @@ export default function PlaySurface(props: SurfaceProps) {
                       canHear={canHear}
                       well={mode === 'listen'}
                       onNote={(text) => setNote({ tone: 'hint', text })}
+                      under={<ShapeSwitch chord={strumNow.chord} />}
                       heading={
                         <div>
                           <div className={`font-os-serif font-semibold leading-none ${big ? 'text-[6rem]' : 'text-[5rem]'}`}>{strumNow.chord}</div>

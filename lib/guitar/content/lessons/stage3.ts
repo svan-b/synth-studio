@@ -9,15 +9,15 @@ export const STAGE3: Lesson[] = [
     id: 'g-chord',
     stage: 3,
     title: 'G, the big one',
-    summary: 'A chord that rings on all six strings.',
+    summary: 'The whole of G, ringing on all six strings.',
     minutes: 12,
     chords: ['G'],
     songs: ['shady-grove'],
     steps: [
       {
         kind: 'say',
-        title: 'The G chord',
-        text: 'Three fingers spread wide. The **second finger** goes on the low E string at the third fret, the **first finger** on the A string at the second fret, and the **third finger** on the high E string at the third fret.\n\nAll six strings ring. It is a stretch at first, and it gets easier within days.',
+        title: 'G grows',
+        text: 'You have been playing G with one finger. Put it where it goes, on the thinnest string at the third fret. Two more now join it: the **second finger** on the low E string at the third fret, and the **first finger** on the A string at the second fret.\n\nAll six strings ring. It is a stretch at first, and it gets easier within days.',
         figure: { kind: 'chord', chord: 'G' },
       },
       {
@@ -62,15 +62,15 @@ export const STAGE3: Lesson[] = [
     id: 'c-chord',
     stage: 3,
     title: 'C, and the campfire three',
-    summary: 'C and D7, and songs with G, C and D7.',
+    summary: 'The whole of C, D7, and songs with G, C and D7.',
     minutes: 12,
     chords: ['C', 'D7'],
     songs: ['michael-row', 'jingle-bells'],
     steps: [
       {
         kind: 'say',
-        title: 'The C chord',
-        text: 'Three fingers stepping down. The **third finger** goes on the A string at the third fret, the **second finger** on the D string at the second fret, the **first finger** on the B string at the first fret.\n\nArch your fingers so the open G string and high E string can ring. Leave out the low E.',
+        title: 'C grows',
+        text: 'Your **first finger** knows its place already, on the B string at the first fret. Add the **second finger** on the D string at the second fret, and the **third finger** on the A string at the third fret. Three fingers, stepping down.\n\nArch them so the open G string and high E string can ring. Leave out the low E.',
         figure: { kind: 'chord', chord: 'C' },
       },
       {

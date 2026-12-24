@@ -23,10 +23,12 @@ import { pickedSong } from '@/lib/guitar/learn/planner';
 import { canEdit, readSongs } from '@/lib/guitar/learn/mysongs';
 import { ERAS, chordNote, chordsToCome, eraDistance, eraLabel, inSet, isOpen, ladder, missingChords, oneChord, readyTonight, setWords, songbook } from '@/lib/guitar/learn/songbook';
 import { useGuitar } from '@/lib/guitar/learn/store';
+import { isSmall, sayChord } from '@/lib/guitar/music/chords';
 import { parseScore } from '@/lib/guitar/music/score';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
-import { useToday } from './hooks';
+import { ChordSheet } from './Shapes';
+import { useShapes, useToday } from './hooks';
 import type { Activity } from './Screens';
 import { Button, Card, Icon, Ring, Sheet } from './ui';
 
@@ -118,6 +120,8 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
   // A chord loop is for playing round with the band, so the band comes first for it, as for any strummed song.
   const jam = song.kind === 'strum' && song.loop === true;
   const [hearing, setHearing] = useState(false);
+  const [looking, setLooking] = useState<string | null>(null);
+  useShapes();
   const stop = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
@@ -145,6 +149,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
     onStart(a);
   };
   return (
+    <>
     <Sheet open onClose={onClose} wide>
       <div className="space-y-5">
         <div>
@@ -160,10 +165,10 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         {chords.length > 0 && (
           <div className="flex flex-wrap items-end gap-4">
             {chords.map((c) => (
-              <div key={c} className="flex flex-col items-center">
+              <button key={c} onClick={() => setLooking(c)} aria-label={`${sayChord(c)}, see it large`} className="flex flex-col items-center rounded-2xl px-1 pt-1 active:bg-os-raised">
                 <ChordDiagram chord={c} variant={song.variants?.[c]} width={104} />
-                {!known.includes(c) && <span className="text-base font-semibold text-os-hint-ink">new to you</span>}
-              </div>
+                <span className={`text-base font-semibold ${known.includes(c) ? 'text-os-faint' : 'text-os-hint-ink'}`}>{!known.includes(c) ? 'new to you' : !song.variants?.[c] && isSmall(c) ? 'small' : ' '}</span>
+              </button>
             ))}
           </div>
         )}
@@ -179,7 +184,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         {(!open || (shelf === 'mine' && missing.length > 0)) && (
           <p className="rounded-2xl bg-os-hint/10 px-4 py-3 text-[1.05rem] text-os-hint-ink">
             {missing.length > 0
-              ? chordNote(missing, comes)
+              ? chordNote(missing, comes, (c) => !song.variants?.[c] && isSmall(c))
               : from
                 ? `It comes with the lesson ${from.title}. You can try it now all the same.`
                 : 'It is a step ahead of the lessons so far. You can try it now all the same.'}
@@ -245,6 +250,8 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
         </button>
       </div>
     </Sheet>
+    {looking && <ChordSheet chord={looking} variant={song.variants?.[looking]} onClose={() => setLooking(null)} />}
+    </>
   );
 }
 

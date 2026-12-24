@@ -12,6 +12,9 @@ import { milestones } from '@/lib/guitar/learn/milestones';
 import { DRILL_LABEL, DRILL_LESSON, planDay, planMinutes, sessionLeft, type Block, type DrillKind } from '@/lib/guitar/learn/planner';
 import { ERAS, eraLabel } from '@/lib/guitar/learn/songbook';
 import { canSpeak, speak, stopSpeaking } from '@/lib/guitar/audio/speech';
+import { pairOf } from '@/lib/guitar/learn/hands';
+import { shapeWay, type ShapeWay } from '@/lib/guitar/learn/shapes';
+import { isSmall } from '@/lib/guitar/music/chords';
 import { daysAway, daysPlayed, daysThisWeek, exportData, readBackup, textSizeOf, totalMinutes, useGuitar, type ThemeChoice } from '@/lib/guitar/learn/store';
 import { clearTakes, exportTake, loadTake, playTake } from '@/lib/guitar/learn/takes';
 import { isNative, onRemindersOff, setReminder, shareFile } from '@/lib/guitar/native/bridge';
@@ -491,7 +494,8 @@ export function ProgressScreen() {
           <h2 className="font-os-serif text-[1.5rem]">One minute changes, your best</h2>
           <div className="mt-3 divide-y divide-os-line">
             {pairs.map(([key, rec]) => {
-              const [a, b] = key.split('|');
+              const { chords, small } = pairOf(key);
+              const [a, b] = chords.map((c, i) => (small[i] && !isSmall(c) ? `small ${c}` : c));
               const first = rec.history[0]?.[1] ?? rec.best;
               return (
                 <div key={key} className="flex items-center gap-4 py-2.5">
@@ -862,6 +866,17 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
             />
           </Row>
         )}
+        <Row title="Chord shapes" text="Small chords take a finger or two on the thin strings. They can grow into the full ones as the lessons teach them, or stay as they are.">
+          <Segmented
+            value={shapeWay(profile.experience, settings.chordShapes)}
+            onChange={(v: ShapeWay) => setSettings({ chordShapes: v })}
+            options={[
+              { value: 'grow', label: 'Growing' },
+              { value: 'small', label: 'Small' },
+              { value: 'full', label: 'Full' },
+            ]}
+          />
+        </Row>
         <Row title="Left handed" text="Chord pictures drawn for a guitar held the other way round.">
           <Toggle label="Left handed" value={settings.leftHanded} onChange={(v) => setSettings({ leftHanded: v })} />
         </Row>
