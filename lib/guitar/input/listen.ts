@@ -102,6 +102,9 @@ class Listener {
   private tape: Float32Array[] | null = null;
   private tapeRate = 48000;
   private tapeLength = 0;
+  /** The last stretch of sound as it came in, while the jam wants to hear it over again. The guitar is listened for all the while. */
+  private kept: Array<{ time: number; samples: Float32Array }> | null = null;
+  private keptFor = 0;
   private opening: Promise<boolean> | null = null;
   /** The learner has agreed to listening: a tap in a browser, and at once inside the iPad app. */
   private agreed = false;
@@ -481,6 +484,36 @@ class Listener {
     return { samples, rate: this.tapeRate };
   }
 
+  /**
+   * Keep the last so many seconds of what is heard, for something that needs
+   * to hear a chord over again with what came after it. Returns a function
+   * that lets it go.
+   */
+  keepSound(seconds: number): () => void {
+    this.kept = [];
+    this.keptFor = seconds;
+    return () => {
+      this.kept = null;
+    };
+  }
+
+  /** The kept sound from an audio time onwards, or from as far back as there is, with the time it starts. */
+  soundSince(from: number): { samples: Float32Array; rate: number; time: number } | null {
+    const blocks = (this.kept ?? []).filter((b) => b.time + b.samples.length / this.rate > from);
+    if (blocks.length === 0) return null;
+    const samples = new Float32Array(blocks.reduce((n, b) => n + b.samples.length, 0));
+    let at = 0;
+    for (const b of blocks) {
+      samples.set(b.samples, at);
+      at += b.samples.length;
+    }
+    return { samples, rate: this.rate, time: blocks[0].time };
+  }
+
+  private get rate(): number {
+    return guitar.ctx?.sampleRate ?? 48000;
+  }
+
   // --------------------------------------------------------------- the stream
 
   private onBlock(samples: Float32Array, time: number): void {
@@ -491,6 +524,10 @@ class Listener {
       for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
       this.set({ level: 10 * Math.log10(sum / samples.length + 1e-12) });
       return;
+    }
+    if (this.kept) {
+      this.kept.push({ time, samples });
+      while (this.kept.length > 1 && this.kept[0].time < time - this.keptFor) this.kept.shift();
     }
     const tracker = this.tracker;
     if (!tracker) return;
