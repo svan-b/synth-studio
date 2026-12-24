@@ -591,3 +591,7 @@ html:has(.mc-root[data-theme='dark']) body {
   border-radius: 50%;
   background: rgb(84 79 71 / 0.55);
 }
+/* A finger number on that key says more than the dot, and takes its place. */
+.mc-keys-mini [data-midi='60']:has(.mc-key-badge)::after {
+  display: none;
+}

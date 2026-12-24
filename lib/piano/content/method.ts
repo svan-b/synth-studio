@@ -44,7 +44,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'Take trouble spots out and fix them',
-    what: 'After a run the coach says where the slips were and, when the playing shows it, why, such as long notes let go early, quick notes running ahead, or one hand slipping. When the same measure trips you twice, the coach isolates it, has you play it right twice, and puts it back.',
+    what: 'After a run the coach says where the slips were and, when the playing shows it, why, such as long notes let go early, quick notes running ahead, or one hand slipping. When the same measure trips you twice, the coach isolates it, has you play it right twice, and puts it back. If it will not come, it goes down to one hand, and after a few more tries it is left for another day.',
     evidence:
       'The best practisers in the same study stopped at errors, located their source precisely, and repeated the spot until it was correct and stable. Beginners left alone mostly play pieces straight through.',
     strength: 'moderate',
@@ -60,7 +60,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'A little on most days',
-    what: 'Sessions are short and daily. The app stops you when the time for a piece is up and tells you to come back tomorrow.',
+    what: 'Sessions are short and daily. The app stops you when the time for a piece is up and tells you to come back tomorrow. After a week or more away, the day holds only your own piece, and it goes a step easier than you left it.',
     evidence:
       'Spreading practice out beats cramming across hundreds of memory experiments, and across movement tasks as well. Keyboard studies show gains after a night that includes sleep, though whether sleep adds skill or only protects it is debated. One piano study found no benefit from gaps of a few minutes, so the spacing that matters is across days.',
     strength: 'strong',
@@ -73,7 +73,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'One new thing at a time',
-    what: 'A session brings one new lesson at most, and then goes back to pieces you are already learning. The next lesson waits while two pieces are still being learned, so that what a lesson teaches is played before more is added, and with little time lessons and pieces take the days in turn. The first day is the one exception, because its first lesson is only six minutes long. You can take the next lesson early if you want to, and the app says plainly that it is your call.',
+    what: 'A session brings one new lesson at most, and then goes back to pieces you are already learning. The next lesson waits while two pieces are still being learned, so that what a lesson teaches is played before more is added, and with little time lessons and pieces take the days in turn. The one exception is a first day with the microphone, where the app cannot play along. It has two lessons, because the first is only six minutes long. You can take the next lesson early if you want to, and the app says plainly that it is your call.',
     evidence:
       'In one study, learning a second melody straight after the first wiped out the overnight gain on the first, unless the first was played again before stopping. Moving on only once the last thing is secure raised results in a review of 108 controlled studies, though those were school and college courses, not music.',
     strength: 'limited',
@@ -175,7 +175,7 @@ export const PRINCIPLES: Principle[] = [
   },
   {
     title: 'A song of your own',
-    what: 'The songbook holds famous pieces, the longest in parts you learn one at a time, and pieces written for this course in the styles of today. You can also open sheet music of your own. Choose one and every session opens with it until it is yours. Nothing is locked, and each piece says which part of it you could play today.',
+    what: 'The songbook holds famous pieces, the longest in parts you learn one at a time, and pieces written for this course in the styles of today. You can also open sheet music of your own. Where it can play along, the app asks for yours on the first day, right after your first tune, and every session opens with it until you have learned it. Nothing is locked, and each piece says which part of it you could play today.',
     evidence:
       'In a close study of one young clarinettist, practice on a piece she chose for herself was longer and more thoughtful than on pieces set for her. A review of experiments on choice found that being given one raised people\'s interest in a task by a modest amount. Neither looked at a learning app, so this is a reasoned step from them.',
     strength: 'moderate',
