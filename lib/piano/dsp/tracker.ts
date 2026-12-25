@@ -78,6 +78,8 @@ const MAX_NOTES = 6;
 const TOL_CENTS = 32;
 /** The two lowest harmonics of a string wander further than the rest in the first moment, by this many hertz. */
 const TOL_LOW_HZ = 7;
+/** Below this key that is more than the step to the next one, and the knock of a key would pass for a low note. There it does not go for a note that nothing speaks for but the sound. */
+const TOL_LOW_FROM = 48;
 /** How far from a harmonic of a note that was heard a sound may lie and still be taken for that note's. */
 const COVER_CENTS = 45;
 /** Where a piano that was never heard is taken to be, in cents from concert pitch, before the nearest key is chosen. */
@@ -307,10 +309,10 @@ export class PitchTracker {
   private jobs: Array<{ onset: number; due: number; click: boolean; faint: boolean }> = [];
   private slow: Array<{
     onset: number;
-    /** Where the event began that this strike is part of. */
-    group: number;
     click: boolean;
     time: number;
+    /** When the strike was noticed, which is later than it began if it came with a click. */
+    noticed: number;
     strength: number;
     due: number;
     lateStart: number;
@@ -335,7 +337,7 @@ export class PitchTracker {
   private offBy = 0;
   /** Strikes that brought a note that was asked for, since the tuning was last in question. */
   private right = 0;
-  private lastEmit = new Map<number, { time: number; group: number }>();
+  private lastEmit = new Map<number, number>();
   private recent: Array<{ midi: number; time: number; score: number }> = [];
   private readonly minMidi: number;
   private readonly maxMidi: number;
@@ -710,7 +712,7 @@ export class PitchTracker {
    * there are missing. A real string always shows its own lowest harmonics,
    * which is what separates it from a phantom an octave or more below.
    */
-  private scoreNote(midi: number, peaks: Peak[], vals: Float32Array, asked = false): NoteScore {
+  private scoreNote(midi: number, peaks: Peak[], vals: Float32Array, asked = false, wander = TOL_LOW_HZ): NoteScore {
     const f0 = this.noteFreq(midi);
     const b = inharmonicity(midi);
     const hMax = Math.min(H_FULL, Math.floor(F_MAX / f0));
@@ -725,7 +727,7 @@ export class PitchTracker {
     let loud = 0;
     for (let h = 1; h <= hMax; h++) {
       const target = h * f0 * Math.sqrt(1 + b * h * h);
-      const idx = this.nearest(peaks, target, Math.max(target * tolRatio, h <= 2 ? TOL_LOW_HZ : 3.5));
+      const idx = this.nearest(peaks, target, Math.max(target * tolRatio, h <= 2 ? wander : 3.5));
       matched.push(idx);
       if (idx < 0) continue;
       const w = h <= 8 ? 1 : h <= 14 ? 0.7 : 0.4;
@@ -818,7 +820,7 @@ export class PitchTracker {
     let bestScore = 0;
     for (let m = this.minMidi; m <= this.maxMidi; m++) {
       if (skip(m)) continue;
-      const s = this.scoreNote(m, peaks, vals);
+      const s = this.scoreNote(m, peaks, vals, false, m < TOL_LOW_FROM ? 3.5 : TOL_LOW_HZ);
       scores.set(m, s);
       if (s.score > bestScore) {
         best = m;
@@ -850,7 +852,8 @@ export class PitchTracker {
    */
   private analyse(job: { onset: number; click: boolean; faint: boolean }, out: Detected[]): void {
     const onset = job.onset;
-    let time = this.timeOfIndex(onset);
+    const noticed = this.timeOfIndex(onset);
+    let time = noticed;
     const postStart = onset + POST_OFFSET;
     const postRms = this.spectrum(postStart, this.post);
     if (this.echo) this.first.ownPost.set(this.echoMag);
@@ -929,7 +932,7 @@ export class PitchTracker {
     // A false alarm from the onset detector brings almost nothing new.
     const novelty = allEnergy > 0 ? newEnergy / allEnergy : 0;
     const strength = Math.max(0, Math.min(1, (20 * Math.log10(postRms + 1e-9) + 48) / 42));
-    const strike = { time, group: loneClick ? onset : this.groupStart, strength };
+    const strike = { time, noticed, strength };
     const expected = this.wanted(time);
     const accepted: number[] = [];
     let restrike = false;
@@ -1001,9 +1004,9 @@ export class PitchTracker {
     const delay = Math.round(CONFIRM_S * this.rate);
     this.slow.push({
       onset,
-      group: strike.group,
       click: loneClick,
       time,
+      noticed,
       strength,
       due: postStart + delay + WIN,
       lateStart: postStart + delay,
@@ -1506,11 +1509,11 @@ export class PitchTracker {
     return this.strikes.some((s) => s > onset && s - onset < span);
   }
 
-  private emit(midi: number, { time, group, strength }: { time: number; group: number; strength: number }, score: number, assisted: boolean, out: Detected[]): void {
-    // One event brings a note once, however often it stirs.
+  private emit(midi: number, { time, noticed, strength }: { time: number; noticed: number; strength: number }, score: number, assisted: boolean, out: Detected[]): void {
+    // One strike brings a note once, however often it stirs. A strike that began with a click was noticed later than it began.
     const last = this.lastEmit.get(midi);
-    if (last && (last.group === group || Math.abs(time - last.time) < DEDUPE_S)) return;
-    this.lastEmit.set(midi, { time, group });
+    if (last !== undefined && Math.abs(noticed - last) < DEDUPE_S) return;
+    this.lastEmit.set(midi, noticed);
     this.recent.push({ midi, time, score });
     out.push({ midi, time, strength, assisted });
   }

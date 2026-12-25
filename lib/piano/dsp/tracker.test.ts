@@ -156,6 +156,38 @@ describe('pitch tracker on synthetic tones', () => {
     }
   });
 
+  it('hears a key that is struck again five times a second, with the small noises of the action in between', () => {
+    const rnd = mulberry32(5);
+    const noise = () => Float32Array.from({ length: Math.round(0.04 * SR) }, (_, i) => 0.05 * (rnd() * 2 - 1) * Math.min(1, i / 60) * Math.exp(-i / (0.006 * SR)));
+    const strikes = [0, 1, 2, 3, 4, 5].map((i) => 0.5 + 0.2 * i);
+    const sig = place(
+      strikes.flatMap((at, i) => [
+        { at, data: played(67, 0.17, i % 2 ? 0.26 : 0.3) },
+        { at: at + 0.08, data: noise() },
+      ]),
+      2.4,
+    );
+    const heard = run(sig, [67]).filter((d) => d.midi === 67);
+    expect(heard).toHaveLength(strikes.length);
+    heard.forEach((d, i) => expect(Math.abs(d.time - strikes[i])).toBeLessThan(0.03));
+  });
+
+  it('does not take the knock of a high key for a low note', () => {
+    // As measured on a recording of a grand piano. Frequency, and level beside the note.
+    const parts = [[48, 0.32], [82, 0.14], [129, 0.13], [160, 0.09], [196, 0.13], [240, 0.07], [299, 0.18], [351, 0.045], [411, 0.05], [476, 0.056], [541, 0.056], [576, 0.045], [624, 0.035], [753, 0.056], [835, 0.05]];
+    const strikes = [0.5, 1, 1.5, 2];
+    for (const seed of [1, 2, 3]) {
+      const rnd = mulberry32(seed);
+      const phases = parts.map(() => rnd() * 2 * Math.PI);
+      const knock = Float32Array.from({ length: Math.round(0.5 * SR) }, (_, i) => {
+        const t = i / SR;
+        return 0.2 * Math.min(1, t / 0.003) * Math.exp(-t / 0.12) * parts.reduce((sum, [f, level], k) => sum + level * Math.sin(2 * Math.PI * f * t + phases[k]), 0);
+      });
+      const sig = place(strikes.flatMap((at) => [{ at, data: played(86, 0.45, 0.2) }, { at: at + 0.05, data: knock }]), 3);
+      expect(run(sig, [86]).map((d) => d.midi), `seed ${seed}`).toEqual(strikes.map(() => 86));
+    }
+  });
+
   it('hears a soft key when it was due, under strings that never hold still, and none when nobody plays', () => {
     const due = [0.8, 1.4, 2, 2.6, 3.2, 3.8];
     const chord = [52, 57, 64].map((midi) => ({ at: 0.1, data: strings(midi, 4.4, 0.04) }));
