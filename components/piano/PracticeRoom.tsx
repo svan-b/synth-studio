@@ -39,7 +39,7 @@ import HowToPlay, { isEveryNote, OwnMusic, type Own, type Way } from './HowToPla
 import PlaySurface from './PlaySurface';
 import { useOnward } from './session';
 import TouchPicture from './TouchPicture';
-import { Button, Icon, IconButton, Pill } from './ui';
+import { Button, Dots, Icon, IconButton, Moment, Pill } from './ui';
 
 /** What it means to have done it, for the screen that says so. */
 const AFTER: Record<Aim, string> = {
@@ -65,6 +65,9 @@ const OPENINGS = 2;
 const OPEN_TWICE = 100;
 
 type Stage = 'play' | 'reflect' | 'verdict' | 'learned' | 'timeup';
+
+/** Two presses closer together than this are one. */
+const TWICE_MS = 700;
 
 /** How often an aim is tried in one visit. After that it is left to settle until the piece comes round again. */
 const AIM_TRIES = 3;
@@ -136,6 +139,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   const [replay, setReplay] = useState<{ take: Take; key: number } | null>(null);
   // The first time through a piece with the app is the thing to hear back, so until it has been heard once that is the main choice.
   const [heard, setHeard] = useState(false);
+  const heardAt = useRef(0);
   // The learned piece, heard back from the screen that says so.
   const [encore, setEncore] = useState(false);
   const [encored, setEncored] = useState(false);
@@ -404,8 +408,17 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setStage('timeup');
   }, []);
 
+  const modelFrom = useRef(0);
   const hearModel = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
+    // The button that started it stops it, and it is the learner's turn again.
+    if (modelOnce) {
+      if (performance.now() - modelFrom.current < TWICE_MS) return;
+      setModelOnce(false);
+      setRun((r) => r + 1);
+      return;
+    }
+    modelFrom.current = performance.now();
     // Asked for in the pause after a run, it must not throw the run away. The reply comes first.
     if (pending.current) {
       const result = pending.current;
@@ -420,7 +433,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setModelOnce(true);
     setStage('play');
     setRun((r) => r + 1);
-  }, []);
+  }, [modelOnce]);
 
   /** On from a closing screen, for one who is not done yet. What was worked on is behind them, so the piece is played as it is. */
   const goOn = useCallback(() => {
@@ -435,6 +448,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   /** Hear what was just played, or stop hearing it. The reply stays up until the learner moves on. */
   const hearMine = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
+    heardAt.current = performance.now();
     setHeard(true);
     setReplay((now) => (now || !take ? null : { take, key: Date.now() }));
   }, [take]);
@@ -636,12 +650,17 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     }
     const recording = kept?.latest ?? kept?.first;
     if (!recording) return;
+    heardAt.current = performance.now();
     setEncore(true);
     setEncored(true);
     player.play(recording.take, { score: full, players: true, onDone: () => setEncore(false) });
   }, [encore, full, kept]);
 
-  const finish = useCallback(() => onClose(true), [onClose]);
+  // Once they have asked to hear themselves, the way on stands where the finger has just been. A second tap is not a wish to leave.
+  const twice = () => performance.now() - heardAt.current < TWICE_MS;
+  const finish = useCallback(() => {
+    if (performance.now() - heardAt.current >= TWICE_MS) onClose(true);
+  }, [onClose]);
   const hints = useHints();
   // Their own playing comes first, the first time they have gone through a piece with the app.
   const hearFirst = stage === 'verdict' && together !== null && take !== null && !heard;
@@ -718,156 +737,132 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
           : (info.sound ?? 'Hear how it goes, then it is your turn again.')
       : (words?.prompt ?? asks ?? '');
 
+  // The ways on from the screens that close a piece. The one to take first is at the right, where the top key is.
+  const stopForToday = session?.next && (
+    <Button variant="ghost" size="lg" onClick={session.stop}>
+      Stop for today
+    </Button>
+  );
+  const hearIt = kept && (
+    <Button variant={encoreFirst ? 'primary' : 'soft'} size="lg" onClick={hearEncore} icon={encore ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />} hint={encoreFirst ? hints.top : hints.bottom}>
+      {encore ? 'Stop' : 'Hear yourself'}
+    </Button>
+  );
+  const goOnward = (
+    <Button size="lg" variant={encoreFirst ? 'soft' : 'primary'} onClick={finish} hint={encoreFirst ? hints.bottom : hints.top}>
+      {onward}
+    </Button>
+  );
+
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-mc-bg mc-safe-top mc-safe-bottom">
-      {(stage === 'learned' || stage === 'timeup') && (
-        <header className="flex h-14 shrink-0 items-center gap-3 px-4">
-          {/* On the closing screen of a part of the day's session, closing means stopping for today. Going on has its own button. */}
-          <IconButton label="Close" onClick={close}>
-            <Icon.Close />
-          </IconButton>
-          <span className="min-w-0 flex-1 truncate font-mc-serif text-xl">{piece.title}</span>
-        </header>
-      )}
-
-      {stage === 'learned' ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
-          <div className="mc-pop flex h-20 w-20 items-center justify-center rounded-full bg-mc-ok text-white">
-            <Icon.Check size={44} />
-          </div>
-          <div className="mc-fade-up">
-            <div className="text-[1.1rem] font-semibold uppercase tracking-widest text-mc-muted">Piece learned</div>
-            <h2 className="mt-2 font-mc-serif text-5xl">{piece.title}</h2>
-          </div>
-          <p className="mc-fade-up max-w-2xl text-[1.3rem] leading-relaxed text-mc-muted">{verdict?.v.message}</p>
-          {kept && (
-            <Button
-              variant={encoreFirst ? 'primary' : 'soft'}
-              size="lg"
-              onClick={hearEncore}
-              icon={encore ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />}
-              hint={encoreFirst ? hints.top : hints.bottom}
-            >
-              {encore ? 'Stop' : 'Hear how you played it'}
-            </Button>
-          )}
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            {session?.next && (
-              <Button variant="ghost" size="lg" onClick={session.stop}>
-                Stop for today
-              </Button>
+      {stage === 'learned' || stage === 'timeup' ? (
+        <>
+          <header className="flex h-16 shrink-0 items-center gap-2 px-3">
+            {/* On the closing screen of a part of the day's session, closing means stopping for today. Going on has its own button. */}
+            <IconButton label="Close" onClick={close}>
+              <Icon.Close />
+            </IconButton>
+            {stage === 'timeup' && <span className="min-w-0 flex-1 truncate font-mc-serif text-[1.5rem]">{piece.title}</span>}
+          </header>
+          <div className="min-h-0 flex-1">
+            {stage === 'learned' ? (
+              <Moment
+                tick
+                over="Piece learned"
+                title={piece.title}
+                left={
+                  <>
+                    {stopForToday}
+                    {encoreFirst ? goOnward : hearIt}
+                  </>
+                }
+                right={
+                  <>
+                    {aims.length > 0 && (
+                      <Button variant="line" size="lg" onClick={() => begin(aims[0])}>
+                        {aimCopy(aims[0], info).name}
+                      </Button>
+                    )}
+                    {encoreFirst ? hearIt : goOnward}
+                  </>
+                }
+              >
+                <div className="mc-fade-up max-w-2xl space-y-2 text-[1.35rem] leading-relaxed text-mc-muted">
+                  <p>{verdict?.v.message}</p>
+                  {kept && <p>That last play through is kept under Progress</p>}
+                </div>
+              </Moment>
+            ) : (
+              <Moment
+                title={ending === 'time' || ending === 'enough' ? 'A good place to stop' : aimDone ? aimCopy(aimDone, info).done : 'Still yours'}
+                left={
+                  <>
+                    {stopForToday}
+                    <Button variant="soft" size="lg" onClick={goOn} hint={hints.bottom}>
+                      {ending === 'time' || ending === 'enough' ? 'Keep going' : 'Play it again'}
+                    </Button>
+                  </>
+                }
+                right={
+                  <>
+                    {ending === 'kept' && aims.length > 0 && (
+                      <Button variant="line" size="lg" onClick={() => begin(aims[0])}>
+                        {aimCopy(aims[0], info).name}
+                      </Button>
+                    )}
+                    <Button size="lg" onClick={finish} className="min-w-[240px]" hint={hints.top}>
+                      {session ? onward : 'Finish'}
+                    </Button>
+                  </>
+                }
+              >
+                <p className="mc-fade-up max-w-2xl text-[1.35rem] leading-relaxed text-mc-muted">
+                  {ending === 'time' || ending === 'enough'
+                    ? 'It keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'
+                    : aimDone
+                      ? `${AFTER[aimDone]} ${aims.length > 0 ? `Next time ${later(aims[0])}.` : ''}`
+                      : 'It will come back now and then, so that it stays that way.'}
+                </p>
+              </Moment>
             )}
-            {aims.length > 0 && (
-              <Button variant="soft" size="lg" onClick={() => begin(aims[0])}>
-                {aimCopy(aims[0], info).name}
-              </Button>
-            )}
-            <Button size="lg" variant={encoreFirst ? 'soft' : 'primary'} onClick={finish} className="min-w-[240px]" hint={encoreFirst ? hints.bottom : hints.top}>
-              {onward}
-            </Button>
           </div>
-          {kept && <p className="mc-fade-up max-w-xl text-[1.1rem] text-mc-muted">That last play through is kept on the Progress page, so you can hear it again later.</p>}
-        </div>
-      ) : stage === 'timeup' ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
-          <h2 className="mc-fade-up font-mc-serif text-5xl">{ending === 'time' || ending === 'enough' ? 'A good place to stop' : aimDone ? aimCopy(aimDone, info).done : 'Still yours'}</h2>
-          <p className="mc-fade-up max-w-2xl text-[1.3rem] leading-relaxed text-mc-muted">
-            {ending === 'enough'
-              ? 'That is enough of this one for today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'
-              : ending !== 'time'
-              ? aimDone
-                ? `${AFTER[aimDone]} ${aims.length > 0 ? `Next time ${later(aims[0])}.` : 'There is nothing left to add but the pleasure of playing it.'}`
-                : 'This piece is safe in your fingers. It will come back now and then, so that it stays there.'
-              : 'That is the time set aside for this piece today. What you practised keeps settling after you stop, and a night of sleep helps it along. It will be easier tomorrow.'}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            {session?.next && (
-              <Button variant="ghost" size="lg" onClick={session.stop}>
-                Stop for today
-              </Button>
-            )}
-            {ending === 'kept' && aims.length > 0 && (
-              <Button variant="soft" size="lg" onClick={() => begin(aims[0])}>
-                {aimCopy(aims[0], info).name}
-              </Button>
-            )}
-            <Button variant="soft" size="lg" onClick={goOn} hint={hints.bottom}>
-              {ending === 'time' || ending === 'enough' ? 'Keep going' : 'Play it again'}
-            </Button>
-            <Button size="lg" onClick={finish} className="min-w-[240px]" hint={hints.top}>
-              {session ? onward : 'Finish'}
-            </Button>
-          </div>
-        </div>
+        </>
       ) : (
         <>
           {/* What to do, and in the same place the reply to it. Its room does not change, so that the music never moves under it. */}
-          <header className="flex shrink-0 items-start gap-3 px-4 pt-1.5 portrait:min-h-[10.25rem] landscape:min-h-[6.75rem]">
+          <header className="flex shrink-0 items-start gap-2 pl-3 pr-8 pt-2 portrait:min-h-[9.25rem] landscape:min-h-[6.5rem]">
             <IconButton label="Close" onClick={close}>
               <Icon.Close />
             </IconButton>
             {stage === 'verdict' && verdict ? (
-              // Upright, the reply takes the width of the page and its buttons go below it.
-              <div className="flex min-w-0 flex-1 items-start gap-4 portrait:flex-col portrait:gap-2">
-                <div className="mc-fade-up min-w-0 flex-1 pt-1.5">
-                  <div className={`text-[1.5rem] font-medium leading-tight ${verdict.v.plain ? 'text-mc-ink' : verdict.v.passed ? 'text-mc-ok-ink' : 'text-mc-hint-ink'}`}>{verdict.v.message}</div>
-                  {verdict.v.aside && <div className="mt-1 text-[1.15rem] leading-snug text-mc-ink">{verdict.v.aside}</div>}
-                  {verdict.stats && <div className="mt-1 text-[1.15rem] leading-snug text-mc-muted">{verdict.stats}</div>}
-                </div>
-                <div className="flex shrink-0 items-center gap-3 pt-1 portrait:self-end">
-                  {take && (
-                    <Button variant={hearFirst ? 'primary' : 'soft'} onClick={hearMine} icon={<Icon.Ear size={18} />} hint={hearFirst ? hints.top : hints.bottom} className={hearFirst ? 'order-last' : ''}>
-                      {replay ? 'Stop' : 'Hear yours'}
-                    </Button>
-                  )}
-                  <Button variant={hearFirst ? 'soft' : 'primary'} onClick={proceed} hint={hearFirst ? hints.bottom : hints.top}>
-                    {aim && !aimDone && aimTries.current < AIM_TRIES ? 'Try again' : 'Continue'}
-                  </Button>
-                </div>
+              <div className="mc-fade-up min-w-0 flex-1 pt-1.5">
+                <div className={`text-[1.5rem] font-medium leading-tight ${verdict.v.plain ? 'text-mc-ink' : verdict.v.passed ? 'text-mc-ok-ink' : 'text-mc-hint-ink'}`}>{verdict.v.message}</div>
+                {verdict.v.aside && <div className="mt-1 text-[1.15rem] leading-snug text-mc-ink">{verdict.v.aside}</div>}
+                {verdict.stats && <div className="mt-1 text-[1.15rem] leading-snug text-mc-muted">{verdict.stats}</div>}
               </div>
             ) : stage === 'reflect' ? (
-              <div className="mc-fade-up min-w-0 flex-1 pt-2 text-[1.5rem] leading-tight text-mc-muted">How did that go? Decide for yourself before you look.</div>
+              <div className="mc-fade-up min-w-0 flex-1 pt-1.5 text-[1.5rem] leading-tight text-mc-muted">How did that go? Decide for yourself before you look.</div>
             ) : (
               <div className="min-w-0 flex-1">
                 {/* Upright, what they play goes on a line of its own under the title. */}
-                <div className="flex items-center gap-x-4 portrait:flex-wrap">
-                  <span className="min-w-0 truncate py-2 font-mc-serif text-xl portrait:flex-1">{piece.title}</span>
-                  <div className="flex shrink-0 items-center gap-3 portrait:order-last portrait:basis-full">
+                <div className="flex min-h-[3rem] items-center gap-x-4 portrait:flex-wrap">
+                  <span className="min-w-0 truncate py-1.5 font-mc-serif text-[1.5rem] leading-tight portrait:flex-1">{piece.title}</span>
+                  <div className="flex shrink-0 items-center gap-4 portrait:order-last portrait:basis-full">
                     <button
                       onClick={openOptions}
                       aria-label={`${title}. How do you want to play it?`}
-                      className="flex min-h-[2.75rem] items-center gap-2 rounded-full bg-mc-raised pl-4 pr-3 text-left text-[1.3rem] font-semibold leading-snug text-mc-ink transition-transform active:scale-[0.98] portrait:-ml-4"
+                      className="flex min-h-[2.75rem] items-center gap-2 rounded-full bg-mc-raised pl-5 pr-4 text-left text-[1.25rem] font-semibold leading-snug text-mc-ink transition-transform active:scale-[0.98] portrait:-ml-4"
                     >
                       {title}
                       <Icon.Down size={20} className="text-mc-muted" />
                     </button>
-                    {!free && !aim && !together && task && task.need > 1 && !modelOnce && (
-                      <div className="flex items-center gap-1.5" aria-label={`${task.have} of ${task.need} good passes`}>
-                        {Array.from({ length: task.need }, (_, i) => (
-                          <span key={i} className={`h-3 w-3 rounded-full ${i < task.have ? 'bg-mc-ok' : 'bg-mc-line'}`} />
-                        ))}
-                      </div>
-                    )}
+                    {!free && !aim && !together && task && task.need > 1 && !modelOnce && <Dots have={task.have} of={task.need} label={`${task.have} of ${task.need} good passes`} />}
                   </div>
                   <span className="flex-1 portrait:hidden" />
-                  <Button variant="soft" size="sm" onClick={hearModel} icon={<Icon.Ear size={16} />} hint={hints.bottom} className="shrink-0">
-                    Hear it
-                  </Button>
-                </div>
-                <div className="flex items-start gap-4">
-                  <p className="min-w-0 flex-1 pt-1 text-[1.2rem] leading-snug text-mc-ink/75">{aside ?? prompt}</p>
-                  {declines && (
-                    <Button variant="ghost" onClick={teachFromStart} hint={hints.top} className="shrink-0">
-                      It is new to me
-                    </Button>
-                  )}
-                  {leaves && (
-                    <Button variant="ghost" onClick={leaveAim} hint={hints.top} className="shrink-0">
-                      Leave it for today
-                    </Button>
-                  )}
                   {shown && shown.to - shown.from + 1 < info.measures && <Pill>{shown.from === shown.to ? `Measure ${shown.from + 1}` : `Measures ${shown.from + 1} to ${shown.to + 1}`}</Pill>}
                 </div>
+                <p className="pt-1 text-[1.25rem] leading-snug text-mc-ink/75">{aside ?? prompt}</p>
               </div>
             )}
           </header>
@@ -901,6 +896,50 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 leadIn={shown.mode === 'listen' && !modelOnce && !free ? readingMs(prompt) : 350}
                 replay={stage === 'verdict' ? replay : null}
                 onReplayDone={() => setReplay(null)}
+                left={
+                  stage === 'verdict' ? (
+                    hearFirst ? (
+                      <Button variant="soft" onClick={proceed} hint={hints.bottom}>
+                        Go on
+                      </Button>
+                    ) : (
+                      take && (
+                        <Button variant="soft" onClick={hearMine} icon={replay ? <Icon.Stop size={18} /> : <Icon.Ear size={20} />} hint={hints.bottom}>
+                          {replay ? 'Stop' : 'Hear yourself'}
+                        </Button>
+                      )
+                    )
+                  ) : (
+                    stage === 'play' && (
+                      <Button variant="soft" onClick={hearModel} icon={modelOnce ? <Icon.Stop size={18} /> : <Icon.Ear size={20} />} hint={hints.bottom}>
+                        {modelOnce ? 'Stop' : 'Hear it'}
+                      </Button>
+                    )
+                  )
+                }
+                right={
+                  stage === 'verdict' ? (
+                    hearFirst ? (
+                      <Button onClick={hearMine} icon={<Icon.Ear size={20} />} hint={hints.top}>
+                        Hear yourself
+                      </Button>
+                    ) : (
+                      <Button onClick={() => !twice() && proceed()} hint={hints.top}>
+                        {aim && !aimDone && aimTries.current < AIM_TRIES ? 'Try again' : 'Continue'}
+                      </Button>
+                    )
+                  ) : declines ? (
+                    <Button variant="line" onClick={teachFromStart} hint={hints.top}>
+                      It is new to me
+                    </Button>
+                  ) : (
+                    leaves && (
+                      <Button variant="line" onClick={leaveAim} hint={hints.top}>
+                        Leave it for today
+                      </Button>
+                    )
+                  )
+                }
               />
             )}
           </div>

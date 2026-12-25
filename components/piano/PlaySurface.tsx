@@ -19,7 +19,7 @@ import ContourView from './ContourView';
 import { playersCan, useInputMode, usePlaysAlong } from './hooks';
 import { Keyboard, flashKey, keyboardRange, type KeyMark } from './Keyboard';
 import ScoreView, { type ScoreViewHandle } from './ScoreView';
-import { Icon } from './ui';
+import { Foot, Icon } from './ui';
 
 export interface PlaySurfaceProps {
   score: Score;
@@ -93,6 +93,9 @@ export interface PlaySurfaceProps {
    */
   replay?: { take: Take; key: number } | null;
   onReplayDone?: () => void;
+  /** The buttons of the bar above the keys: at its left end the one the bottom key of the piano presses, at its right end the one for the top key. */
+  left?: ReactNode;
+  right?: ReactNode;
 }
 
 type Phase = 'ready' | 'gate' | 'countin' | 'playing' | 'done';
@@ -134,6 +137,8 @@ export default function PlaySurface({
   leadIn = 350,
   replay = null,
   onReplayDone,
+  left,
+  right,
 }: PlaySurfaceProps) {
   const inputMode = useInputMode();
   const settings = usePiano((s) => s.settings);
@@ -498,19 +503,56 @@ export default function PlaySurface({
   const drawer = clear && !touch && !anyKey && showStaff && hints !== 'always';
   const showing = Object.values(marks).some((m) => m.kind === 'target');
 
-  let status = '';
-  if (replaying) status = 'Your own playing';
-  else if (mode === 'listen') status = phase === 'done' ? 'That was it' : lead !== null ? 'It begins in a moment. Play a key to hear it now' : 'Listen';
-  else if (phase === 'done' || held) status = '';
-  else if (phase === 'gate') status = 'The count starts when you are ready';
-  else if (phase === 'countin') status = 'Get ready';
-  else if (mode === 'wait') status = anyKey ? 'Play each note, any key' : clear ? '' : 'The music waits for you';
-  else if (phase === 'ready') status = 'Get ready';
-  else status = 'Play';
+  // How the run is going, in the middle of the bar and in as few words as it takes.
+  const going =
+    phase === 'gate' ? (
+      <button onClick={() => gateRef.current?.()} className="mc-fade-up flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-mc-ink px-6 text-[1.15rem] font-semibold text-mc-bg active:scale-[0.97]">
+        <Icon.Play size={17} />
+        {/* A key starts the count, not the music, and the words say so. */}
+        {touch ? 'Tap to start the count' : 'Any key starts the count'}
+      </button>
+    ) : lead !== null ? (
+      // Time to read before a demonstration, running out. A tap or a key of the piano starts it at once.
+      <button onClick={() => skipRef.current?.()} className="mc-fade-up relative flex h-12 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-full bg-mc-raised px-6 text-[1.15rem] font-semibold text-mc-ink active:scale-[0.97]">
+        <Icon.Play size={17} />
+        Start now
+        <span key={String(runId)} className="mc-lead absolute bottom-0 left-0 h-1 bg-mc-accent" style={{ animationDuration: `${lead}ms` }} aria-hidden="true" />
+      </button>
+    ) : replaying ? (
+      'Your own playing'
+    ) : mode === 'tempo' ? (
+      <>
+        <span className="flex items-center gap-3" aria-hidden="true">
+          {Array.from({ length: pulses }, (_, i) => (
+            <span key={i} className={`mc-beat-dot ${i === 0 ? 'is-accent' : ''} ${beat && phase !== 'done' && beat.n === i + 1 ? 'is-on' : ''}`} />
+          ))}
+        </span>
+        {clear && <span className="tabular-nums">{clicksPerMinute} beats a minute</span>}
+      </>
+    ) : mode === 'listen' ? (
+      phase === 'playing' && !clear && 'Listen'
+    ) : (
+      phase !== 'done' && !held && 'The music waits for you'
+    );
+  // Whether the bar has a middle at all goes by the kind of run and not by the moment, so that the music never moves.
+  const middle = mode === 'tempo' || (display !== 'hidden' && (!clear || (mode === 'listen' && leadIn > 900)));
+
+  const keyboard = (
+    <Keyboard
+      low={range.low}
+      high={range.high}
+      height={touch ? 188 : KEYS_HEIGHT}
+      marks={marks}
+      labels="c"
+      interactive={touch}
+      sound={touch}
+      className={touch ? '' : 'mc-keys-mini'}
+    />
+  );
 
   return (
     <div className={`relative flex h-full min-h-0 flex-col overflow-hidden ${veil ? 'mc-veil' : ''}`}>
-      <div className="relative min-h-0 flex-1 px-5" onClick={() => skipRef.current?.()}>
+      <div className="relative min-h-0 flex-1 overflow-hidden px-5" onClick={() => skipRef.current?.()}>
         {showStaff && (
           <ScoreView ref={viewRef} score={score} steps={steps} showFingering={fingering} showNames={names} focusHand={focusHand} focusNotes={only} showChords={chordsTaught} minZoom={clear && !drawer && !touch ? 0.9 : undefined} covered={drawer && showing ? KEYS_HEIGHT : 0} />
         )}
@@ -533,85 +575,33 @@ export default function PlaySurface({
             </div>
           </div>
         )}
-        {(phase === 'gate' || notice) && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2">
-            {notice && (
-              <div role="status" className="mc-fade-up rounded-full bg-mc-surface px-6 py-2.5 text-[1.2rem] font-medium text-mc-hint-ink shadow-lg ring-1 ring-mc-line">
-                {notice}
-              </div>
-            )}
-            {/* With keys on the screen the button is what is tapped, so it is large. With a piano it sits under the stand, clear of the music. */}
-            {phase === 'gate' && touch && (
-              <button
-                onClick={() => gateRef.current?.()}
-                className="mc-fade-up pointer-events-auto flex h-14 items-center gap-2.5 rounded-full bg-mc-ink px-7 text-[1.3rem] font-semibold text-mc-bg shadow-lg active:scale-[0.97]"
-              >
-                <Icon.Play size={18} />
-                {/* A key starts the count, not the music, and the words say so. */}
-                {touch ? 'Tap here to start the count' : anyKey && !sustain ? 'Tap any key to start the count' : 'Play any key to start the count'}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className={`relative flex h-11 shrink-0 items-center justify-between px-6 text-[1.2rem] text-mc-ink/75 ${clear && mode === 'wait' ? 'hidden' : ''}`}>
-        {lead !== null && (
-          <span className="absolute inset-x-6 top-0 h-0.5 overflow-hidden rounded-full bg-mc-line" aria-hidden="true">
-            <span key={String(runId)} className="mc-lead block h-full rounded-full bg-mc-accent" style={{ animationDuration: `${lead}ms` }} />
-          </span>
-        )}
-        {phase === 'gate' && !touch ? (
-          <button
-            onClick={() => gateRef.current?.()}
-            className="mc-fade-up flex h-10 items-center gap-2 rounded-full bg-mc-ink px-5 text-[1.15rem] font-semibold text-mc-bg active:scale-[0.97]"
-          >
-            <Icon.Play size={16} />
-            {/* A key starts the count, not the music, and the words say so. */}
-            {anyKey && !sustain ? 'Tap any key to start the count' : 'Play any key to start the count'}
-          </button>
-        ) : (
-          <span className="font-medium">{status}</span>
-        )}
-        {mode === 'tempo' && (
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2" aria-hidden="true">
-              {Array.from({ length: pulses }, (_, i) => (
-                <span
-                  key={i}
-                  className={`mc-beat-dot ${i === 0 ? 'is-accent' : ''} ${beat && phase !== 'done' && beat.n === i + 1 ? 'is-on' : ''}`}
-                />
-              ))}
+        {notice && (
+          // Clear of the keys where they have come up over the foot of the page.
+          <div className="pointer-events-none absolute inset-x-0 z-[7] flex justify-center px-5" style={{ bottom: drawer && showing ? KEYS_HEIGHT + 12 : 12 }}>
+            <div role="status" className="mc-fade-up rounded-full bg-mc-surface px-6 py-2.5 text-[1.2rem] font-medium text-mc-hint-ink shadow-lg ring-1 ring-mc-line">
+              {notice}
             </div>
-            <span className="tabular-nums">{clicksPerMinute} beats a minute</span>
           </div>
         )}
-        {mode === 'listen' && <span className="tabular-nums">{clicksPerMinute} beats a minute</span>}
+        {drawer && (
+          <div ref={kbRef} className={`mc-drawer absolute inset-x-0 bottom-0 z-[6] ${showing ? 'is-up' : ''}`} aria-hidden={showing ? undefined : true}>
+            {keyboard}
+          </div>
+        )}
       </div>
 
-      {anyKey && touch ? (
-        <TapPad />
-      ) : anyKey ? (
-        <div className="flex h-16 shrink-0 items-center justify-center text-[1.05rem] text-mc-muted">
-          {sustain ? 'Play the rhythm on any key of your piano, and hold each note for its full length' : 'Tap the rhythm on any key of your piano'}
-        </div>
+      <Foot left={left} right={right} slim={clear}>
+        {middle ? going || <span /> : null}
+      </Foot>
+
+      {anyKey ? (
+        touch && <TapPad />
       ) : (
-        <div
-          ref={kbRef}
-          className={drawer ? `mc-drawer absolute inset-x-0 bottom-0 z-[6] ${showing ? 'is-up' : ''}` : 'shrink-0'}
-          aria-hidden={drawer && !showing ? true : undefined}
-        >
-          <Keyboard
-            low={range.low}
-            high={range.high}
-            height={touch ? 188 : KEYS_HEIGHT}
-            marks={marks}
-            labels="c"
-            interactive={touch}
-            sound={touch}
-            className={touch ? '' : 'mc-keys-mini'}
-          />
-        </div>
+        !drawer && (
+          <div ref={kbRef} className="shrink-0">
+            {keyboard}
+          </div>
+        )
       )}
     </div>
   );

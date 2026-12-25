@@ -39,7 +39,7 @@ export const STAGE1: Lesson[] = [
       },
       {
         kind: 'play',
-        text: 'Now you. The key to press lights up, and the number is your finger. The music waits for you.',
+        text: 'Now you. The key to press lights up, and the number is your finger.',
         music: { piece: 'hot-cross-buns' },
         display: 'contour',
         hints: 'always',
@@ -98,7 +98,7 @@ export const STAGE1: Lesson[] = [
       },
       {
         kind: 'play',
-        text: 'Now you. It begins on **E**, finger 3. The music waits for you.',
+        text: 'Now you. It begins on **E**, finger 3.',
         music: { piece: 'ode-first', from: 1, to: 4 },
         display: 'contour',
         hints: 'always',

@@ -189,7 +189,7 @@ export const Icon = {
 // ---------------------------------------------------------------- buttons
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'soft' | 'ghost' | 'danger';
+  variant?: 'primary' | 'soft' | 'line' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   /** Small note under the label, such as the piano key that does the same thing. */
   hint?: string;
@@ -204,6 +204,7 @@ export function Button({ variant = 'primary', size = 'md', hint, icon, className
   const variants = {
     primary: 'bg-mc-ink text-mc-bg',
     soft: 'bg-mc-raised text-mc-ink',
+    line: 'border border-mc-line text-mc-ink/75',
     ghost: 'text-mc-ink/75 hover:text-mc-ink',
     danger: 'bg-mc-bad/10 text-mc-bad',
   };
@@ -233,6 +234,104 @@ export function IconButton({
     >
       {children}
     </button>
+  );
+}
+
+// ----------------------------------------------------- the page at the piano
+
+/**
+ * The one place for buttons at the piano: a bar at the foot of the page, right
+ * above the keys where there are any. The button that the bottom key of the
+ * piano presses is at its left end and the one for the top key at its right,
+ * so each is on the side where its key is. What stands between them says how
+ * the run is going.
+ */
+export function Foot({ left, right, slim, children }: { left?: ReactNode; right?: ReactNode; /** Less tall, where the music needs the room. */ slim?: boolean; children?: ReactNode }) {
+  return (
+    <div className={`grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-6 portrait:grid-cols-[auto_auto] portrait:justify-between ${slim ? 'py-2' : 'pb-4 pt-2.5'}`}>
+      <div className={`flex flex-wrap items-center gap-2.5 ${slim ? 'min-h-[2.75rem]' : 'min-h-[3.5rem]'}`}>{left}</div>
+      {/* Upright there is no room for it between the buttons, so it stands above them. */}
+      <div className={`flex min-h-[3rem] min-w-0 items-center justify-center gap-4 text-[1.15rem] text-mc-muted portrait:order-first portrait:col-span-2 ${children ? '' : 'portrait:hidden'}`}>{children}</div>
+      <div className="flex flex-wrap items-center justify-end gap-2.5">{right}</div>
+    </div>
+  );
+}
+
+/**
+ * What to do, over the full width at the head of the page, and in the same
+ * place the reply to what was played. It has room for two lines from the
+ * start, so that the music does not move when the words change.
+ */
+export function Say({ text, tone, children }: { text: string; tone?: 'ok' | 'hint'; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-[5.5rem] shrink-0 items-start gap-4 px-8 pt-2">
+      {tone && (
+        <span className={`mc-pop -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-mc-bg ${tone === 'ok' ? 'bg-mc-ok' : 'bg-mc-hint'}`} aria-hidden="true">
+          {tone === 'ok' ? <Icon.Check size={24} /> : <Icon.Repeat size={22} />}
+        </span>
+      )}
+      <div role={tone ? 'status' : undefined} className={`min-w-0 flex-1 text-[1.6rem] leading-snug ${tone === 'ok' ? 'text-mc-ok-ink' : tone === 'hint' ? 'text-mc-hint-ink' : 'text-mc-ink/85'}`}>
+        <Prose text={text} />
+      </div>
+      {children && <div className="flex min-h-[2.25rem] shrink-0 items-center gap-4">{children}</div>}
+    </div>
+  );
+}
+
+/** How many of a few are done, as dots. */
+export function Dots({ have, of, label }: { have: number; of: number; label: string }) {
+  return (
+    <span className="flex items-center gap-2" role="img" aria-label={label}>
+      {Array.from({ length: of }, (_, i) => (
+        <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < have ? 'bg-mc-ok' : 'bg-mc-line'}`} />
+      ))}
+    </span>
+  );
+}
+
+/** One mark for each step of what is open: what is behind, where the learner is, what is ahead. With `onGo` each is a way to its step. */
+export function Marks({ at, done, of, onGo }: { at: number; /** How many are behind the learner. */ done: number; of: number; onGo?: (step: number) => void }) {
+  const Tag = onGo ? 'nav' : 'div';
+  return (
+    <Tag className="flex min-w-0 flex-1 items-center gap-1.5" aria-label={onGo ? 'Steps of this lesson' : undefined} aria-hidden={onGo ? undefined : true}>
+      {Array.from({ length: of }, (_, i) => {
+        const now = i === at;
+        const mark = <span className={`block w-full rounded-full transition-all ${now ? 'h-2.5 bg-mc-ink' : i < done ? 'h-1.5 bg-mc-ok' : 'h-1.5 bg-mc-line'}`} />;
+        const shape = 'flex h-11 min-w-0 max-w-[3.25rem] flex-1 items-center';
+        return onGo ? (
+          <button key={i} onClick={() => onGo(i)} aria-label={`Step ${i + 1} of ${of}${now ? ', this one' : ''}`} aria-current={now ? 'step' : undefined} className={shape}>
+            {mark}
+          </button>
+        ) : (
+          <span key={i} className={shape}>
+            {mark}
+          </span>
+        );
+      })}
+    </Tag>
+  );
+}
+
+/** A screen between two things: what is done or what comes next in the middle of the page, and the ways on at its foot. */
+export function Moment({ tick, over, title, left, right, children }: { tick?: boolean; over?: string; title: string; left?: ReactNode; right?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mc-scroll min-h-0 flex-1">
+        <div className="flex min-h-full flex-col items-center justify-center gap-6 px-8 py-6 text-center">
+          {tick && (
+            <div className="mc-pop flex h-20 w-20 items-center justify-center rounded-full bg-mc-ok text-white">
+              <Icon.Check size={44} />
+            </div>
+          )}
+          <div className="mc-fade-up">
+            {over && <div className="mb-2 text-[1.1rem] font-semibold uppercase tracking-widest text-mc-muted">{over}</div>}
+            <h2 className="font-mc-serif text-5xl leading-tight">{title}</h2>
+          </div>
+          {children}
+        </div>
+      </div>
+      <Foot left={left} right={right} />
+    </div>
   );
 }
 

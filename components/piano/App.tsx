@@ -24,7 +24,7 @@ import PracticeRoom from './PracticeRoom';
 import { SessionContext, type SessionLink } from './session';
 import { ChoosePiece } from './Songbook';
 import { LearnScreen, MethodScreen, PiecesScreen, ProgressScreen, SettingsScreen, TodayScreen, TrainScreen, type Activity, type View } from './Screens';
-import { Button, Icon } from './ui';
+import { Button, Icon, Moment } from './ui';
 
 const NAV: Array<{ view: View; label: string; icon: (p: { size?: number }) => JSX.Element }> = [
   { view: 'today', label: 'Today', icon: Icon.Today },
@@ -103,13 +103,13 @@ function tomorrow(): string | null {
   const plan = day.blocks;
   const lesson = plan.find((b) => b.kind === 'lesson');
   // Where the day opens with the learner's own song, that is what tomorrow is.
-  if (s.profile.song && plan[0]?.kind === 'piece' && lesson) return `Tomorrow opens with ${plan[0].title}, and then a new lesson, ${lesson.title}.`;
+  if (s.profile.song && plan[0]?.kind === 'piece' && lesson) return `Tomorrow opens with ${plan[0].title}, and then a new lesson, ${lesson.title}`;
   const first = lesson ?? plan.find((b) => b.kind === 'piece') ?? plan[0];
   if (!first) return null;
-  if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
+  if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}`;
   if (first.kind !== 'piece') return null;
   // Where the next lesson is waiting on the pieces, say so, so that a day without one is no surprise.
-  return day.held === 'pieces' ? `Tomorrow carries on with ${first.title}. The next lesson waits until your pieces are further along.` : `Tomorrow carries on with ${first.title}.`;
+  return day.held === 'pieces' ? `Tomorrow carries on with ${first.title}. The next lesson waits until your pieces are further along.` : `Tomorrow carries on with ${first.title}`;
 }
 
 /** How the lessons and pieces of these parts stand now, to measure the session against when it ends. */
@@ -301,51 +301,58 @@ function SessionRunner({
   const left = between === 'left';
 
   return (
-    <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-7 bg-mc-bg px-8 text-center mc-safe-top mc-safe-bottom">
+    <div className="absolute inset-0 z-40 bg-mc-bg mc-safe-top mc-safe-bottom">
       {done ? (
-        <>
-          <div className="mc-pop flex h-20 w-20 items-center justify-center rounded-full bg-mc-ok text-white">
-            <Icon.Check size={44} />
-          </div>
-          <div className="mc-fade-up">
-            <h2 className="font-mc-serif text-5xl">Session complete</h2>
-            {summary && summary.rows.length > 0 && (
-              <dl className="mx-auto mt-6 w-full max-w-lg divide-y divide-mc-line rounded-2xl bg-mc-surface px-6 text-left text-[1.25rem]">
-                {summary.rows.map(([label, value]) => (
-                  <div key={`${label}-${value}`} className="flex items-baseline justify-between gap-6 py-3">
-                    <dt className="text-mc-muted">{label}</dt>
-                    <dd className="text-right font-semibold text-mc-ink">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <p className="mx-auto mt-5 max-w-2xl text-[1.3rem] leading-relaxed text-mc-muted">
-              What you worked on keeps settling after you stop, and it will feel easier next time. {summary?.next ?? 'Come back tomorrow.'}
-            </p>
-          </div>
-          <Button size="lg" onClick={onClose} className="min-w-[240px]" hint={hints.onward}>
-            Finish
-          </Button>
-        </>
+        <Moment
+          tick
+          title="Session complete"
+          right={
+            <Button size="lg" onClick={onClose} className="min-w-[260px]" hint={hints.onward}>
+              Finish
+            </Button>
+          }
+        >
+          {summary && summary.rows.length > 0 && (
+            <dl className="mc-fade-up w-full max-w-lg divide-y divide-mc-line rounded-2xl border border-mc-line bg-mc-surface px-6 text-left text-[1.25rem]">
+              {summary.rows.map(([label, value]) => (
+                <div key={`${label}-${value}`} className="flex items-baseline justify-between gap-6 py-3">
+                  <dt className="text-mc-muted">{label}</dt>
+                  <dd className="text-right font-semibold text-mc-ink">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <p className="mc-fade-up max-w-2xl text-[1.35rem] leading-relaxed text-mc-muted">{summary?.next ?? 'Come back tomorrow'}</p>
+        </Moment>
       ) : (
-        <>
-          <div className="mc-fade-up">
-            <div className="text-[1.1rem] font-semibold uppercase tracking-widest text-mc-muted">
-              {left ? 'Left part way' : 'Next'}, part {index + 1} of {blocks.length}
-            </div>
-            <h2 className="mt-2 font-mc-serif text-5xl">{block.title}</h2>
-            <p className="mt-3 text-[1.35rem] text-mc-muted">
-              {left
-                ? block.kind === 'lesson'
-                  ? at > 0
-                    ? `You were at step ${at + 1} of ${steps}. It opens there.`
-                    : 'You closed it at its first step.'
-                  : block.kind === 'choose'
-                    ? `${block.detail}.`
-                    : 'You closed it before its end.'
+        <Moment
+          over={`${left ? 'Left part way' : 'Next'}, part ${index + 1} of ${blocks.length}`}
+          title={block.title}
+          left={
+            <Button variant="soft" size="lg" onClick={onClose}>
+              Stop for today
+            </Button>
+          }
+          right={
+            <>
+              <Button variant="line" size="lg" onClick={skip}>
+                Skip this part
+              </Button>
+              <Button size="lg" onClick={start} className="min-w-[260px]" hint={hints.onward}>
+                {left ? 'Carry on' : 'Continue'}
+              </Button>
+            </>
+          }
+        >
+          <p className="mc-fade-up -mt-2 text-[1.35rem] text-mc-muted">
+            {left && block.kind === 'choose'
+              ? block.detail
+              : left
+                ? at > 0
+                  ? `You were at step ${at + 1} of ${steps}`
+                  : `About ${block.minutes} minutes`
                 : `${block.detail.replace(/[.\s]+$/, '')}. About ${block.minutes} minutes.`}
-            </p>
-          </div>
+          </p>
           <div className="flex items-center gap-2" aria-hidden="true">
             {blocks.map((_, i) => (
               <span
@@ -354,18 +361,7 @@ function SessionRunner({
               />
             ))}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Button variant="ghost" size="lg" onClick={onClose}>
-              Stop for today
-            </Button>
-            <Button variant="soft" size="lg" onClick={skip}>
-              Skip this part
-            </Button>
-            <Button size="lg" onClick={start} className="min-w-[240px]" hint={hints.onward}>
-              {left ? 'Carry on' : 'Continue'}
-            </Button>
-          </div>
-        </>
+        </Moment>
       )}
     </div>
   );

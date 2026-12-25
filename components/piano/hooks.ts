@@ -165,8 +165,8 @@ export function useHints(): { top?: string; bottom?: string; onward?: string } {
   return {
     top: keys ? 'top key' : undefined,
     bottom: keys ? 'bottom key' : undefined,
-    // On a page with no music the right pedal goes on as well.
-    onward: keys && pedals ? 'top key or right pedal' : keys ? 'top key' : pedals ? 'right pedal' : undefined,
+    // On a page with no music the right pedal goes on as well. One way is enough to name on every page.
+    onward: keys ? 'top key' : pedals ? 'right pedal' : undefined,
   };
 }
 
