@@ -10,7 +10,7 @@ import { usePiano, type LessonProgress } from '@/lib/piano/learn/store';
 import { PART_NAME, togetherOf } from '@/lib/piano/learn/together';
 import { useJukebox, usePlaysAlong } from './hooks';
 import OpenMusic from './OpenMusic';
-import { Button, Card, Icon, IconButton, ProgressBar } from './ui';
+import { Button, Card, Icon, IconButton } from './ui';
 
 /**
  * The songbook: music the learner chooses for themselves. Nothing in it is
@@ -21,21 +21,31 @@ import { Button, Card, Icon, IconButton, ProgressBar } from './ui';
 
 type Open = (pieceId: string) => void;
 
-/** The one play button. It plays the piece from its beginning, and a second touch stops it. */
-export function Hear({ name, title, now, onHear }: { name: string; title: string; now: string | null; onHear: () => void }) {
+/**
+ * The one play button. It plays the piece from its beginning, and a second
+ * touch stops it. Around it stands how far the learner has come with it.
+ */
+export function Hear({ name, title, now, progress = 0, onHear }: { name: string; title: string; now: string | null; progress?: number; onHear: () => void }) {
   const on = now === name;
+  const round = 2 * Math.PI * 27;
   return (
-    <button
-      onClick={onHear}
-      aria-label={on ? `Stop ${title}` : `Hear ${title}`}
-      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95 ${on ? 'bg-mc-ink text-mc-bg' : 'bg-mc-raised text-mc-ink'}`}
-    >
-      {on ? <Icon.Stop size={20} /> : <Icon.Play size={20} />}
-    </button>
+    <span className="relative flex h-[3.75rem] w-[3.75rem] shrink-0 items-center justify-center">
+      {progress > 0 && (
+        <svg viewBox="0 0 60 60" className="absolute inset-0 -rotate-90" aria-hidden="true">
+          <circle cx="30" cy="30" r="27" fill="none" strokeWidth="4" className="stroke-mc-line" />
+          <circle cx="30" cy="30" r="27" fill="none" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${round * Math.min(1, progress)} ${round}`} className="stroke-mc-ok" />
+        </svg>
+      )}
+      <button
+        onClick={onHear}
+        aria-label={on ? `Stop ${title}` : `Hear ${title}`}
+        className={`relative flex items-center justify-center rounded-full transition-transform active:scale-95 ${progress > 0 ? 'h-11 w-11' : 'h-[3.25rem] w-[3.25rem]'} ${on ? 'bg-mc-ink text-mc-bg' : 'bg-mc-raised text-mc-ink'}`}
+      >
+        {on ? <Icon.Stop size={20} /> : <Icon.Play size={20} />}
+      </button>
+    </span>
   );
 }
-
-const firstSentence = (text: string) => /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
 
 function size(id: string): string {
   const info = pieceInfo(id);
@@ -57,16 +67,15 @@ function useWithin(): (id: string, needs: string[]) => string {
     if (state) return musicDone(info, state)[0] ?? standing(info, state);
     const ahead = needs.some((n) => !(lessons as Record<string, LessonProgress>)[n]?.done);
     const share = ahead && along ? togetherOf(info, newPieceState(info), pieceScore(id), stage) : null;
-    return share ? `Today you play ${PART_NAME[share.part]}` : size(id);
+    return share ? `You play ${PART_NAME[share.part]}` : size(id);
   };
 }
 
-/** A piece on a shelf or in a list: its name, one line about it, and the button to hear it. */
+/** A piece on a shelf or in a list: the button to hear it, its name, and what the learner can do with it today. */
 function PieceCard({
   id,
   title,
   composer,
-  about,
   line,
   progress,
   mine,
@@ -78,9 +87,8 @@ function PieceCard({
   id: string;
   title: string;
   composer: string;
-  about?: string;
   line: string;
-  /** How far along, where it is under way. */
+  /** How far along it is, from 0 to 1. */
   progress?: number;
   /** The song the learner chose, which stands at the head of the page as well. */
   mine?: boolean;
@@ -92,21 +100,17 @@ function PieceCard({
   return (
     <div className={`flex flex-col rounded-2xl border bg-mc-surface ${mine ? 'border-mc-ink' : 'border-mc-line'} ${className ?? ''}`}>
       {/* All of the card opens the piece, except the play button that lies over it. */}
-      <div className="relative flex flex-1 flex-col px-5 py-4">
+      <div className="relative flex min-h-[7rem] flex-1 items-center gap-3.5 py-4 pl-4 pr-5">
         <button onClick={onOpen} aria-label={`Open ${title}`} className="absolute inset-0 rounded-2xl active:bg-mc-ink/5" />
-        <div className="pointer-events-none flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="font-mc-serif text-[1.4rem] leading-tight">{title}</div>
-            <div className="mt-0.5 truncate text-[1rem] text-mc-muted">{composer}</div>
-          </div>
-          <div className="pointer-events-auto relative">
-            <Hear name={id} title={title} now={now} onHear={() => jukebox.piece(id)} />
-          </div>
+        <div className="relative">
+          <Hear name={id} title={title} now={now} progress={progress} onHear={() => jukebox.piece(id)} />
         </div>
-        {about && <p className="pointer-events-none mt-2 text-[1.05rem] leading-snug text-mc-muted">{about}</p>}
-        <div className="pointer-events-none mt-auto pt-3 text-[1.05rem] font-medium">{line}</div>
+        <div className="pointer-events-none relative min-w-0 flex-1">
+          <div className="font-mc-serif text-[1.4rem] leading-tight">{title}</div>
+          <div className="mt-0.5 truncate text-[1.05rem] text-mc-muted">{composer}</div>
+          <div className="mt-1 text-[1.05rem] font-medium leading-snug">{line}</div>
+        </div>
       </div>
-      {progress !== undefined && progress > 0 && progress < 1 && <ProgressBar value={progress} tone="ok" className="mx-5 mb-4 !w-auto" />}
       {children}
     </div>
   );
@@ -135,22 +139,19 @@ export function YourSong({ now, onOpen }: { now: string | null; onOpen: Open }) 
   const progress = pieceProgress(info, pieces[id]);
   const label = partLabel(entry, id);
   return (
-    <Card className="p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="text-[1.05rem] font-semibold text-mc-muted">Your song. Every session opens with it.</div>
-          <h2 className="mt-1 font-mc-serif text-[2rem] leading-tight">{entry.title}</h2>
-          <div className="text-[1.1rem] text-mc-muted">
-            {label ? `${label}. ` : ''}
-            {standing(info, pieces[id])}.
-          </div>
+    <Card className="flex flex-wrap items-center gap-5 px-6 py-5">
+      <Hear name={id} title={entry.title} now={now} progress={progress} onHear={() => jukebox.piece(id)} />
+      <div className="min-w-0 flex-1">
+        <div className="text-[1.05rem] font-semibold text-mc-muted">Your song</div>
+        <h2 className="font-mc-serif text-[2rem] leading-tight">{entry.title}</h2>
+        <div className="mt-0.5 text-[1.15rem] text-mc-muted">
+          {label ? `${label}. ` : ''}
+          {standing(info, pieces[id])}
         </div>
-        <Hear name={id} title={entry.title} now={now} onHear={() => jukebox.piece(id)} />
-        <Button onClick={() => onOpen(id)} className="shrink-0">
-          {progress === 0 ? 'Start it' : 'Carry on'}
-        </Button>
       </div>
-      {progress > 0 && <ProgressBar value={progress} tone="ok" className="mt-5" />}
+      <Button onClick={() => onOpen(id)} className="shrink-0">
+        {progress === 0 ? 'Start it' : 'Carry on'}
+      </Button>
     </Card>
   );
 }
@@ -172,7 +173,6 @@ function EntryCard({ entry, now, onOpen, within }: { entry: BookEntry; now: stri
       id={last}
       title={entry.title}
       composer={entry.composer ?? (entry.shelf === 'own' ? 'Your own music' : 'Written for this course')}
-      about={firstSentence(entry.blurb)}
       line={within(at, entry.needs)}
       progress={progress}
       mine={mine}
@@ -218,7 +218,7 @@ export function Shelves({ now, onOpen }: { now: string | null; onOpen: Open }) {
         .filter((s) => s.entries.length > 0)
         .map((shelf) => (
           <section key={shelf.id}>
-            <h2 className="mb-3 font-mc-serif text-2xl">{shelf.title}</h2>
+            <h2 className="mb-3 font-mc-serif text-[1.75rem] leading-tight">{shelf.title}</h2>
             {/* The row runs to the edge of the page, so the card cut off at the right says there is more. */}
             <div className="mc-bleed flex snap-x gap-3 overflow-x-auto pb-2">
               {shelf.entries.map((e) => (
@@ -251,8 +251,8 @@ export function ChoosePiece({ onPick, onLessons, onClose }: { onPick: Open; onLe
         <div className="mx-auto w-full max-w-5xl px-8 pb-16 pt-2">
           <div className="mb-8 flex items-end justify-between gap-6">
             <div>
-              <h1 className="font-mc-serif text-[2.6rem] leading-none">Choose your piece</h1>
-              <p className="mt-3 max-w-2xl text-[1.25rem] leading-snug text-mc-muted">Something you have always wanted to play. You take a part you can, and the app plays the rest and waits for you.</p>
+              <h1 className="font-mc-serif text-[3rem] leading-none">Choose your piece</h1>
+              <p className="mt-3 max-w-2xl text-[1.25rem] leading-snug text-mc-muted">You play a part you can. The app plays the rest, and waits for you.</p>
             </div>
             <OpenMusic onOpen={onPick} />
           </div>

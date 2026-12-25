@@ -9,7 +9,7 @@ export const STAGE6: Lesson[] = [
     id: 'seventh-chords',
     stage: 6,
     title: 'Seventh chords',
-    summary: 'One more note on the stack, and the sound of jazz.',
+    summary: 'One more note, and the sound of jazz',
     minutes: 9,
     steps: [
       {
@@ -62,7 +62,7 @@ export const STAGE6: Lesson[] = [
     id: 'prelude',
     stage: 6,
     title: 'A prelude by Bach',
-    summary: 'A whole piece made of rippling chords.',
+    summary: 'A whole piece of rippling chords',
     minutes: 11,
     pieces: ['prelude-c'],
     steps: [
@@ -101,7 +101,7 @@ export const STAGE6: Lesson[] = [
     id: 'improvise',
     stage: 6,
     title: 'Making it up',
-    summary: 'Five notes that cannot clash, and a few habits of good improvisers.',
+    summary: 'Five notes that cannot clash',
     minutes: 9,
     steps: [
       {
@@ -153,7 +153,7 @@ export const STAGE6: Lesson[] = [
     id: 'by-ear',
     stage: 6,
     title: 'Playing by ear',
-    summary: 'Working out a tune, and then its chords, with no page.',
+    summary: 'Find a tune, then its chords',
     minutes: 10,
     steps: [
       {
@@ -218,7 +218,7 @@ export const STAGE6: Lesson[] = [
     id: 'capstone',
     stage: 6,
     title: 'Two pieces to keep',
-    summary: 'Für Elise and the first Gymnopédie, and where to go from here.',
+    summary: 'Für Elise and the first Gymnopédie',
     minutes: 12,
     pieces: ['fur-elise', 'gymnopedie'],
     cards: ['read:T:81', 'read:B:40', 'read:B:38'],

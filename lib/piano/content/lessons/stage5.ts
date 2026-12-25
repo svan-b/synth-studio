@@ -9,7 +9,7 @@ export const STAGE5: Lesson[] = [
     id: 'pedal',
     stage: 5,
     title: 'The pedal',
-    summary: 'Letting notes ring on, and changing the pedal cleanly.',
+    summary: 'Let notes ring, and change cleanly',
     minutes: 9,
     steps: [
       {
@@ -71,7 +71,7 @@ export const STAGE5: Lesson[] = [
     id: 'minor-keys',
     stage: 5,
     title: 'Minor keys',
-    summary: 'A minor, its raised seventh, and Greensleeves.',
+    summary: 'A minor, and Greensleeves',
     minutes: 11,
     pieces: ['greensleeves'],
     cards: ['read:T:57'],
@@ -119,7 +119,7 @@ export const STAGE5: Lesson[] = [
     id: 'sixteenths',
     stage: 5,
     title: 'Quicker notes',
-    summary: 'Sixteenth notes, and time signatures with an eight underneath.',
+    summary: 'Four notes to a beat',
     minutes: 9,
     steps: [
       {
@@ -161,7 +161,7 @@ export const STAGE5: Lesson[] = [
     id: 'two-lines',
     stage: 5,
     title: 'Two melodies at once',
-    summary: 'A minuet in which each hand has a line of its own.',
+    summary: 'A minuet with a line for each hand',
     minutes: 12,
     pieces: ['minuet'],
     steps: [
@@ -197,7 +197,7 @@ export const STAGE5: Lesson[] = [
     id: 'broken-chords',
     stage: 5,
     title: 'Chords in motion',
-    summary: 'Broken chords and the rocking left hand of classical music.',
+    summary: 'Broken chords and a rocking left hand',
     minutes: 10,
     steps: [
       {
@@ -250,7 +250,7 @@ export const STAGE5: Lesson[] = [
     id: 'arpeggios',
     stage: 5,
     title: 'Arpeggios',
-    summary: 'A chord spread across the keyboard, one hand at a time.',
+    summary: 'A chord spread across the keys',
     minutes: 8,
     steps: [
       {
@@ -314,7 +314,7 @@ export const STAGE5: Lesson[] = [
     id: 'arpeggios-two-hands',
     stage: 5,
     title: 'Arpeggios in both hands',
-    summary: 'One arpeggio passed from hand to hand, and a piece built on it.',
+    summary: 'Passed from one hand to the other',
     minutes: 11,
     pieces: ['rolling-chords'],
     steps: [

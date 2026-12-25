@@ -216,7 +216,7 @@ export const DRILL_LABEL: Record<DrillKind, [string, string]> = {
   rhythm: ['Rhythm', 'Tap rhythms in time with the beat'],
   sight: ['Sight reading', 'Read music you have never seen'],
   reading: ['Note reading', 'Name notes on the staff'],
-  chords: ['Chords', 'Play chords and progressions from their symbols'],
+  chords: ['Chords', 'Play chords from their symbols'],
   technique: ['Scales and arpeggios', 'Smooth, even runs with the right fingers'],
 };
 
@@ -233,7 +233,7 @@ export function chosenBlock(id: string, minutes: number): Block {
 
 /** What the first day ends with, where the app can play along: the learner's own choice of music. */
 export function chooseBlock(minutes: number): Block {
-  return { kind: 'choose', id: 'song', minutes, title: 'Choose your piece', detail: 'You take a part you can play, and the app plays the rest' };
+  return { kind: 'choose', id: 'song', minutes, title: 'Choose your piece', detail: 'You play a part, and the app plays the rest' };
 }
 
 /** The lesson that comes next, with everything before it taken or marked as known. */
@@ -330,7 +330,7 @@ export function planDay(input: PlanInput): {
   // The first day back is that one piece and nothing else. A list of everything that waits is a poor welcome.
   // Whoever wants more has it once the piece is played.
   if (held === 'away') {
-    const detail = state(home)?.learned ? 'One you know. Play it through for the pleasure of it' : soFar(home, state(home), 'Start learning this piece');
+    const detail = state(home)?.learned ? 'One you know, for the pleasure of it' : soFar(home, state(home), 'Start learning this piece');
     const block: Block = { kind: 'piece', id: home, minutes: budget >= 20 ? 7 : 5, title: pieceInfo(home).title, detail };
     return { blocks: [block], upNext, held: upNext ? held : null, waiting, comesIn: null, toLearn: 1, piece: home };
   }
@@ -380,7 +380,7 @@ export function planDay(input: PlanInput): {
       id: songId,
       minutes: !piece && budget >= 20 ? 7 : 5,
       title: pieceInfo(songId).title,
-      detail: soFar(songId, input.pieces[songId], 'The song you chose. Start it today'),
+      detail: soFar(songId, input.pieces[songId], 'The song you chose'),
     };
   }
 
@@ -396,7 +396,7 @@ export function planDay(input: PlanInput): {
           id: reviewId,
           minutes: rusty || more ? 4 : 2,
           title: pieceInfo(reviewId).title,
-          detail: rusty ? 'It slipped last time. A little work brings it back' : more ? 'Play it through, then make more music of it' : 'Play it through to keep it in your fingers',
+          detail: rusty ? 'A little work brings it back' : more ? 'Play it through, then make more music of it' : 'Play it through to keep it in your fingers',
         }
       : null;
 
@@ -497,7 +497,7 @@ export function planDay(input: PlanInput): {
       if (spare < 3 || added >= 3) break;
       if (inPlan.has(id)) continue;
       const minutes = Math.min(4, spare);
-      blocks.splice(beforeEnd(), 0, { kind: 'piece', id, minutes, title: pieceInfo(id).title, detail: 'One you know. Play it through for the pleasure of it' });
+      blocks.splice(beforeEnd(), 0, { kind: 'piece', id, minutes, title: pieceInfo(id).title, detail: 'One you know, for the pleasure of it' });
       spare -= minutes;
       added += 1;
     }

@@ -10,7 +10,7 @@ export const STAGE3: Lesson[] = [
     id: 'eighth-notes',
     stage: 3,
     title: 'Eighth notes',
-    summary: 'Two notes to a beat, and how to count them.',
+    summary: 'Two notes to a beat',
     minutes: 9,
     steps: [
       {
@@ -58,7 +58,7 @@ export const STAGE3: Lesson[] = [
     id: 'dotted-rhythm',
     stage: 3,
     title: 'The dotted quarter',
-    summary: 'A long note leaning into a short one.',
+    summary: 'A long note leaning into a short one',
     minutes: 9,
     pieces: ['largo'],
     steps: [
@@ -102,7 +102,7 @@ export const STAGE3: Lesson[] = [
     id: 'how-to-practise',
     stage: 3,
     title: 'How to practise',
-    summary: 'What good practice looks like, shown on the whole Ode to Joy.',
+    summary: 'What works, shown on the Ode to Joy',
     minutes: 12,
     pieces: ['ode-to-joy'],
     steps: [
@@ -156,7 +156,7 @@ export const STAGE3: Lesson[] = [
     id: 'touch',
     stage: 3,
     title: 'Touch',
-    summary: 'Smooth and detached, soft and loud, and a tune that sings.',
+    summary: 'Smooth, detached, soft and loud',
     minutes: 11,
     steps: [
       {
@@ -222,7 +222,7 @@ export const STAGE3: Lesson[] = [
     id: 'g-position',
     stage: 3,
     title: 'Moving to G',
-    summary: 'The same hand shape in a new place, and new notes to read.',
+    summary: 'The same hand shape, a new place',
     minutes: 10,
     pieces: ['open-road'],
     cards: ['read:T:69', 'read:T:71', 'read:T:72', 'read:T:74', 'read:B:62'],
@@ -262,7 +262,7 @@ export const STAGE3: Lesson[] = [
     id: 'intervals',
     stage: 3,
     title: 'Intervals',
-    summary: 'Measuring the distance between notes, and playing two at once.',
+    summary: 'The distance between two notes',
     minutes: 11,
     pieces: ['jingle-bells'],
     steps: [

@@ -250,6 +250,126 @@ export function Card({ className, children, onClick }: { className?: string; chi
   );
 }
 
+/** The round mark at the head of a row or a tile: an icon, a number or a tick. */
+export function Mark({ children, tone = 'soft', className }: { children: ReactNode; tone?: 'soft' | 'plain' | 'ink' | 'ok' | 'line'; className?: string }) {
+  const tones = {
+    soft: 'bg-mc-raised text-mc-ink',
+    plain: 'bg-mc-surface text-mc-ink',
+    ink: 'bg-mc-ink text-mc-bg',
+    ok: 'bg-mc-ok text-mc-bg',
+    line: 'border-2 border-mc-line text-mc-muted',
+  };
+  return <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[1.15rem] font-semibold tabular-nums ${tones[tone]} ${className ?? ''}`}>{children}</span>;
+}
+
+/**
+ * One thing to open: its mark, its name, a few words and one small fact at the
+ * right. Every list of the app is made of these, on the page or inside a card.
+ */
+export function Tile({
+  mark,
+  title,
+  text,
+  right,
+  onClick,
+  current,
+  inside,
+  quiet,
+}: {
+  mark: ReactNode;
+  title: ReactNode;
+  text?: ReactNode;
+  right?: ReactNode;
+  onClick: () => void;
+  /** The one that comes next. */
+  current?: boolean;
+  /** Within a card, where it is set apart by its colour and has no edge. */
+  inside?: boolean;
+  /** Behind the learner already. */
+  quiet?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-current={current ? 'step' : undefined}
+      className={`flex w-full min-w-0 items-center gap-4 rounded-2xl text-left transition-transform active:scale-[0.99] ${
+        inside ? 'min-h-[4.25rem] bg-mc-bg px-4 py-2.5' : `min-h-[5.5rem] border bg-mc-surface px-5 py-4 ${current ? 'border-mc-ink ring-1 ring-mc-ink' : 'border-mc-line'}`
+      }`}
+    >
+      {mark}
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[1.25rem] font-semibold leading-snug ${quiet ? 'text-mc-muted' : ''}`}>{title}</span>
+        {text && <span className="mt-0.5 block text-[1.1rem] leading-snug text-mc-muted">{text}</span>}
+      </span>
+      {right && <span className="shrink-0 text-[1.1rem] tabular-nums text-mc-muted">{right}</span>}
+    </button>
+  );
+}
+
+/** Rows that belong together, under a heading. */
+export function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section>
+      {title && <h2 className="mb-3 font-mc-serif text-[1.75rem] leading-tight">{title}</h2>}
+      <Card className="divide-y divide-mc-line px-6">{children}</Card>
+    </section>
+  );
+}
+
+/**
+ * One line of a list: what it is, a few words about it, and its control at
+ * the right. With `onClick` the whole of it is a button that opens something.
+ */
+export function Row({
+  title,
+  text,
+  icon,
+  tone,
+  children,
+  onClick,
+}: {
+  title: string;
+  text?: ReactNode;
+  icon?: ReactNode;
+  tone?: 'bad';
+  children?: ReactNode;
+  onClick?: () => void;
+}) {
+  const inside = (
+    <>
+      {icon && <Mark>{icon}</Mark>}
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[1.25rem] font-semibold leading-snug ${tone === 'bad' ? 'text-mc-bad' : ''}`}>{title}</span>
+        {text && <span className="mt-0.5 block text-[1.1rem] leading-snug text-mc-muted">{text}</span>}
+      </span>
+      {children && <span className="flex shrink-0 items-center gap-4">{children}</span>}
+      {onClick && <Icon.Right size={22} className="shrink-0 text-mc-muted" />}
+    </>
+  );
+  const shape = 'flex min-h-[4.5rem] w-full items-center gap-4 py-3.5 text-left';
+  return onClick ? (
+    <button onClick={onClick} className={`${shape} active:opacity-60`}>
+      {inside}
+    </button>
+  ) : (
+    <div className={shape}>{inside}</div>
+  );
+}
+
+/** A heading that opens what is under it with a touch, and closes it again. */
+export function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-[4rem] w-full items-center gap-4 py-3 text-left active:opacity-60">
+        <span className="min-w-0 flex-1 text-[1.25rem] font-semibold leading-snug">{title}</span>
+        <Icon.Down size={22} className={`shrink-0 text-mc-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="mc-fade-up pb-5">{children}</div>}
+    </div>
+  );
+}
+
 export function ProgressBar({ value, className, tone = 'ink' }: { value: number; className?: string; tone?: 'ink' | 'ok' | 'accent' }) {
   const color = tone === 'ok' ? 'bg-mc-ok' : tone === 'accent' ? 'bg-mc-accent' : 'bg-mc-ink';
   return (
@@ -278,7 +398,7 @@ export function Segmented<T extends string | number>({
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-11 rounded-full px-4 text-[1.1rem] font-semibold transition-colors ${
+          className={`h-11 min-w-[3.5rem] rounded-full px-4 text-[1.1rem] font-semibold transition-colors ${
             o.value === value ? 'bg-mc-surface text-mc-ink shadow-sm' : 'text-mc-muted'
           }`}
         >

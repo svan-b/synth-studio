@@ -10,7 +10,7 @@ export const STAGE1: Lesson[] = [
     id: 'keyboard-map',
     stage: 1,
     title: 'Your first tune',
-    summary: 'Where C lives, three fingers, and a tune.',
+    summary: 'Three fingers, and a tune',
     minutes: 6,
     pieces: ['hot-cross-buns'],
     steps: [
@@ -58,7 +58,7 @@ export const STAGE1: Lesson[] = [
     id: 'five-fingers',
     stage: 1,
     title: 'Five fingers, five notes',
-    summary: 'A key for every finger, playing by ear, and a melody by Beethoven.',
+    summary: 'A key for every finger',
     minutes: 10,
     steps: [
       {
@@ -117,7 +117,7 @@ export const STAGE1: Lesson[] = [
     id: 'steady-beat',
     stage: 1,
     title: 'A steady beat',
-    summary: 'Pulse, and notes that last one, two and four beats.',
+    summary: 'Notes of one, two and four beats',
     minutes: 10,
     pieces: ['mary-lamb'],
     steps: [
@@ -188,7 +188,7 @@ export const STAGE1: Lesson[] = [
     id: 'ode-first',
     stage: 1,
     title: 'A melody by Beethoven',
-    summary: 'Steps and skips, and a tune built from two matching phrases.',
+    summary: 'Steps, skips, and phrases that match',
     minutes: 10,
     pieces: ['ode-first'],
     steps: [
@@ -232,7 +232,7 @@ export const STAGE1: Lesson[] = [
     id: 'left-hand',
     stage: 1,
     title: 'The left hand',
-    summary: 'The same five notes, an octave lower, with the other hand.',
+    summary: 'The same five notes, an octave lower',
     minutes: 10,
     pieces: ['au-clair-left', 'stepping-stones'],
     steps: [
@@ -281,7 +281,7 @@ export const STAGE1: Lesson[] = [
     id: 'hands-together',
     stage: 1,
     title: 'Two hands at once',
-    summary: 'One hand holds a note while the other plays a tune.',
+    summary: 'One hand holds while the other plays',
     minutes: 12,
     pieces: ['ode-drone'],
     steps: [

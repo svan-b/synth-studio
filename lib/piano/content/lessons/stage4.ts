@@ -10,7 +10,7 @@ export const STAGE4: Lesson[] = [
     id: 'major-scale',
     stage: 4,
     title: 'The major scale',
-    summary: 'Whole steps and half steps, and passing the thumb under.',
+    summary: 'Eight notes, and the thumb under',
     minutes: 11,
     steps: [
       {
@@ -73,7 +73,7 @@ export const STAGE4: Lesson[] = [
     id: 'triads',
     stage: 4,
     title: 'Three note chords',
-    summary: 'Building a chord, and the three chords of a key.',
+    summary: 'The three chords of a key',
     minutes: 10,
     steps: [
       {
@@ -126,7 +126,7 @@ export const STAGE4: Lesson[] = [
     id: 'smooth-chords',
     stage: 4,
     title: 'Changing chords smoothly',
-    summary: 'The same chords with the notes rearranged, so the hand barely moves.',
+    summary: 'The same chords, closer together',
     minutes: 10,
     cards: ['read:T:59', 'read:B:47'],
     steps: [
@@ -185,7 +185,7 @@ export const STAGE4: Lesson[] = [
     id: 'accidentals',
     stage: 4,
     title: 'Sharps and flats',
-    summary: 'The black keys get their names, and the signs that ask for them.',
+    summary: 'The black keys get their names',
     minutes: 8,
     steps: [
       {
@@ -237,7 +237,7 @@ export const STAGE4: Lesson[] = [
     id: 'minor-chords',
     stage: 4,
     title: 'Minor chords',
-    summary: 'The darker colour, and the four chords behind countless songs.',
+    summary: 'The darker colour of a chord',
     minutes: 10,
     cards: ['read:B:45', 'read:B:43', 'read:B:41'],
     steps: [
@@ -293,7 +293,7 @@ export const STAGE4: Lesson[] = [
     id: 'keys',
     stage: 4,
     title: 'Other keys',
-    summary: 'Why some scales need black keys, and what a key signature tells you.',
+    summary: 'Why some scales need black keys',
     minutes: 12,
     pieces: ['canon'],
     cards: ['read:T:76', 'read:T:77', 'read:T:79'],
@@ -357,7 +357,7 @@ export const STAGE4: Lesson[] = [
     id: 'lead-sheets',
     stage: 4,
     title: 'Playing from chord symbols',
-    summary: 'A melody, a few symbols, and choices about what the left hand does.',
+    summary: 'A melody, and a left hand of your own',
     minutes: 11,
     pieces: ['amazing-grace', 'lullaby'],
     steps: [
@@ -403,7 +403,7 @@ export const STAGE4: Lesson[] = [
     id: 'progressions',
     stage: 4,
     title: 'Chord progressions',
-    summary: 'Chords by number, so one pattern works in every key.',
+    summary: 'One pattern that works in every key',
     minutes: 11,
     steps: [
       {
@@ -525,7 +525,7 @@ export const STAGE4: Lesson[] = [
     id: 'blues',
     stage: 4,
     title: 'The blues',
-    summary: 'Twelve measures, three chords and one bent note.',
+    summary: 'Twelve measures and a bent note',
     minutes: 12,
     pieces: ['blues'],
     cards: ['read:B:64'],

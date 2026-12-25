@@ -1,8 +1,9 @@
 /**
  * Help with a piano of any kind and any maker. The same words are shown in
  * the app, where the piano is connected, and on the support page, so the two
- * cannot drift apart. Names in bold are names of buttons and settings, in the
- * app or on the piano.
+ * cannot drift apart. In the app each heading is a line that opens, so a
+ * heading has to say which trouble it is about. Names in bold are names of
+ * buttons and settings, in the app or on the piano.
  */
 
 import type { AboutSection } from './about';
@@ -22,7 +23,7 @@ export const PIANO_HELP: AboutSection[] = [
   },
   {
     heading: 'A digital piano the app does not find',
-    text: 'The cable goes into the socket meant for a computer, often marked **USB TO HOST**. The flat one that takes a memory stick is another. Some cables only carry power, so if nothing happens try another cable. An iPad with a Lightning socket needs Apple’s Lightning to USB Camera Adapter, and a piano with only round MIDI sockets needs a USB MIDI interface.\n\nSome pianos have a setting for their USB driver. Set it to **Generic**.\n\nA Bluetooth piano is paired inside the app, with **Pair a Bluetooth piano**. What the iPad’s own Settings show is the piano’s speaker and not its keys. Some pianos need their maker’s Bluetooth adapter first.',
+    text: 'The cable goes into the socket meant for a computer, often marked **USB TO HOST**. The flat one that takes a memory stick is another. A square socket takes a printer cable, USB B at one end and USB C at the other. A small flat one takes USB C at both ends. Some cables only carry power, so if nothing happens try another cable. An iPad with a Lightning socket needs Apple’s Lightning to USB Camera Adapter, and a piano with only round MIDI sockets needs a USB MIDI interface.\n\nSome pianos have a setting for their USB driver. Set it to **Generic**.\n\nA Bluetooth piano is paired inside the app, with **Pair a Bluetooth piano**. What the iPad’s own Settings show is the piano’s speaker and not its keys. Some pianos need their maker’s Bluetooth adapter first.',
   },
   {
     heading: 'Keys that make no sound',

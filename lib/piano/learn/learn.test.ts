@@ -1468,7 +1468,7 @@ describe('sweep: what the logic review found', () => {
     expect(pieceDueForReview(pieces, {}, now)).toBe(rustyId);
     const plan = planSession({ minutes: 20, lessons: allDone(), pieces, cards: {}, now });
     const block = plan.find((b) => b.id === rustyId);
-    expect(block?.detail).toMatch(/slipped/);
+    expect(block?.detail).toMatch(/brings it back/);
     expect(pieceToEndOn(pieces, '2026-02-11')).not.toBe(rustyId);
   });
 
@@ -1598,7 +1598,7 @@ describe('sweep: what the logic review found', () => {
     expect(block(learned)).toMatchObject({ minutes: 4, detail: 'Play it through, then make more music of it' });
     expect(block({ ...learned, music: { heart: '2026-02-20' } })).toMatchObject({ minutes: 2, detail: 'Play it through to keep it in your fingers' });
     // One that slipped is won back first.
-    expect(block({ ...learned, wholeRung: 2 })).toMatchObject({ minutes: 4, detail: 'It slipped last time. A little work brings it back' });
+    expect(block({ ...learned, wholeRung: 2 })).toMatchObject({ minutes: 4, detail: 'A little work brings it back' });
   });
 
   it('counts a review due later today as due this morning', () => {

@@ -6,7 +6,6 @@ import { allStages } from '@/lib/piano/content/catalog';
 import { markKnownThrough } from '@/lib/piano/learn/placement';
 import { describeBackup, readBackup } from '@/lib/piano/learn/backup';
 import { COURSE, usePiano, type Experience } from '@/lib/piano/learn/store';
-import { isNative } from '@/lib/piano/native/bridge';
 import ConnectionPanel from './Connection';
 import EndKeys from './EndKeys';
 import FirstMinute from './FirstMinute';
@@ -257,12 +256,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           )}
           {step === 'connect' && (
             <>
-              <h2 className="font-mc-serif text-[2.6rem] leading-tight">Connect your piano</h2>
-              <p className="mb-6 mt-2 text-[1.2rem] text-mc-muted">
-                {isNative()
-                  ? 'The app then sees exactly which keys you press, how firmly, and the pedals. Plug in now, or carry on and do it later.'
-                  : 'The app works best when it can see exactly which keys you press. You can change this later in Settings.'}
-              </p>
+              <h2 className="mb-7 font-mc-serif text-[2.6rem] leading-tight">Connect your piano</h2>
               <ConnectionPanel compact />
             </>
           )}

@@ -11,7 +11,7 @@ export const STAGE2: Lesson[] = [
     id: 'the-staff',
     stage: 2,
     title: 'The staff and two landmarks',
-    summary: 'Five lines, the treble clef, middle C and G.',
+    summary: 'Five lines, middle C and G',
     minutes: 8,
     cards: ['read:T:60', 'read:T:67'],
     steps: [
@@ -70,7 +70,7 @@ export const STAGE2: Lesson[] = [
     id: 'steps-on-staff',
     stage: 2,
     title: 'Reading steps',
-    summary: 'Line to space is the next key. Follow the shape.',
+    summary: 'Line to space is the next key',
     minutes: 9,
     cards: ['read:T:62', 'read:T:64', 'read:T:65'],
     steps: [
@@ -123,7 +123,7 @@ export const STAGE2: Lesson[] = [
     id: 'skips-on-staff',
     stage: 2,
     title: 'Reading skips',
-    summary: 'Line to line, or space to space, jumps one key.',
+    summary: 'Line to line jumps one key',
     minutes: 8,
     pieces: ['lightly-row'],
     steps: [
@@ -172,7 +172,7 @@ export const STAGE2: Lesson[] = [
     id: 'reading-rhythm',
     stage: 2,
     title: 'Reading rhythm',
-    summary: 'Note shapes, measures, rests and three beats in a measure.',
+    summary: 'Note shapes, measures and rests',
     minutes: 11,
     pieces: ['aunt-rhody'],
     steps: [
@@ -236,7 +236,7 @@ export const STAGE2: Lesson[] = [
     id: 'bass-clef',
     stage: 2,
     title: 'The bass clef',
-    summary: 'The staff for low notes, and the left hand reads at last.',
+    summary: 'The left hand reads at last',
     minutes: 9,
     cards: ['read:B:48', 'read:B:53', 'read:B:60', 'read:B:50', 'read:B:52', 'read:B:55'],
     steps: [
@@ -290,7 +290,7 @@ export const STAGE2: Lesson[] = [
     id: 'grand-staff',
     stage: 2,
     title: 'Two staves, two hands',
-    summary: 'Reading both hands at once on the grand staff.',
+    summary: 'Both hands, read at once',
     minutes: 12,
     pieces: ['two-voices', 'aura-lee'],
     cards: ['read:B:57', 'read:B:59'],
