@@ -190,6 +190,24 @@ const NOTE_WAIT = 0.32;
  */
 const SLUR_WAIT_MS = 1600;
 
+/**
+ * A pluck is reported twice, by the name of its note and as a strike, and the
+ * strike comes a tenth of a second or two later. Within this many seconds of
+ * the sound that finished a step, a strike is that same sound.
+ */
+const SAME_SOUND = 0.12;
+
+/**
+ * Semitones from a note to its harmonics, from the octave to the third octave.
+ * A low string can be named for one of them, above all through a small
+ * microphone, which hardly hears the note itself.
+ */
+const HARMONICS = [12, 19, 24, 28, 31, 36];
+/** From here up a harmonic is so far above its note that nobody plays it in that note's place. */
+const FAR_HARMONIC = 28;
+
+const harmonicOf = (midi: number, of: number): boolean => HARMONICS.includes(midi - of);
+
 /** The session now running, for development tools and tests. */
 export const activeFollow: { current: Follower | null } = { current: null };
 
@@ -214,6 +232,13 @@ export class Follower {
   private stepHinted = false;
   private stepGuided = false;
   private slurTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the sound now being judged was made, and the one that finished the last step. */
+  private sound = -Infinity;
+  private doneBy = -Infinity;
+  /** Times a harmonic of a note asked for was named in its place, at this step. */
+  private overtones = 0;
+  /** Plucks at this step with nothing wrong in them, and yet not every note of it named. */
+  private partly = 0;
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private stepTimes: number[] = [];
@@ -449,6 +474,8 @@ export class Follower {
     this.stepUnclear = 0;
     this.stepHinted = false;
     this.stepGuided = false;
+    this.overtones = 0;
+    this.partly = 0;
     // A finger may come down on the next note a moment after this one is plucked, so it is listened for already.
     const soon: number[] = [];
     for (let i = this.index + 1; i < this.steps.length && isSlurred(this.steps[i]); i++) soon.push(...this.steps[i].notes.map((n) => n.midi));
@@ -547,10 +574,23 @@ export class Follower {
   private waitNote(ev: NoteInput): void {
     const step = this.steps[this.index];
     if (step.strum || this.options.anyStrike) return;
-    const i = step.notes.findIndex((n, k) => this.pending.has(k) && n.midi === ev.midi);
+    // Another name for the sound that finished the step before, such as one of its harmonics.
+    if (!isSlurred(step) && ev.time < this.doneBy + SAME_SOUND) return;
+    this.sound = ev.time;
+    let i = step.notes.findIndex((n, k) => this.pending.has(k) && n.midi === ev.midi);
+    if (i < 0 && !step.notes.some((n) => n.midi === ev.midi)) {
+      // Named for one of its harmonics, which is no slip. A near one could still be another string, so that is
+      // taken for the note only the second time, and nobody plays a right note over and over to no answer.
+      const k = step.notes.findIndex((n, j) => this.pending.has(j) && harmonicOf(ev.midi, n.midi));
+      if (k >= 0 && !this.brushed(this.index, ev.midi)) {
+        this.overtones++;
+        if (this.overtones < 2 && ev.midi - step.notes[k].midi < FAR_HARMONIC) return;
+        i = k;
+      }
+    }
     if (i >= 0) {
       this.pending.delete(i);
-      this.events.emit({ type: 'note', index: this.index, midi: ev.midi });
+      this.events.emit({ type: 'note', index: this.index, midi: step.notes[i].midi });
       if (this.pending.size === 0) this.complete();
       return;
     }
@@ -578,11 +618,21 @@ export class Follower {
     this.slip('wrong');
   }
 
-  /** Was this one of the strings of the last strum before a step, in music with both notes and strums? They ring on under the note that follows. */
+  /**
+   * Was this one of the strings of the last strum before a step, in music with
+   * both notes and strums? They ring on under the note that follows. Three
+   * strings together can also be named for a low note they only point to, an
+   * octave or two under one of them.
+   */
   private brushed(index: number, midi: number): boolean {
     if (this.score.kind !== 'mixed') return false;
-    for (let i = index; i >= Math.max(0, index - 3); i--) if (this.steps[i].strum?.midis.includes(midi)) return true;
+    for (let i = index; i >= Math.max(0, index - 3); i--) if (this.steps[i].strum?.midis.some((m) => m === midi || m - midi === 12 || m - midi === 24 || harmonicOf(midi, m))) return true;
     return false;
+  }
+
+  /** Could this name have come from the notes of a step, or from the strings still ringing under it? */
+  private belongs(index: number, midi: number): boolean {
+    return this.brushed(index, midi) || this.steps[index].notes.some((n) => n.midi === midi || Math.abs(n.midi - midi) === 12 || harmonicOf(midi, n.midi));
   }
 
   private waitStrike(ev: StrikeInput): void {
@@ -592,6 +642,9 @@ export class Follower {
       this.complete();
       return;
     }
+    // The pluck that finished the step before, reported only now. In music with bass notes and strums it would pass for the strum after it.
+    if (ev.time < this.doneBy + SAME_SOUND) return;
+    this.sound = ev.time;
     // The pluck of the note before it, or a finger coming down. Either way there is nothing to say about it.
     if (isSlurred(step)) return;
     if (step.strum) {
@@ -617,21 +670,38 @@ export class Follower {
     const strikeTime = ev.time;
     this.later(NOTE_WAIT - Math.max(0, guitar.now() - strikeTime - 0.2), () => {
       if (this.index !== at || this.phase !== 'playing') return;
-      const named = this.heard.some((n) => Math.abs(n.time - strikeTime) < 0.09);
-      // Under the strings of a brushed chord a bass note can be felt more than it can be named. Where its sound is there, it was played.
-      if (!named && this.score.kind === 'mixed' && step.notes.every((n) => (ev.chroma[((n.midi % 12) + 12) % 12] ?? 0) >= 0.14)) {
+      const named = this.heard.filter((n) => Math.abs(n.time - strikeTime) < 0.09);
+      // Under the strings of a brushed chord a bass note can be felt more than it can be named, or is named only for its harmonics. Where its sound is there, it was played.
+      const other = named.some((n) => !this.brushed(at, n.midi) && !step.notes.some((m) => harmonicOf(n.midi, m.midi)));
+      if (!other && this.score.kind === 'mixed' && step.notes.every((n) => (ev.chroma[((n.midi % 12) + 12) % 12] ?? 0) >= 0.14)) {
         this.complete();
         return;
       }
-      if (!named) {
+      if (named.length === 0) {
         this.events.emit({ type: 'unclear', index: at });
         this.slip('unclear');
+        return;
+      }
+      // Something else was in it, and has been called wrong already.
+      if (named.some((n) => !this.belongs(at, n.midi))) return;
+      // A note an octave or two above one played with it sounds inside that one, and no ear can name both.
+      const played = step.notes.filter((_, k) => !this.pending.has(k));
+      if (step.notes.every((n, k) => !this.pending.has(k) || played.some((m) => harmonicOf(n.midi, m.midi)))) {
+        this.complete();
+        return;
+      }
+      // Nobody is left playing to no answer. After a few goes with nothing wrong in them the music goes on.
+      this.partly++;
+      if (this.options.giveAfter > 0 && this.partly >= this.options.giveAfter) {
+        this.events.emit({ type: 'given', index: at });
+        this.complete();
       }
     });
   }
 
   private complete(): void {
     const now = guitar.now();
+    this.doneBy = this.sound;
     this.stepTimes.push(now);
     const rescued = this.stepWrong > 0 || this.stepUnclear > 0 || (this.stepHinted && !this.stepGuided && this.options.hintDelayMs > 0);
     this.outcome.set(this.index, rescued ? 'off' : 'ok');
@@ -825,13 +895,12 @@ export class Follower {
       if (this.brushed(at, ev.midi)) return;
     }
     if (!hit) {
-      // A note played a moment ago, still ringing and named again, is no
-      // slip. Picked strings ring on for a while. Nor is the octave or the
-      // twelfth of a note just played: that is its own harmonic.
-      const ringing = (s: Step, i: number) => this.matched.has(i) && Math.abs(t - this.transport.timeOfBeat(s.start)) < 1.5;
-      if (this.steps.some((s, i) => ringing(s, i) && s.notes.some((n) => n.midi === ev.midi))) return;
-      const justPlayed = (s: Step, i: number) => this.matched.has(i) && Math.abs(t - this.transport.timeOfBeat(s.start) - (this.matched.get(i) ?? 0)) < 0.2;
-      if (this.steps.some((s, i) => justPlayed(s, i) && s.notes.some((n) => [12, 19, 24].includes(ev.midi - n.midi)))) return;
+      // A note due now, named for one of its harmonics or an octave low, is no slip either. Its pluck stands in for it.
+      if (this.nearestStep(t, (i) => this.steps[i].notes.some((n) => harmonicOf(ev.midi, n.midi) || n.midi - ev.midi === 12))) return;
+      // Nor is a string played a moment ago that rings on and is named again,
+      // for its note or for a harmonic. Picked strings ring for a while.
+      const ringing = (s: Step, i: number) => !this.missed.has(i) && Math.abs(t - this.transport.timeOfBeat(s.start)) < 1.5 && this.transport.timeOfBeat(s.start) < t + this.matchWindow;
+      if (this.steps.some((s, i) => ringing(s, i) && s.notes.some((n) => n.midi === ev.midi || harmonicOf(ev.midi, n.midi)))) return;
       this.wrongNamedAt.push(t);
       this.wrong++;
       const beat = this.transport.beatAt(t);

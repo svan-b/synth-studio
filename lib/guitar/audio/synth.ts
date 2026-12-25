@@ -283,6 +283,37 @@ export const VOICE: FilterSpec[] = [
  */
 export const APP_PLUCK = { velocity: 0.95, position: 0.14, snapLift: 0.1 } as const;
 
+/** Level each note is brought to before velocity, in dB below full scale, as a small speaker would give it. */
+const NOTE_LEVEL_DB = -19;
+/**
+ * An iPad's speaker gives little below a couple of hundred hertz. A note's
+ * level is read above that, so the low strings come out as loud to the ear
+ * as the high ones. The lift this gives a low note is held to a few dB, so
+ * through headphones the bass strings do not boom.
+ */
+const SPEAKER_HZ = 190;
+const LOW_NOTE_LIFT_DB = 6;
+
+/** One note as the app plucks it, all notes at one level. The body and voice of the guitar are laid over it afterwards. */
+export function appNote(midi: number, rate: number, take = 0): Float32Array {
+  const data = pluck(midi, rate, {
+    velocity: APP_PLUCK.velocity,
+    position: APP_PLUCK.position,
+    snap: Math.min(1, snapFor(midi) + APP_PLUCK.snapLift),
+    seconds: Math.min(4, ringSeconds(midi) * 0.75),
+    seed: midi * 31 + (take % 2) * 7 + 1,
+  });
+  // The level is read over its first quarter of a second.
+  const span = Math.round(0.25 * rate);
+  const whole = rmsDb(data, 0, span);
+  const heard = data.slice(0, span);
+  Biquad.highpass(rate, SPEAKER_HZ, 0.6).process(heard);
+  const level = Math.max(rmsDb(heard), whole - LOW_NOTE_LIFT_DB);
+  const gain = Math.pow(10, (NOTE_LEVEL_DB - level) / 20);
+  for (let i = 0; i < data.length; i++) data[i] *= gain;
+  return data;
+}
+
 export function applyFilters(buf: Float32Array, sampleRate: number, filters: FilterSpec[]): void {
   for (const f of filters) {
     const bq =

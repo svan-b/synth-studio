@@ -66,11 +66,59 @@ describe('the follower, with the music waiting', () => {
     expect(events.filter((e) => e.type === 'wrong')).toHaveLength(2);
     expect(events.some((e) => e.type === 'hint')).toBe(true);
     note(64);
+    vi.advanceTimersByTime(400);
     note(65);
+    vi.advanceTimersByTime(400);
     note(67);
     expect(result()!.wrongTries).toBe(2);
     expect(result()!.clean).toBe(false);
     expect(result()!.detail[0].state).toBe('off');
+  });
+
+  it('takes a low note named for a harmonic, at once when it is far above and otherwise the second time', () => {
+    const f = new Follower(parseScore({ line: 'G2q A2q D3q' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events, result } = run(f);
+    note(71); // two octaves and a third above the low G: its fifth harmonic
+    expect(f.steps[0].notes[0].midi).toBe(43);
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(2);
+    vi.advanceTimersByTime(400);
+    note(64); // a twelfth and more above the open A string, where the thin E string is
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(2);
+    vi.advanceTimersByTime(900);
+    note(64);
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(3);
+    vi.advanceTimersByTime(400);
+    note(50);
+    expect(events.some((e) => e.type === 'wrong')).toBe(false);
+    expect(result()!.clean).toBe(true);
+  });
+
+  it('does not wait for a high note that sounds inside the bass note played with it', () => {
+    // The low E string and the thin one together: the ear can name the low note and its octave, never the high one.
+    const f = new Follower(parseScore({ line: 'E2+E4q@6+1 G3q' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events } = run(f);
+    note(40);
+    note(52);
+    strike(chroma([4]));
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(1);
+    vi.advanceTimersByTime(500);
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(2);
+    expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear' || e.type === 'given')).toBe(false);
+    f.stop();
+  });
+
+  it('goes on after a few tries at two notes when only one of them is ever heard', () => {
+    const f = new Follower(parseScore({ line: 'C3+E4q@5+1 G3q' }), { mode: 'wait', hintDelayMs: Infinity, hintAfterWrong: 99, giveAfter: 3 });
+    const { events } = run(f);
+    for (let i = 0; i < 3; i++) {
+      expect(events.some((e) => e.type === 'given')).toBe(false);
+      note(48);
+      strike(chroma([0]));
+      vi.advanceTimersByTime(900);
+    }
+    expect(events.filter((e) => e.type === 'given')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear')).toBe(false);
+    f.stop();
   });
 
   it('says a string did not ring when a pluck brings no note', () => {
@@ -273,6 +321,28 @@ describe('the follower, with bass notes and brushes in one line', () => {
     strike(of('G'));
     expect(result()!.clean).toBe(true);
     expect(result()!.totalSteps).toBe(4);
+  });
+
+  it('does not take the pluck of the bass note, reported late, for the brush after it', () => {
+    // The hand holds C and the bass note is its E, which on its own is no C chord.
+    const f = new Follower(parseScore({ line: '{C} E3q [C]q@3+2+1 C3q [C]q@3+2+1' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events, result } = run(f);
+    for (const midi of [52, 48]) {
+      const at = guitar.now();
+      vi.advanceTimersByTime(60);
+      note(midi, at);
+      vi.advanceTimersByTime(140);
+      strike(chroma([midi % 12]), at);
+      vi.advanceTimersByTime(20);
+      // Still the brush that is waited for: it has not been played yet.
+      expect(result()).toBe(null);
+      expect(events.filter((e) => e.type === 'step')).toHaveLength(midi === 52 ? 2 : 4);
+      vi.advanceTimersByTime(500);
+      strike(of('C'));
+      vi.advanceTimersByTime(600);
+    }
+    expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear')).toBe(false);
+    expect(result()!.clean).toBe(true);
   });
 
   it('takes a bass note that is felt under the ringing strings, though nobody could name it', () => {
@@ -552,6 +622,36 @@ describe('the follower, with a beat', () => {
     const r = result()!;
     expect(r.missedSteps).toBe(0);
     expect(r.detail[5].state).not.toBe('missed');
+  });
+
+  it('in a bass line, calls no slip a name that is a harmonic of the note due, and lets its pluck stand in', () => {
+    const f = new Follower(parseScore({ line: 'E2q G2q A2q B2q', tempo: 70 }), { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { events, result } = run(f);
+    for (let i = 0; i < f.steps.length; i++) {
+      const due = f.timeOfStep(i);
+      vi.advanceTimersByTime(Math.max(0, (due - guitar.now()) * 1000));
+      const midi = f.steps[i].notes[0].midi;
+      note(i === 1 ? midi + 28 : i === 2 ? midi - 12 : midi, due);
+      strike(chroma([midi % 12]), due);
+    }
+    vi.advanceTimersByTime(3000);
+    expect(events.some((e) => e.type === 'wrong')).toBe(false);
+    expect(result()!.missedSteps).toBe(0);
+    expect(result()!.stoodIn).toBe(2);
+  });
+
+  it('still calls another note a slip in a bass line', () => {
+    const f = new Follower(parseScore({ line: 'E2q G2q A2q B2q', tempo: 70 }), { mode: 'tempo', inputDelay: 0, metronome: false });
+    const { events } = run(f);
+    for (let i = 0; i < f.steps.length; i++) {
+      const due = f.timeOfStep(i);
+      vi.advanceTimersByTime(Math.max(0, (due - guitar.now()) * 1000));
+      const midi = f.steps[i].notes[0].midi + (i === 2 ? 3 : 0);
+      note(midi, due);
+      strike(chroma([midi % 12]), due);
+    }
+    vi.advanceTimersByTime(3000);
+    expect(events.filter((e) => e.type === 'wrong')).toHaveLength(1);
   });
 
   it('counts missed and extra strums, and lateness', () => {
