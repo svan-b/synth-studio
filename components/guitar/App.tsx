@@ -3,30 +3,45 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument } from '@/lib/guitar/audio/instrument';
-import { getLesson, lessonUnlocked, songInfo } from '@/lib/guitar/content/catalog';
+import { getLesson, getSong, lessonUnlocked, songInfo } from '@/lib/guitar/content/catalog';
+import { titleSaid } from '@/lib/guitar/content/spoken';
 import { listener } from '@/lib/guitar/input/listen';
 import { songProgress } from '@/lib/guitar/learn/coach';
 import { currentSong, planDay, type Block } from '@/lib/guitar/learn/planner';
-import { daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
+import { inSet, setWords } from '@/lib/guitar/learn/songbook';
+import { pairOf } from '@/lib/guitar/learn/hands';
+import { NEWS, daysPlayed, daysThisWeek, textSizeOf, useGuitar } from '@/lib/guitar/learn/store';
 import { isNative, onWake, setReminder } from '@/lib/guitar/native/bridge';
 import { dayKey } from '@/lib/guitar/util/emitter';
 import Drill from './Drills';
 import { useApplySettings, useListening, usePracticeTimer, useTheme, useToday, useWakeLock } from './hooks';
 import LessonPlayer from './LessonPlayer';
-import Onboarding from './Onboarding';
-import { LessonsScreen, MethodScreen, PracticeScreen, ProgressScreen, SettingsScreen, SongsScreen, TodayScreen, type Activity, type View } from './Screens';
+import Onboarding, { PlanAhead, WhatsNew } from './Onboarding';
+import { TodayScreen, headline } from './Home';
+import { JamScreen } from './Jam';
+import JamRoom from './JamRoom';
+import { LearnScreen } from './Learn';
+import { CreditsScreen, MethodScreen, SettingsScreen, type Activity, type View } from './Screens';
+import { Poster, PosterTitle } from './Poster';
+import { PrintedSleeve, SLEEVE_TILES } from './Sleeve';
+import { YouScreen, ownSleeve } from './You';
+import BandRoom from './BandRoom';
+import BringSong from './BringSong';
+import ConcertRoom, { ConcertPlan } from './Concert';
+import LoopRoom from './LoopRoom';
+import SongEditor from './SongEditor';
+import { SongsScreen } from './Songbook';
 import SongRoom from './SongRoom';
-import { ActionBar } from './Stage';
+import { ActionBar, Said } from './Stage';
 import Tuner from './Tuner';
 import { Button, Icon, IconButton } from './ui';
 
 const NAV: Array<{ view: View; label: string; icon: (p: { size?: number }) => JSX.Element }> = [
   { view: 'today', label: 'Today', icon: Icon.Today },
-  { view: 'lessons', label: 'Lessons', icon: Icon.Learn },
+  { view: 'learn', label: 'Learn', icon: Icon.Learn },
   { view: 'songs', label: 'Songs', icon: Icon.Songs },
-  { view: 'practice', label: 'Practice', icon: Icon.Tuner },
-  { view: 'progress', label: 'Progress', icon: Icon.Progress },
-  { view: 'settings', label: 'Settings', icon: Icon.Settings },
+  { view: 'jam', label: 'Jam', icon: Icon.Guitar },
+  { view: 'you', label: 'You', icon: Icon.Progress },
 ];
 
 const REMINDER = 'A few minutes with your guitar? Your session is ready.';
@@ -42,7 +57,7 @@ function TuneActivity({ onClose }: { onClose: () => void }) {
         <IconButton label="Close" onClick={onClose} className="h-14 w-14">
           <Icon.Close size={26} />
         </IconButton>
-        <div className="min-w-0 flex-1 truncate font-os-serif text-[1.5rem]">Tune up</div>
+        <div className="min-w-0 flex-1 truncate os-title text-[1.5rem]">Tune up</div>
       </header>
       <div className="os-scroll min-h-0 flex-1">
         <div className="mx-auto flex min-h-full max-w-6xl flex-col justify-center px-7 py-3">
@@ -54,10 +69,15 @@ function TuneActivity({ onClose }: { onClose: () => void }) {
   );
 }
 
-function BlockActivity({ block, onClose }: { block: Block; onClose: () => void }) {
+function BlockActivity({ block, onClose: leave }: { block: Block; onClose: (paused?: boolean) => void }) {
+  const onClose = useCallback(() => leave(), [leave]);
   if (block.kind === 'tune') return <TuneActivity onClose={onClose} />;
-  if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} onClose={onClose} />;
+  // Where the day is too short for the whole of a lesson, a part of it is taken.
+  if (block.kind === 'lesson') return <LessonPlayer lessonId={block.id} minutes={block.minutes < getLesson(block.id).minutes ? block.minutes : undefined} onClose={leave} />;
   if (block.kind === 'song') return <SongRoom songId={block.id} minutes={block.minutes} onClose={onClose} />;
+  if (block.kind === 'band') return <BandRoom songId={block.id} set={block.set} minutes={block.minutes} onClose={onClose} />;
+  if (block.kind === 'jam') return <JamRoom start="listen" onClose={onClose} />;
+  if (block.kind === 'concert') return <ConcertRoom set={block.set} onClose={onClose} />;
   return <Drill kind={block.id} onClose={onClose} />;
 }
 
@@ -72,6 +92,9 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
   if (minutes > 0) rows.push(['At the guitar today', minutes === 1 ? '1 minute' : `${minutes} minutes`]);
   for (const b of parts) {
     if (b.kind === 'lesson' && now.lessons[b.id]?.done && !before.lessons[b.id]?.done) rows.push(['New lesson', getLesson(b.id).title]);
+    else if (b.kind === 'lesson' && (now.lessons[b.id]?.step ?? 0) > (before.lessons[b.id]?.step ?? 0)) rows.push(['Part of a lesson', getLesson(b.id).title]);
+    if (b.kind === 'concert' && now.concerts.length > before.concerts.length) rows.push(['Your concert', 'Played, start to finish']);
+    if (b.kind === 'jam' && now.drills.jam !== before.drills.jam) rows.push(['Jam', 'With the band']);
   }
   const seen = new Set<string>();
   for (const b of parts) {
@@ -92,10 +115,17 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
       if (to > from) rows.push([info.title, `${from} to ${to} percent learned`]);
     }
   }
+  // What was played with the band, in the order it was planned, and any song that became theirs that way.
+  const withBand = Array.from(new Set(parts.flatMap((b) => (b.kind === 'band' ? (b.set ?? [b.id]) : [])))).filter((id) => (now.plays[id]?.times ?? 0) > (before.plays[id]?.times ?? 0));
+  if (withBand.length > 0) rows.push(['With the band', setWords(withBand)]);
+  for (const id of withBand) {
+    const known = (s: Snapshot) => inSet(id, s.songs, s.plays, s.speeds);
+    if (known(now) && !known(before) && now.songs[id]?.learned !== true) rows.push([songInfo(id).title, 'On your set list']);
+  }
   for (const [key, rec] of Object.entries(now.changes)) {
     const old = before.changes[key]?.best ?? 0;
     if (rec.best > old && old > 0) {
-      const [a, b] = key.split('|');
+      const [a, b] = pairOf(key).chords;
       rows.push([`${a} and ${b} changes`, `New best, ${rec.best} in a minute`]);
     }
   }
@@ -104,14 +134,49 @@ function recap(before: Snapshot, parts: Block[]): Array<[string, string]> {
   return rows;
 }
 
+/** The plan as it stands at this moment, or a day from now. */
+function dayNow(ahead = 0) {
+  const s = useGuitar.getState();
+  return planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, picked: s.picked, plays: s.plays, speeds: s.speeds, concert: s.concert, now: new Date(Date.now() + ahead * 86400000) });
+}
+
 /** What tomorrow's session holds, to give the next visit something to come back to. */
 function tomorrow(): string | null {
-  const s = useGuitar.getState();
-  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, songs: s.songs, cards: s.cards, days: s.days, drills: s.drills, now: new Date(Date.now() + 86400000) });
-  const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song');
+  const day = dayNow(1);
+  if (day.blocks.some((b) => b.kind === 'concert')) return 'Tomorrow is your concert.';
+  const first = day.blocks.find((b) => b.kind === 'lesson') ?? day.blocks.find((b) => b.kind === 'song') ?? day.blocks.find((b) => b.kind === 'band');
   if (!first) return null;
   if (first.kind === 'lesson') return `Tomorrow brings a new lesson, ${first.title}.`;
-  return day.held === 'songs' ? `Tomorrow carries on with ${first.title}. The next lesson waits until your songs are further along.` : `Tomorrow carries on with ${first.title}.`;
+  const then = day.comesIn === 1 ? ', and a new lesson comes the time after' : '';
+  return first.kind === 'band' && first.set ? `Tomorrow there is a set to play, ${setWords(first.set)}${then}.` : `Tomorrow carries on with ${first.title}${then}.`;
+}
+
+/** The sleeve that stands for a part of a session: its song's, or one of its own. */
+function sleeveOf(b: Block): string {
+  if (b.kind === 'jam') return 'open-road';
+  return b.kind === 'lesson' || b.kind === 'song' || b.kind === 'band' || b.kind === 'concert' ? headline([b]) : `part ${b.kind} ${b.id}`;
+}
+
+/** What a part of the session is called when its name is said aloud. */
+function partSaid(b: Block): string {
+  return (b.kind === 'song' || b.kind === 'band') && b.title === getSong(b.id).title ? titleSaid(b.id) : b.title;
+}
+
+/** The learner's own sleeve with today's tile just printed. */
+function DaySleeve() {
+  const own = ownSleeve(useGuitar((s) => daysPlayed(s.days)));
+  // It is shown as it was yesterday, and then with today on it.
+  const [tiles, setTiles] = useState(Math.max(0, own.tiles - 1));
+  useEffect(() => {
+    const t = setTimeout(() => setTiles(own.tiles), 700);
+    return () => clearTimeout(t);
+  }, [own.tiles]);
+  return (
+    <div className="shrink-0 text-center">
+      <PrintedSleeve id={own.id} done={tiles / SLEEVE_TILES} className="w-[min(24rem,44vh)]" />
+      <p className="mt-4 text-[1.15rem] text-os-muted">{own.tiles === SLEEVE_TILES ? 'Your sleeve is finished. A new one starts next time.' : `Your sleeve, day ${own.tiles} of ${SLEEVE_TILES}`}</p>
+    </div>
+  );
 }
 
 /** Runs the parts of a daily session one after another. */
@@ -167,25 +232,29 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
     setBetween(false);
   }, [blocks, index, setSessionAt]);
   /** Leave a part out and look at the next. */
-  const skipPart = useCallback(() => setIndex((i) => i + 1), []);
+  const skipPart = useCallback(() => {
+    setBlocks((list) => list.map((b, i) => (i === index ? { ...b, skipped: true } : b)));
+    setIndex((i) => i + 1);
+  }, [index]);
   // A lesson that follows on from one not yet done cannot be reached by skipping the one before it.
   const after = blocks[index + 1];
   const canSkip = !after || after.kind !== 'lesson' || lessonUnlocked(after.id, (id) => lessons[id]?.done === true);
   // Inside the iPad app the microphone is already open here, so a strum can carry the session on.
   const { status: hearing } = useListening(true);
 
-  const afterBlock = useCallback(() => {
+  const afterBlock = useCallback((paused?: boolean) => {
     if (closed.current) return;
     closed.current = true;
-    // A lesson closed part way is not finished. The session stays on it, so it can be picked up again or the session stopped.
+    // A lesson closed part way is not finished, unless the part set aside for today is done. The session stays on it, so it
+    // can be picked up again or the session stopped. A concert left before the bow is still to be played.
     const block = blocks[index];
     const state = useGuitar.getState();
-    const unfinished = block?.kind === 'lesson' && state.lessons[block.id]?.done !== true;
+    const unfinished = (block?.kind === 'lesson' && state.lessons[block.id]?.done !== true && paused !== true) || (block?.kind === 'concert' && state.concert !== null);
     if (!unfinished) {
       const used = (performance.now() - blockStarted.current) / 60000;
       const left = block?.kind === 'song' ? Math.floor(block.minutes - used) : 0;
       const justLearned = block?.kind === 'song' && state.songs[block.id]?.learned === true && before.current.songs[block.id]?.learned !== true;
-      const nextSong = justLearned && left >= 3 ? currentSong(state.lessons, state.songs) : null;
+      const nextSong = justLearned && left >= 3 ? currentSong(state.lessons, state.songs, state.plays, state.speeds) : null;
       if (nextSong && !blocks.some((b) => b.kind === 'song' && b.id === nextSong)) {
         const extra: Block = { kind: 'song', id: nextSong, minutes: left, title: songInfo(nextSong).title, detail: 'There is time left, so on to the next song' };
         setBlocks((list) => [...list.slice(0, index + 1), extra, ...list.slice(index + 1)]);
@@ -201,14 +270,14 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
     <div className="absolute inset-0 z-40 flex flex-col bg-os-bg os-safe-top os-safe-bottom">
       {done ? (
         <>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 px-8 text-center">
-            <div className="os-pop flex h-24 w-24 items-center justify-center rounded-full bg-os-ok text-white">
-              <Icon.Check size={54} />
-            </div>
-            <div className="os-fade-up">
-              <h2 className="font-os-serif text-[3.4rem] leading-tight">Session complete</h2>
+          <Said line="That was today. What you worked on keeps settling after you stop." />
+          <div className="flex min-h-0 flex-1 items-center justify-center gap-14 px-12 portrait:flex-col portrait:gap-9">
+            {/* Today's tile goes onto the sleeve they are printing for themselves, a day at a time. */}
+            <DaySleeve />
+            <div className="os-fade-up min-w-0 max-w-xl flex-1 portrait:w-full portrait:flex-none">
+              <h2 className="os-poster text-[4.4rem]">That was today</h2>
               {summary && summary.rows.length > 0 && (
-                <dl className="mx-auto mt-6 w-full max-w-xl divide-y divide-os-line rounded-2xl bg-os-surface px-6 text-left text-[1.3rem]">
+                <dl className="mt-6 w-full divide-y divide-os-line text-left text-[1.3rem]">
                   {summary.rows.map(([label, value]) => (
                     <div key={`${label}-${value}`} className="flex items-baseline justify-between gap-6 py-3">
                       <dt className="text-os-muted">{label}</dt>
@@ -217,8 +286,8 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
                   ))}
                 </dl>
               )}
-              <p className="mx-auto mt-5 max-w-2xl text-[1.3rem] leading-relaxed text-os-muted">
-                What you worked on keeps settling after you stop, and it will feel easier next time. {summary?.next ?? 'Come back tomorrow.'}
+              <p className="mt-5 text-[1.3rem] leading-snug text-os-muted">
+                What you worked on keeps settling after you stop. {summary?.next ?? 'Come back tomorrow.'}
               </p>
             </div>
           </div>
@@ -226,22 +295,27 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
         </>
       ) : (
         <>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 px-8 text-center">
-            <div className="os-fade-up">
-              <div className="text-[1.15rem] font-semibold uppercase tracking-widest text-os-muted">
+          <Said line={[`${index === 0 ? 'First' : 'Next'}, ${partSaid(blocks[index])}.`]} />
+          <Poster
+            songId={sleeveOf(blocks[index])}
+            className="min-h-0 flex-1"
+            art="portrait:h-[52%]"
+            top={
+              <span className="flex items-center gap-4">
                 {index === 0 ? 'First' : 'Next'}, part {index + 1} of {blocks.length}
-              </div>
-              <h2 className="mt-3 font-os-serif text-[4rem] leading-tight">{blocks[index].title}</h2>
-              <p className="os-say mt-3">
-                {blocks[index].detail.replace(/[.\s]+$/, '')}. About {blocks[index].minutes} {blocks[index].minutes === 1 ? 'minute' : 'minutes'}.
-              </p>
-            </div>
-            <div className="flex items-center gap-3" aria-hidden>
-              {blocks.map((_, i) => (
-                <span key={i} className={`h-4 rounded-full ${i < index ? 'w-4 bg-os-ok' : i === index ? 'w-12 bg-os-ink' : 'w-4 bg-os-line'}`} />
-              ))}
-            </div>
-          </div>
+                <span className="flex items-center gap-1.5" aria-hidden>
+                  {blocks.map((b, i) => (
+                    <span key={i} className={`h-3 rounded-full bg-current ${i === index ? 'w-9' : i < index && !b.skipped ? 'w-3' : 'w-3 opacity-30'}`} />
+                  ))}
+                </span>
+              </span>
+            }
+          >
+            <PosterTitle>{blocks[index].title}</PosterTitle>
+            <p className="mt-4 text-[1.5rem] font-medium leading-snug">
+              {blocks[index].detail.replace(/[.\s]+$/, '')}. About {blocks[index].minutes} {blocks[index].minutes === 1 ? 'minute' : 'minutes'}.
+            </p>
+          </Poster>
           {/* The place to rest between parts. A strum carries on, so the hands can stay where they are. */}
           <ActionBar
             extras={[{ label: 'Stop for today', onClick: onClose }]}
@@ -254,6 +328,17 @@ function SessionRunner({ blocks: planned, from = 0, opened: openedBefore = 0, on
   );
 }
 
+function NavButton({ label, icon: I, active, onClick, className }: { label: string; icon: (p: { size?: number }) => JSX.Element; active: boolean; onClick: () => void; className?: string }) {
+  return (
+    <button onClick={onClick} aria-current={active ? 'page' : undefined} className={`flex flex-1 flex-col items-center justify-center gap-1 text-[15px] font-semibold transition-colors landscape:max-h-[88px] ${active ? 'text-os-ink' : 'text-os-muted'} ${className ?? ''}`}>
+      <span className={`flex h-11 w-16 items-center justify-center rounded-full transition-colors ${active ? 'bg-os-ink text-os-bg' : ''}`}>
+        <I size={26} />
+      </span>
+      {label}
+    </button>
+  );
+}
+
 export default function App() {
   const theme = useTheme();
   const onboarded = useGuitar((s) => s.profile.onboarded);
@@ -262,8 +347,12 @@ export default function App() {
   const playAt = useGuitar((s) => s.profile.playAt);
   const today = useToday();
   const playedToday = useGuitar((s) => (s.days[today]?.seconds ?? 0) >= 60);
+  const planAsked = useGuitar((s) => s.profile.planAsked);
+  const news = useGuitar((s) => s.profile.news);
   const [view, setView] = useState<View>('today');
   const [activity, setActivity] = useState<Activity | null>(null);
+  // A song just kept in the editor, to open on the Songs screen so it is never lost from sight.
+  const [songToShow, setSongToShow] = useState<string | null>(null);
   useApplySettings();
 
   // Browsers only let sound start in answer to a deliberate action. On a touch
@@ -313,10 +402,11 @@ export default function App() {
     if (typeof window !== 'undefined' && window.location.search.includes('osdebug')) {
       // For checks on a computer: have the microphone step aside for the app's own sound, as it does on an iPad.
       if (window.location.search.includes('osaside')) listener.forceAside = true;
+      listener.slowToOpen = Number(new URLSearchParams(window.location.search).get('osslow')) || 0;
       // Development tools, loaded only when asked for in the address.
-      void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus')]).then(
-        ([robot, catalog, follow, bus]) => {
-          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, planDay };
+      void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus'), import('@/lib/guitar/audio/band'), import('@/lib/guitar/audio/speech')]).then(
+        ([robot, catalog, follow, bus, { bandBus }, voice]) => {
+          (window as unknown as { __os: unknown }).__os = { guitar, listener, store: useGuitar, robot, catalog, follow, bus, bandBus, voice, planDay, go: setActivity, view: setView, song: setSongToShow };
         },
       );
     }
@@ -343,42 +433,25 @@ export default function App() {
     <div className="os-root" data-theme={theme} data-size={textSize}>
       <div ref={behind} className="flex h-full landscape:flex-row portrait:flex-col-reverse">
         <nav
-          className="flex shrink-0 border-os-line bg-os-surface/70 landscape:w-[92px] landscape:flex-col landscape:border-r landscape:py-5 portrait:h-[76px] portrait:border-t portrait:px-2 os-safe-bottom"
+          className="flex shrink-0 bg-os-surface landscape:w-[96px] landscape:flex-col landscape:pb-4 landscape:pt-5 portrait:h-[82px] portrait:px-2 os-safe-bottom"
           aria-label="Main"
         >
-          <div className="mb-5 hidden items-center justify-center landscape:flex">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-os-ink text-os-bg">
-              <Icon.Guitar size={24} />
-            </span>
-          </div>
           {NAV.map((item) => {
-            const active = view === item.view || (item.view === 'settings' && view === 'method');
-            const I = item.icon;
-            return (
-              <button
-                key={item.view}
-                onClick={() => setView(item.view)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex flex-1 flex-col items-center justify-center gap-1 text-[13px] font-semibold transition-colors landscape:max-h-[80px] ${
-                  item.view === 'settings' ? 'landscape:mt-auto landscape:flex-none landscape:py-3' : ''
-                } ${active ? 'text-os-ink' : 'text-os-muted'}`}
-              >
-                <span className={`flex h-9 w-14 items-center justify-center rounded-full transition-colors ${active ? 'bg-os-ink/10' : ''}`}>
-                  <I size={23} />
-                </span>
-                {item.label}
-              </button>
-            );
+            const active = view === item.view || (item.view === 'you' && (view === 'settings' || view === 'method' || view === 'credits'));
+            return <NavButton key={item.view} label={item.label} icon={item.icon} active={active} onClick={() => setView(item.view)} />;
           })}
+          {/* Not a place to go but a thing to pick up, so it is there from everywhere. */}
+          <NavButton label="Tuner" icon={Icon.Tuner} active={false} onClick={() => setActivity({ kind: 'tune' })} className="landscape:mt-auto" />
         </nav>
         <main className="min-h-0 min-w-0 flex-1 os-safe-top">
           {view === 'today' && <TodayScreen onStart={setActivity} onGo={setView} />}
-          {view === 'lessons' && <LessonsScreen onStart={setActivity} />}
-          {view === 'songs' && <SongsScreen onStart={setActivity} />}
-          {view === 'practice' && <PracticeScreen onStart={setActivity} />}
-          {view === 'progress' && <ProgressScreen />}
+          {view === 'learn' && <LearnScreen onStart={setActivity} />}
+          {view === 'songs' && <SongsScreen onStart={setActivity} show={songToShow} onShown={() => setSongToShow(null)} />}
+          {view === 'jam' && <JamScreen onStart={setActivity} />}
+          {view === 'you' && <YouScreen onGo={setView} />}
           {view === 'settings' && <SettingsScreen onGo={setView} />}
           {view === 'method' && <MethodScreen onGo={setView} />}
+          {view === 'credits' && <CreditsScreen onGo={setView} />}
         </main>
       </div>
 
@@ -387,7 +460,39 @@ export default function App() {
       {activity?.kind === 'drill' && <Drill kind={activity.id} onClose={close} />}
       {activity?.kind === 'tune' && <TuneActivity onClose={close} />}
       {activity?.kind === 'session' && <SessionRunner blocks={activity.blocks} from={activity.from} opened={activity.opened} onClose={close} />}
-      {!onboarded && <Onboarding onDone={() => setView('today')} />}
+      {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
+      {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} set={activity.set} onClose={close} />}
+      {activity?.kind === 'jam' && <JamRoom key={activity.start} start={activity.start} onClose={close} />}
+      {activity?.kind === 'concert' && (activity.set ? <ConcertRoom set={activity.set} onClose={close} onPlan={() => setActivity({ kind: 'concert' })} /> : <ConcertPlan onClose={close} />)}
+      {activity?.kind === 'bring' && <BringSong onClose={close} onKept={(id) => setActivity({ kind: 'band', id })} />}
+      {activity?.kind === 'edit' && (
+        <SongEditor
+          key={activity.id ?? 'new'}
+          id={activity.id}
+          kind={activity.as}
+          onClose={(saved) => {
+            setActivity(null);
+            if (saved) {
+              setView('songs');
+              setSongToShow(saved);
+            }
+          }}
+        />
+      )}
+      {!onboarded && (
+        <Onboarding
+          // From the welcome straight into playing. The page of the day can wait until there is a day behind them.
+          onDone={() => {
+            setView('today');
+            setActivity({ kind: 'session', blocks: dayNow().blocks });
+          }}
+        />
+      )}
+      {onboarded && news !== NEWS && activity === null ? (
+        <WhatsNew onDone={() => setView('today')} />
+      ) : (
+        onboarded && planAsked === false && playedToday && activity === null && <PlanAhead onDone={() => setView('today')} />
+      )}
     </div>
   );
 }

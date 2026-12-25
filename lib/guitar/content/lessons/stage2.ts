@@ -118,6 +118,11 @@ export const STAGE2: Lesson[] = [
         music: { song: 'porch-swing' },
         display: 'chart',
       },
+      {
+        kind: 'band',
+        text: 'Now **Porch Swing** with the band. Plain strums will do today. The pattern joins them in the days ahead.',
+        music: { song: 'porch-swing' },
+      },
     ],
   },
   {
@@ -165,6 +170,11 @@ export const STAGE2: Lesson[] = [
         text: 'Play each new chord once, in your own time.',
         music: { song: 'amazing-grace' },
         display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now **Amazing Grace** with the band. The words are there if you would like to sing.',
+        music: { song: 'amazing-grace' },
       },
     ],
   },
@@ -229,6 +239,11 @@ export const STAGE2: Lesson[] = [
         text: 'Play each new chord once, in your own time.',
         music: { song: 'lantern-waltz' },
         display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now **Lantern Waltz** with the band.',
+        music: { song: 'lantern-waltz' },
       },
     ],
   },

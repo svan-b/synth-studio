@@ -51,6 +51,11 @@ export const STAGE6: Lesson[] = [
         music: { song: 'hillside' },
         display: 'chart',
       },
+      {
+        kind: 'band',
+        text: 'Now **Hillside** with the band.',
+        music: { song: 'hillside' },
+      },
     ],
   },
   {
@@ -92,6 +97,11 @@ export const STAGE6: Lesson[] = [
         text: 'Play each new chord once, in your own time, all twelve bars.',
         music: { song: 'twelve-bar-blues' },
         display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now the blues with the band. Twelve bars, from the first A7 round to the last E7.',
+        music: { song: 'twelve-bar-blues' },
       },
     ],
   },
@@ -135,14 +145,19 @@ export const STAGE6: Lesson[] = [
         title: 'Finding a song\'s chords',
         text: 'Hum the song and find its last note on the guitar. That is usually the home chord. Then try the four and five chords where the tune seems to move away, and listen for which one fits. It is slow at first, and it is one of the most rewarding things a guitar can do.',
       },
+      {
+        kind: 'band',
+        text: 'One, four and five at work. **Michael, Row the Boat** is in G, so listen for D7 leaning, and for G when it comes home.',
+        music: { song: 'michael-row' },
+      },
     ],
   },
   {
     id: 'your-song',
     stage: 6,
     title: 'A song of your own',
-    summary: 'Pick four chords, a pattern, and make something up.',
-    minutes: 8,
+    summary: 'Pick four chords, a pattern, and a band to try them on.',
+    minutes: 10,
     steps: [
       {
         kind: 'say',
@@ -159,9 +174,54 @@ export const STAGE6: Lesson[] = [
         tempoPct: 90,
       },
       {
+        kind: 'jam',
+        text: 'Now yours. Go round three or four chords of your own, an even count on each. Once a band has heard them twice, it joins in.',
+        after: 'That was a song beginning. Hum something over it tomorrow, and it may have words by the weekend.',
+      },
+    ],
+  },
+  {
+    id: 'play-for-someone',
+    stage: 6,
+    title: 'Play for somebody',
+    summary: 'Three songs are a concert, and you have three songs.',
+    minutes: 10,
+    steps: [
+      {
         kind: 'say',
-        title: 'Keep going',
-        text: 'You have come all the way through the course. From here, the best teacher is the music you love. Keep your songs in your fingers, add new ones, and play for the people around you.',
+        title: 'Three songs are a concert',
+        text: 'Open with one you could play **half asleep**, because your hands will be cold. Put a slow one in the **middle**. End on the one that **everybody knows**.\n\nTen minutes is plenty. Leave them wanting a fourth.',
+      },
+      {
+        kind: 'say',
+        title: 'When it goes wrong',
+        text: 'It will, a little, as it does for everyone who has ever stood on a stage. Nobody hears a **wrong chord** that comes in time. What people do notice is the music **stopping**.\n\nSo keep the hand going, leave the slip where it fell, and catch the next chord. And do not make a face. It is the face that gives it away.',
+      },
+      {
+        kind: 'band',
+        text: 'Try it now, as if somebody were sitting right there. Whatever happens, do not stop.',
+        music: { song: 'hillside' },
+      },
+      {
+        kind: 'check',
+        title: 'The last five minutes',
+        text: 'Nerves are only your body getting ready. Give it something to do.',
+        items: [
+          'Tune, and then tune once more. A cold room moves the strings.',
+          'Look at the first chord of the first song, and hold it without strumming.',
+          'Breathe out slowly, twice, longer than you breathe in.',
+          'Say the name of the song out loud. Then count yourself in.',
+        ],
+      },
+      {
+        kind: 'concert',
+        text: 'Now choose three songs, an evening, and somebody to hear them. One person at the kitchen table is an audience.',
+        after: 'It has a date now. From here on your sessions rehearse it, and the day before has nothing new in it.',
+      },
+      {
+        kind: 'say',
+        title: 'Four roads from here',
+        text: 'You have finished the course that every player starts with. You can keep time, change chords, play a tune and pick one out. That is a guitarist.\n\nFrom here there are **four roads**, and you can take them in any order. One is the sound of the records you grew up with. One is taking a solo. One is a guitar on its own, with nobody else in the room. And one goes up the neck.',
       },
     ],
   },

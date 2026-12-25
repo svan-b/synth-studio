@@ -30,7 +30,24 @@ Set the iPad on a stand or a table in front of you, about an arm's length away, 
 
 An iPad keeps two volumes, one for ordinary sound and one for when an app is listening through the microphone. The app's examples play at the ordinary volume, with the microphone set aside. The click you play along with sounds while the app is listening, so it follows the other one. That is why the sound check plays both, and why the click is best turned up while it is clicking. Settings in the app has the same check.
 
-Your hands can stay on the guitar. The welcome screens ask which text size you can read from your chair. After a step that goes well the app moves on by itself, and where it waits to begin, one strum begins it. Everything else is in one bar along the bottom of the screen, with the next thing to do as the largest button. A Bluetooth page turning pedal works too: forward for the next thing, back for again. Settings has the text size, and a choice to have the instructions read aloud.
+The app can write out the chords of a song from a recording. Put the recording in the Files app (on the iPad, or in iCloud Drive), then in the app choose Bring a song, on Today or on the Songs page, and Open it from a file. Or choose Play it in the room, put the record on and let the app listen. Songs bought or streamed inside Apple's Music app cannot be opened as files, so for those let it listen. A file of songs written out by hand can be loaded too, from Add a song of your own. All of it is kept on this iPad only.
+
+Your hands can stay on the guitar. The welcome screens ask which text size you can read from your chair. After a step that goes well the app moves on by itself, and where it waits to begin, one strum begins it. Everything else is in one bar along the bottom of the screen, with the next thing to do as the largest button. A Bluetooth page turning pedal works too: forward for the next thing, back for again. A voice reads out what to do and how it went, and the speaker at the top of a lesson turns it on or off. Settings has the text size.
+
+## Fifteen minutes with a real guitar
+
+Version 2.0 was tried out in a browser that behaves as an iPad does, with a robot playing the guitar. It has not been on a real iPad yet. Go through these before it goes to anyone, and most of all to Apple.
+
+1. **Open it over the version you have.** Lessons, songs, recordings and the days you played should all still be on the You page.
+2. **Start a lesson with the voice on.** It should be as loud as a person in the room. When it stops, the orange microphone dot comes back within about half a second, and your next strum is heard.
+3. **Play a song through in time.** At the end the marks on the bars stay while the voice tells you how it went, and the next run waits for you.
+4. **Start a Jam.** Strum the same three or four chords round twice at an even speed. A stick click, then the drums, then everybody. They should come in with you. If they come in beside the beat, note by how much, since that is set in one place (`HEARD_LATE` in `components/guitar/JamRoom.tsx`).
+5. **Play a record in the room**, with a singer and drums on it, and see how many of its chords come out right. Then keep it, and play along with the record.
+6. **Open a song from the Files app** the same way.
+7. **Play with the band at full volume.** The drums and the bass should be clear beside your guitar, and nothing should crackle.
+8. **Send yourself the poster** of a concert, and a backup from Settings. Both should bring up the share sheet.
+9. **Lock the iPad in the middle of a song**, wait a minute and unlock it. The song waits for you, and it still hears you.
+10. **With Bluetooth hearing aids or a speaker**, if anyone who will use it has them, play two songs in time. After the second, the app should say that it was hearing you late and has put that right.
 
 ## How it is put together
 

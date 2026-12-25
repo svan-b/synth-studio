@@ -7,7 +7,7 @@ import { listener, type PitchEvent } from '@/lib/guitar/input/listen';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { OPEN_MIDI, STRINGS, STRING_LETTER, STRING_NAME, type StringNo } from '@/lib/guitar/music/theory';
 import { IN_TUNE, TuningSession, type TunerReading } from '@/lib/guitar/tuning/follow';
-import { useListening } from './hooks';
+import { micTrouble, useListening } from './hooks';
 import { Button, Icon } from './ui';
 
 /** How long with no note before the tuner says what may be wrong, in milliseconds. */
@@ -226,14 +226,10 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
     return (
       <div className="flex flex-col items-center gap-4 rounded-3xl bg-os-surface p-8 text-center">
         <Icon.Tuner size={40} />
-        <p className="max-w-md text-[1.15rem] text-os-muted">
-          {status.state === 'denied'
-            ? "The microphone is switched off for this app. Turn it on in the iPad's Settings, under Privacy and Security, Microphone."
-            : 'The tuner listens to each string through the microphone.'}
-        </p>
+        <p className="max-w-md text-[1.15rem] text-os-muted">{micTrouble(status) ?? 'The tuner listens to each string through the microphone.'}</p>
         {status.state !== 'denied' && (
           <Button size="lg" onClick={start} icon={<Icon.Mic size={20} />}>
-            Start listening
+            {status.state === 'error' ? 'Try again' : 'Start listening'}
           </Button>
         )}
       </div>
@@ -245,7 +241,7 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
     <div className={`grid items-center justify-items-center gap-x-10 ${compact ? 'gap-y-3' : 'gap-y-4'} landscape:grid-cols-2`}>
       <div className="flex flex-col items-center gap-2">
         <div className="flex items-baseline gap-4">
-          <span className="font-os-serif text-[6rem] font-semibold leading-none">{STRING_LETTER[shown].toUpperCase()}</span>
+          <span className="os-title text-[6rem] font-semibold leading-none">{STRING_LETTER[shown].toUpperCase()}</span>
           <span className="text-[1.4rem] text-os-muted">
             string {shown}
             {off !== null && (
@@ -264,7 +260,7 @@ export default function Tuner({ onDone, compact = false, bar = false }: { onDone
       <div className="flex flex-col items-center gap-4">
         <div className="flex min-h-[6.5rem] flex-col items-center text-center">
           {off !== null && (
-            <div className={`flex items-center gap-3 font-os-serif text-[2.8rem] font-semibold leading-none ${Math.abs(off) <= IN_TUNE ? 'text-os-ok-ink' : 'text-os-ink'}`}>
+            <div className={`flex items-center gap-3 os-title text-[2.8rem] font-semibold leading-none ${Math.abs(off) <= IN_TUNE ? 'text-os-ok-ink' : 'text-os-ink'}`}>
               {Math.abs(off) <= IN_TUNE ? (
                 'In tune'
               ) : off < 0 ? (

@@ -7,7 +7,7 @@
  */
 
 import { shapeNoteOn } from '../music/chords';
-import type { Score, Step } from '../music/score';
+import type { Score, Step, StrumEvent } from '../music/score';
 import { measureBeats, pulseBeats, type TimeSig } from '../music/theory';
 import { guitar } from './engine';
 
@@ -148,14 +148,21 @@ export function playStep(step: Step, when: number, secondsPerBeat: number, veloc
     // Strums on the beat are a little firmer than those between.
     const onBeat = Math.abs(ev.start - Math.round(ev.start)) < 1e-6;
     const v = velocity * (ev.dir === 'up' ? 0.85 : onBeat ? 1 : 0.92);
-    const notes = ev.strings.map((string) => ({ string, midi: shapeNoteOn(ev.shape, string) as number }));
+    const notes = ev.strings.map((string) => ({ string, midi: (shapeNoteOn(ev.shape, string) as number) + (ev.capo ?? 0) }));
     return guitar.strum(notes, when, { dir: ev.dir, velocity: v, spread: secondsPerBeat < 0.45 ? 0.009 : 0.012 });
   }
   let ends = when;
   for (const n of step.notes) {
-    ends = Math.max(ends, guitar.pluck(n.midi, when, { velocity, string: n.place.string }));
+    // A finger coming down on a string gives about two thirds of what a pluck does.
+    ends = Math.max(ends, guitar.pluck(n.midi, when, { velocity: n.slur ? velocity * 0.72 : velocity, string: n.place.string, joined: n.slur !== undefined }));
   }
   return ends;
+}
+
+/** A strum with the strings stopped. */
+export function playChuck(ev: StrumEvent, when: number, velocity = 0.75): number {
+  const notes = ev.strings.map((string) => ({ string, midi: (shapeNoteOn(ev.shape, string) as number) + (ev.capo ?? 0) }));
+  return guitar.strum(notes, when, { dir: ev.dir, velocity, spread: 0.004, stopped: true });
 }
 
 export interface PlaybackOptions {
@@ -166,11 +173,13 @@ export interface PlaybackOptions {
 
 /** Events that play a whole score, for a Transport. */
 export function scoreEvents(score: Score, secondsPerBeat: number, opts: PlaybackOptions = {}): TimedEvent[] {
-  return score.steps.map((step) => ({
+  const events: TimedEvent[] = score.steps.map((step) => ({
     beat: step.start,
     run: (when: number) => {
       playStep(step, when, secondsPerBeat, opts.velocity ?? 0.75);
       opts.onStep?.(step.index, when);
     },
   }));
+  for (const c of score.chucks ?? []) events.push({ beat: c.start, run: (when: number) => void playChuck(c, when, opts.velocity ?? 0.75) });
+  return events;
 }

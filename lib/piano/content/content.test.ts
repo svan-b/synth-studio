@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allLessons, allPieces, allStages, getLesson, lessonOrder, lessonUnlocked, nextLesson, pieceInfo, pieceScore, resolveMusic } from './catalog';
+import { allLessons, allPieces, allStages, bookEntries, bookPieces, getLesson, lessonOrder, lessonUnlocked, nextLesson, pieceInfo, pieceScore, resolveMusic } from './catalog';
 import type { Music, Step } from './types';
 
 function musicOf(step: Step): Music[] {
@@ -23,7 +23,8 @@ describe('pieces', () => {
       seen.add(p.id);
       const score = pieceScore(p.id);
       for (const n of score.notes) {
-        expect(n.midi, `${p.id} note out of range`).toBeGreaterThanOrEqual(33);
+        // The songbook reaches lower, for the bass octaves of the famous pieces. The very bottom key is a button.
+        expect(n.midi, `${p.id} note out of range`).toBeGreaterThanOrEqual(p.shelf ? 28 : 33);
         expect(n.midi, `${p.id} note out of range`).toBeLessThanOrEqual(96);
         if (n.finger !== undefined) expect(n.finger).toBeGreaterThanOrEqual(1);
       }
@@ -139,5 +140,26 @@ describe('lessons', () => {
     expect(lessonUnlocked(order[1], isDone)).toBe(true);
     expect(nextLesson(isDone)?.id).toBe(order[1]);
     expect(getLesson(order[0]).title.length).toBeGreaterThan(3);
+  });
+});
+
+describe('the songbook', () => {
+  it('gathers every songbook piece into exactly one entry', () => {
+    const parts = bookEntries().flatMap((e) => e.parts);
+    for (const p of bookPieces()) expect(parts.filter((id) => id === p.id), p.id).toHaveLength(1);
+    const ids = bookEntries().map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('leans only on lessons that exist, and gives every piece a shelf and a blurb', () => {
+    const lessons = new Set(allLessons().map((l) => l.id));
+    for (const p of bookPieces()) {
+      for (const id of p.needs ?? []) expect(lessons.has(id), `${p.id} needs ${id}`).toBe(true);
+      expect(p.shelf, p.id).toBeTruthy();
+    }
+    for (const e of bookEntries()) {
+      expect(e.blurb, e.id).toBeTruthy();
+      expect(e.blurb.includes('—'), e.id).toBe(false);
+    }
   });
 });

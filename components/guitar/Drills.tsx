@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playScore } from '@/lib/guitar/audio/instrument';
+import { whenQuiet } from '@/lib/guitar/audio/speech';
 import { allLessons, changeScore, chordsKnown, songScore } from '@/lib/guitar/content/catalog';
 import { Follower, notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
+import type { ListenStatus } from '@/lib/guitar/input/listen';
 import { DRILL_LABEL, dueChords, introducedSongs, type DrillKind } from '@/lib/guitar/learn/planner';
 import { outcomeFromAnswer } from '@/lib/guitar/learn/srs';
 import { pairKey, useGuitar } from '@/lib/guitar/learn/store';
@@ -14,10 +16,11 @@ import { OPEN_MIDI, STRING_NAME, noteName, type StringNo } from '@/lib/guitar/mu
 import { mulberry32, pick, shuffle } from '@/lib/guitar/util/emitter';
 import { ChordDiagram } from './ChordDiagram';
 import { PatternView } from './Figures';
-import { useKnownChords, useListening, usePracticeTimer, useWakeLock } from './hooks';
+import { HandChanges } from './Hand';
+import { micTrouble, useHears, useKnownChords, useListening, usePracticeTimer, useShapes, useWakeLock, weighRun } from './hooks';
 import PlaySurface from './PlaySurface';
-import { ActionBar, StageMessage } from './Stage';
-import { Button, Icon, IconButton, Pill } from './ui';
+import { ActionBar, Said, StageMessage, VoiceButton } from './Stage';
+import { Button, Icon, IconButton, Pill, Scroll } from './ui';
 
 function Frame({ title, onClose, children, right }: { title: string; onClose: () => void; children: React.ReactNode; right?: React.ReactNode }) {
   return (
@@ -26,7 +29,8 @@ function Frame({ title, onClose, children, right }: { title: string; onClose: ()
         <IconButton label="Close" onClick={onClose} className="h-14 w-14">
           <Icon.Close size={26} />
         </IconButton>
-        <div className="min-w-0 flex-1 truncate font-os-serif text-[1.5rem]">{title}</div>
+        <div className="min-w-0 flex-1 truncate os-title text-[1.5rem]">{title}</div>
+        <VoiceButton />
         {right}
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
@@ -34,15 +38,15 @@ function Frame({ title, onClose, children, right }: { title: string; onClose: ()
   );
 }
 
-function MicNeeded({ start, denied }: { start: () => void; denied: boolean }) {
+function MicNeeded({ start, status }: { start: () => void; status: ListenStatus }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
       <p className="os-say max-w-xl">
-        {denied ? "The microphone is switched off for this app. Turn it on in the iPad's Settings, under Privacy and Security, Microphone." : 'The app listens to your guitar through the microphone.'}
+        {micTrouble(status) ?? 'The app listens to your guitar through the microphone.'}
       </p>
-      {!denied && (
+      {status.state !== 'denied' && (
         <Button size="xl" onClick={start} icon={<Icon.Mic size={24} />}>
-          Start listening
+          {status.state === 'error' ? 'Try again' : 'Start listening'}
         </Button>
       )}
     </div>
@@ -65,13 +69,18 @@ export function changePairs(lessons: Record<string, { done: boolean }>, songs: R
   return out;
 }
 
+const NONE_CLEAN = 'No clean changes were heard. Take each one as slowly as you like, and let every string ring before you move on.';
+const MINUTE = 'Change between the two chords for a minute, one strum each. Only clean changes count. Fast comes from relaxed, so do not rush.';
+
 function ChangesDrill({ onClose }: { onClose: () => void }) {
   const lessons = useGuitar((s) => s.lessons);
   const songs = useGuitar((s) => s.songs);
   const records = useGuitar((s) => s.changes);
   const recordChanges = useGuitar((s) => s.recordChanges);
   const recordDrill = useGuitar((s) => s.recordDrill);
-  const pairs = useMemo(() => changePairs(lessons, songs), [lessons, songs]);
+  const shapes = useShapes();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pairs = useMemo(() => changePairs(lessons, songs), [lessons, songs, shapes]);
   // The pair never tried, or the slowest one, comes first.
   const suggested = useMemo(() => pairs.slice().sort((a, b) => (records[pairKey(...a)]?.best ?? -1) - (records[pairKey(...b)]?.best ?? -1))[0] ?? (['Em', 'E'] as [string, string]), [pairs, records]);
   const [pair, setPair] = useState<[string, string]>(suggested);
@@ -130,9 +139,13 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (phase !== 'done') return;
-    const r = recordChanges(pair[0], pair[1], count);
     recordDrill('changes', count > 0);
-    setOutcome({ count, ...r });
+    if (count === 0) {
+      // No score, and nothing to beat. It may be that nobody played.
+      setOutcome({ count, best: false, before: 0 });
+      return;
+    }
+    setOutcome({ count, ...recordChanges(pair[0], pair[1], count) });
     instrument.chime();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -151,67 +164,71 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
   return (
     <Frame title="One minute changes" onClose={onClose}>
       {ask ? (
-        <MicNeeded start={start} denied={status.state === 'denied'} />
+        <MicNeeded start={start} status={status} />
       ) : (
         <>
-          <div className="os-scroll flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 pb-2 text-center">
+          <Scroll className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 pb-2 text-center">
             {phase === 'ready' && (
-              <>
-                <p className="os-say max-w-2xl">Change between the two chords for a minute, one strum each. Only clean changes count. Fast comes from relaxed, so do not rush.</p>
-                <div className="flex items-end gap-10">
-                  {pair.map((c) => (
-                    <div key={c} className="flex flex-col items-center">
-                      <div className="font-os-serif text-[3.6rem] font-semibold leading-none">{c}</div>
-                      <ChordDiagram chord={c} width={210} name={false} />
-                    </div>
-                  ))}
+              <div className="grid w-full max-w-6xl items-center gap-x-10 gap-y-7 landscape:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)]">
+                <Said line={MINUTE} />
+                <div className="flex flex-col items-center gap-5 landscape:items-start landscape:text-left">
+                  <p className="os-say">{MINUTE}</p>
+                  <div className="flex flex-wrap justify-center gap-2.5 landscape:justify-start">
+                    {pairs.slice(0, 8).map((p) => (
+                      <button
+                        key={pairKey(...p)}
+                        onClick={() => setPair(p)}
+                        className={`h-14 rounded-full px-5 text-[1.15rem] font-semibold ${pairKey(...p) === pairKey(...pair) ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}
+                      >
+                        {p[0]} and {p[1]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-[1.35rem] text-os-muted">{rec ? `Your best is ${rec.best} changes.` : 'Your first try at this pair.'}</div>
                 </div>
-                <div className="text-[1.35rem] text-os-muted">{rec ? `Your best is ${rec.best} changes.` : 'Your first try at this pair.'}</div>
-                <div className="flex flex-wrap justify-center gap-2.5">
-                  {pairs.slice(0, 8).map((p) => (
-                    <button
-                      key={pairKey(...p)}
-                      onClick={() => setPair(p)}
-                      className={`h-14 rounded-full px-5 text-[1.15rem] font-semibold ${pairKey(...p) === pairKey(...pair) ? 'bg-os-ink text-os-bg' : 'bg-os-raised text-os-ink'}`}
-                    >
-                      {p[0]} and {p[1]}
-                    </button>
-                  ))}
-                </div>
-              </>
+                <HandChanges key={pairKey(...pair)} chords={pair} />
+              </div>
             )}
             {phase === 'going' && (
               <>
                 <div className="flex items-end gap-14">
                   <div>
-                    <div className="font-os-serif text-[7rem] font-semibold leading-none tabular-nums">{count}</div>
+                    <div className="os-title text-[7rem] font-semibold leading-none tabular-nums">{count}</div>
                     <div className="text-[1.35rem] text-os-muted">clean changes</div>
                   </div>
                   <div>
-                    <div className={`font-os-serif text-[4.2rem] font-semibold leading-none tabular-nums ${left <= 10 ? 'text-os-hint-ink' : 'text-os-muted'}`}>{left}</div>
+                    <div className={`os-title text-[4.2rem] font-semibold leading-none tabular-nums ${left <= 10 ? 'text-os-hint-ink' : 'text-os-muted'}`}>{left}</div>
                     <div className="text-[1.35rem] text-os-muted">seconds left</div>
                   </div>
                 </div>
                 <div className="flex items-end gap-10">
                   {pair.map((c) => (
                     <div key={c} className={`flex flex-col items-center rounded-[2rem] px-4 pb-2 pt-1 transition-all ${c === now ? 'bg-os-accent/10 ring-4 ring-os-accent' : 'opacity-45'}`}>
-                      <div className={`font-os-serif font-semibold leading-none ${c === now ? 'text-[4.5rem]' : 'text-[3rem]'}`}>{c}</div>
+                      <div className={`os-title leading-none ${c === now ? 'text-[4.5rem]' : 'text-[3rem]'}`}>{c}</div>
                       <ChordDiagram chord={c} width={c === now ? 230 : 170} name={false} />
                     </div>
                   ))}
                 </div>
               </>
             )}
-            {phase === 'done' && outcome && (
+            {phase === 'done' && outcome?.count === 0 && (
               <>
-                <div className="os-pop font-os-serif text-[7rem] font-semibold leading-none tabular-nums">{outcome.count}</div>
+                <Said line={['Not this time', NONE_CLEAN]} />
+                <h2 className="os-title text-[3.2rem] leading-tight">Not this time</h2>
+                <p className="os-say max-w-xl">{NONE_CLEAN}</p>
+              </>
+            )}
+            {phase === 'done' && outcome && outcome.count > 0 && (
+              <>
+                <Said line={[`${outcome.count} changes.`, outcome.best ? 'A new best.' : outcome.before > 0 ? null : 'Your first score. Beat it another day.']} />
+                <div className="os-pop os-title text-[7rem] font-semibold leading-none tabular-nums">{outcome.count}</div>
                 <div className="text-[1.6rem] font-medium">
                   {outcome.best ? `A new best, up from ${outcome.before}!` : outcome.before > 0 ? `Your best is ${Math.max(outcome.before, outcome.count)}.` : 'Your first score. Beat it another day.'}
                 </div>
-                <p className="max-w-xl text-[1.3rem] text-os-muted">Numbers like this climb quickly over a few days of short tries. The Progress page keeps them all.</p>
+                <p className="max-w-xl text-[1.3rem] text-os-muted">Numbers like this climb quickly over a few days of short tries. They are all kept under You.</p>
               </>
             )}
-          </div>
+          </Scroll>
           {phase === 'ready' && (
             <ActionBar
               primary={{
@@ -291,6 +308,7 @@ const RHYTHMS: Array<{
 
 /** Runs of the strumming exercise in one sitting. With the count in, that is about three minutes. */
 const RHYTHM_RUNS = 5;
+const STRUMMED = 'A few minutes with the click, most days, is what makes a strumming hand steady. It keeps settling after you stop.';
 
 function RhythmDrill({ onClose }: { onClose: () => void }) {
   const drill = useGuitar((s) => s.drills.rhythm);
@@ -343,14 +361,15 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
   );
   useWakeLock(true);
   const onDone = useCallback(
-    (result: FollowResult | null) => {
-      if (!result) return;
+    (raw: FollowResult | null) => {
+      if (!raw) return;
       // A run nobody played is not a miss. It waits to be started again.
-      if (notAttempted(result)) {
+      if (notAttempted(raw)) {
         setNote(null);
         setRun((x) => x + 1);
         return;
       }
+      const { result, found: delay } = weighRun(raw);
       const ok = result.accuracy >= 0.85 && result.onTime >= 0.7 && result.extraStrikes <= 2;
       const played = runs + 1;
       setRuns(played);
@@ -367,7 +386,7 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
         } else
           setNote({
             ok: true,
-            text: `${Math.round(result.onTime * 100)} percent on the beat. Once more like that.`,
+            text: delay ? `Steady. ${delay.words}` : `${result.onTime >= 0.9 ? 'Nearly all of it' : 'Most of it'} on the beat. Once more like that.`,
           });
       } else {
         setStreak(0);
@@ -389,19 +408,24 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
       clearTimer();
       timer.current = setTimeout(() => {
         timer.current = null;
-        if (earned) setLevel(level + 1);
+        if (earned) {
+          setLevel(level + 1);
+          // The new pattern has something of its own to say.
+          setNote(null);
+        }
         if (played >= RHYTHM_RUNS) setFinished(true);
         else setRun((x) => x + 1);
-      }, 2600);
+      }, delay ? 5500 : 2600);
     },
     [drill?.level, level, recordDrill, runs, streak],
   );
   if (finished)
     return (
       <Frame title="Strumming" onClose={onClose}>
+        <Said line={['That is the strumming for today.', STRUMMED]} />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
-          <h2 className="os-fade-up font-os-serif text-[3.2rem] leading-tight">That is the strumming for today</h2>
-          <p className="os-say os-fade-up max-w-2xl">A few minutes with the click, most days, is what makes a strumming hand steady. It keeps settling after you stop.</p>
+          <h2 className="os-fade-up os-title text-[3.2rem] leading-tight">That is the strumming for today</h2>
+          <p className="os-say os-fade-up max-w-2xl">{STRUMMED}</p>
         </div>
         <ActionBar
           again={{
@@ -443,6 +467,8 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
 
 // ------------------------------------------------------------------ chord check
 
+const RIGHT = ['Quick and clean.', 'Right.', 'Got it.'];
+
 function RecallDrill({ onClose }: { onClose: () => void }) {
   const cards = useGuitar((s) => s.cards);
   const lessons = useGuitar((s) => s.lessons);
@@ -465,6 +491,7 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const { status, start, ask } = useListening(true);
+  const hears = useHears(status);
   const t0 = useRef(performance.now());
   // Looking at the picture before playing is help, and the chord comes back sooner for it.
   const peeked = useRef(false);
@@ -472,7 +499,7 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
   const chord = queue[i];
   const score = useMemo(() => (chord ? parseScore({ line: `[${chord}]w`, tempo: 60 }) : null), [chord]);
   useEffect(() => {
-    if (!score || status.state !== 'listening') return;
+    if (!score || !hears) return;
     setShown(false);
     setNote(null);
     t0.current = performance.now();
@@ -520,13 +547,20 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
         );
       }
     });
-    f.start();
+    // The time to remember is counted from when the words have been read out.
+    let gone = false;
+    void whenQuiet().then(() => {
+      if (gone) return;
+      t0.current = performance.now();
+      f.start();
+    });
     return () => {
+      gone = true;
       off();
       f.stop();
       if (after) clearTimeout(after);
     };
-  }, [chord, i, known, queue.length, recordDrill, reviewCard, score, status.state]);
+  }, [chord, hears, i, known, queue.length, recordDrill, reviewCard, score]);
   // Leave this chord for now. Nothing is said of how well it is known, so it comes up again as it would have.
   const skipChord = () => {
     if (i + 1 >= queue.length) setDone(true);
@@ -545,14 +579,14 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
       }
     >
       {ask ? (
-        <MicNeeded start={start} denied={status.state === 'denied'} />
+        <MicNeeded start={start} status={status} />
       ) : done || !chord ? (
         <>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
             <div className="os-pop flex h-20 w-20 items-center justify-center rounded-full bg-os-ok text-white">
               <Icon.Check size={44} />
             </div>
-            <h2 className="font-os-serif text-[3.2rem]">{chord ? 'All checked' : 'Nothing to check yet'}</h2>
+            <h2 className="os-title text-[3.2rem]">{chord ? 'All checked' : 'Nothing to check yet'}</h2>
             <p className="os-say max-w-xl">Each chord comes back on a schedule that stretches as you get it right.</p>
           </div>
           <ActionBar primary={{ label: 'Done', onClick: onClose, auto: 8 }} />
@@ -561,10 +595,12 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
         <>
           <StageMessage
             text={note ?? 'Play this chord, from its name alone. Strum when your fingers are in place.'}
-            tone={note ? (note === 'Quick and clean.' || note === 'Right.' || note === 'Got it.' ? 'ok' : 'hint') : undefined}
+            // The chime has told of a right one, and the next chord is on its way.
+            say={note && RIGHT.includes(note) ? null : undefined}
+            tone={note ? (RIGHT.includes(note) ? 'ok' : 'hint') : undefined}
           />
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-            <div className="font-os-serif text-[8rem] font-semibold leading-none">{chord}</div>
+            <div className="os-title text-[8rem] font-semibold leading-none">{chord}</div>
             {sayChord(chord) !== chord && <div className="text-[1.6rem] text-os-muted">{sayChord(chord)}</div>}
             {shown && <ChordDiagram chord={chord} width={240} name={false} />}
           </div>
@@ -593,6 +629,8 @@ function RecallDrill({ onClose }: { onClose: () => void }) {
 
 // ------------------------------------------------------------------ ear
 
+const EAR_GROWS = 'Your ear grows with every session, the same way your fingers do.';
+
 type EarQ = { kind: 'string'; string: StringNo } | { kind: 'colour'; chord: string };
 
 function EarDrill({ onClose }: { onClose: () => void }) {
@@ -602,7 +640,8 @@ function EarDrill({ onClose }: { onClose: () => void }) {
   const questions = useMemo<EarQ[]>(() => {
     const rnd = mulberry32(Date.now() % 100000);
     const out: EarQ[] = [];
-    const colours = known.filter((c) => chordColour(c) !== 'other');
+    // Plain chords only. F major seven has the whole of A minor in it, so major or minor would be no fair question.
+    const colours = known.filter((c) => /^[A-G][#b]?m?$/.test(c));
     const minor = lessons['a-minor']?.done === true && colours.some((c) => chordColour(c) === 'minor');
     for (let k = 0; k < 6; k++) {
       if (minor && k % 2 === 1) out.push({ kind: 'colour', chord: pick(colours, rnd) });
@@ -627,18 +666,30 @@ function EarDrill({ onClose }: { onClose: () => void }) {
   const after = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hear = useCallback(() => {
     if (!q) return;
-    void guitar.unlock().then(() => {
-      if (q.kind === 'string') instrument.reference(OPEN_MIDI[q.string], q.string, 2);
-      else playScore(parseScore({ line: `[${q.chord}]w`, tempo: 60 }), {});
-    });
+    if (q.kind === 'string') instrument.reference(OPEN_MIDI[q.string], q.string, 2);
+    else playScore(parseScore({ line: `[${q.chord}]w`, tempo: 60 }), {});
     setPhase('answer');
   }, [q]);
 
   useEffect(() => {
     setAnswered(null);
     setPhase('hear');
-    const t = setTimeout(hear, 600);
-    return () => clearTimeout(t);
+    let gone = false;
+    // The question first, then the sound.
+    const t = setTimeout(
+      () =>
+        void guitar
+          .unlock()
+          .then(() => whenQuiet())
+          .then(() => {
+            if (!gone) hear();
+          }),
+      600,
+    );
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
   }, [i, hear, listenRun]);
 
   const next = useCallback(
@@ -691,20 +742,21 @@ function EarDrill({ onClose }: { onClose: () => void }) {
       {finished ? (
         <>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
-            <h2 className="font-os-serif text-[4rem]">
+            <h2 className="os-title text-[4rem]">
               {right} of {questions.length}
             </h2>
-            <p className="os-say max-w-xl">Your ear grows with every session, the same way your fingers do.</p>
+            <Said line={EAR_GROWS} />
+            <p className="os-say max-w-xl">{EAR_GROWS}</p>
           </div>
           <ActionBar primary={{ label: 'Done', onClick: onClose, auto: 8 }} />
         </>
       ) : q.kind === 'string' ? (
         ask ? (
-          <MicNeeded start={start} denied={status.state === 'denied'} />
+          <MicNeeded start={start} status={status} />
         ) : (
           <div className="flex h-full min-h-0 flex-col">
             <StageMessage
-              text={answered === null ? 'Which open string was that? Play it back.' : answered ? `Yes, the ${STRING_NAME[q.string]} string.` : `It was the ${STRING_NAME[q.string]} string.`}
+              text={answered === null ? 'Listen. Which open string is this? Play it back.' : answered ? `Yes, the ${STRING_NAME[q.string]} string.` : `It was the ${STRING_NAME[q.string]} string.`}
               tone={answered === null ? undefined : answered ? 'ok' : 'hint'}
             />
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
@@ -729,7 +781,8 @@ function EarDrill({ onClose }: { onClose: () => void }) {
             </div>
             <ActionBar
               extras={[
-                {
+                // Once it is answered, the next one is on its way.
+                answered === null && {
                   label: 'Hear it',
                   onClick: () => setListenRun((x) => x + 1),
                   icon: <Icon.Ear size={20} />,
@@ -742,7 +795,7 @@ function EarDrill({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="flex h-full min-h-0 flex-col">
           <StageMessage
-            text={answered === null ? 'Major or minor?' : `${answered ? 'Right. It was ' : 'It was '}${sayChord(q.chord)}, ${chordColour(q.chord)}.`}
+            text={answered === null ? 'Listen. Major or minor?' : `${answered ? 'Right. It was ' : 'It was '}${sayChord(q.chord)}${chordColour(q.chord) === 'minor' ? '' : ', major'}.`}
             tone={answered === null ? undefined : answered ? 'ok' : 'hint'}
           />
           <div className="flex min-h-0 flex-1 items-center justify-center gap-6 px-8">
@@ -760,7 +813,7 @@ function EarDrill({ onClose }: { onClose: () => void }) {
           </div>
           <ActionBar
             extras={[
-              {
+              answered === null && {
                 label: 'Hear it',
                 onClick: () => setListenRun((x) => x + 1),
                 icon: <Icon.Ear size={20} />,

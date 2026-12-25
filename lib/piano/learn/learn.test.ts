@@ -16,7 +16,7 @@ import {
 } from './coach';
 import { isDue, newCard, outcomeFromAccuracy, outcomeFromAnswer, review } from './srs';
 import { milestones } from './milestones';
-import { streak } from './store';
+import { daysThisWeek, streak } from './store';
 import type { FlowResult, MeasureStat, NoteOutcome } from '../engine/flow';
 
 const info: PieceInfo = { id: 'p', title: 'P', hands: ['R', 'L'], sections: [[0, 3], [4, 7]], measures: 8 };
@@ -1442,3 +1442,53 @@ describe('sweep: what the logic review found', () => {
 
 import { dueReadingCards as dueReadingCardsFor } from './planner';
 import type { StoredCard } from './srs';
+
+import { currentSong, songChoices } from './planner';
+
+describe('the songbook', () => {
+  const now = new Date('2026-03-10T09:00:00');
+  const upTo = (last: string) => {
+    const order = lessonOrder();
+    return Object.fromEntries(order.slice(0, order.indexOf(last) + 1).map((id) => [id, { done: true, doneOn: '2026-03-01', step: 0 }]));
+  };
+  const learned = (id: string) => ({ ...newPieceState(pieceInfo(id)), learned: true });
+
+  it('keeps the part chosen, then moves on to the next part and the whole by itself', () => {
+    expect(currentSong(undefined, {})).toBeNull();
+    expect(currentSong('none', {})).toBeNull();
+    expect(currentSong('no-such-piece', {})).toBeNull();
+    expect(currentSong('moonlight-1', {})).toBe('moonlight-1');
+    expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1') })).toBe('moonlight-2');
+    expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1'), 'moonlight-2': learned('moonlight-2') })).toBe('moonlight');
+    expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1'), 'moonlight-2': learned('moonlight-2'), moonlight: learned('moonlight') })).toBeNull();
+  });
+
+  it('offers three songs, one from each shelf before a second from any, with one already begun first', () => {
+    const lessons = upTo('hands-together');
+    const choices = songChoices(lessons, {});
+    expect(choices).toHaveLength(3);
+    expect(new Set(choices.map((e) => e.shelf)).size).toBe(3);
+    const begun = songChoices(lessons, { 'clair-de-lune': newPieceState(pieceInfo('clair-de-lune')) });
+    expect(begun[0].id).toBe('clair-de-lune');
+  });
+
+  it('gives the chosen song a place in the day, and never leaves it out two days running', () => {
+    const lessons = upTo('hands-together');
+    const plan = planDay({ minutes: 20, lessons, pieces: {}, cards: {}, days: { '2026-03-09': {} }, song: 'moonlight-1', now });
+    expect(plan.blocks.some((b) => b.id === 'moonlight-1')).toBe(true);
+    for (const minutes of [5, 10, 15]) {
+      const two = ['2026-03-10', '2026-03-11'].map((d) =>
+        planDay({ minutes, lessons, pieces: {}, cards: {}, days: { '2026-03-09': {} }, song: 'moonlight-1', now: new Date(`${d}T09:00:00`) }).blocks.some((b) => b.id === 'moonlight-1'),
+      );
+      expect(two.some(Boolean), `${minutes} minutes`).toBe(true);
+    }
+  });
+
+  it('counts the days played in the last seven, so a missed day costs only that day', () => {
+    const log = (seconds: number) => ({ seconds, notes: 0, activities: 1 });
+    const days = { '2026-03-10': log(300), '2026-03-09': log(30), '2026-03-08': log(600), '2026-03-03': log(600) };
+    expect(daysThisWeek(days, '2026-03-10')).toBe(2);
+    expect(daysThisWeek(days, '2026-03-09')).toBe(2);
+    expect(daysThisWeek({}, '2026-03-10')).toBe(0);
+  });
+});

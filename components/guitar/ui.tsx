@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 
 // ------------------------------------------------------------------ icons
 
@@ -211,6 +211,12 @@ export const Icon = {
       <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
     </Svg>
   ),
+  Muted: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 9.5h3.5L12 5.500v13l-4.500-4H4z" />
+      <path d="M16 9.500l5 5M21 9.500l-5 5" />
+    </Svg>
+  ),
   Bell: (p: IconProps) => (
     <Svg {...p}>
       <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
@@ -342,7 +348,7 @@ export function Segmented<T extends string | number>({
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-11 rounded-full px-4 text-[15px] font-semibold transition-colors ${
+          className={`h-11 rounded-full px-4 text-[1.05rem] font-semibold transition-colors ${
             o.value === value ? 'bg-os-surface text-os-ink shadow-sm' : 'text-os-muted'
           }`}
         >
@@ -370,6 +376,42 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   );
 }
 
+/**
+ * A part of the screen that scrolls. While there is more of it below, its last
+ * lines fade out, so that nothing looks cut through. `fade` is how much of it
+ * fades, in pixels, where what it holds comes in rows of a known height.
+ */
+export const Scroll = forwardRef<HTMLDivElement, { className?: string; fade?: number; children: ReactNode }>(function Scroll({ className = '', fade, children }, given) {
+  const own = useRef<HTMLDivElement>(null);
+  useImperativeHandle(given, () => own.current as HTMLDivElement);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = own.current;
+    if (!el) return;
+    const look = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+    const sizes = new ResizeObserver(look);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(el);
+      Array.from(el.children).forEach((c) => sizes.observe(c));
+    };
+    const within = new MutationObserver(watch);
+    watch();
+    within.observe(el, { childList: true });
+    el.addEventListener('scroll', look, { passive: true });
+    return () => {
+      sizes.disconnect();
+      within.disconnect();
+      el.removeEventListener('scroll', look);
+    };
+  }, []);
+  return (
+    <div ref={own} className={`os-scroll ${more ? 'os-more' : ''} ${className}`} style={fade !== undefined ? ({ '--os-fade': `${fade}px` } as CSSProperties) : undefined}>
+      {children}
+    </div>
+  );
+});
+
 export function Sheet({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; wide?: boolean }) {
   const [shown, setShown] = useState(open);
   useEffect(() => {
@@ -392,12 +434,12 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
         }`}
       >
         <div className="flex items-center justify-between px-7 pt-6">
-          <h2 className="font-os-serif text-[1.7rem]">{title}</h2>
+          <h2 className="os-title text-[1.7rem]">{title}</h2>
           <IconButton label="Close" onClick={onClose}>
             <Icon.Close />
           </IconButton>
         </div>
-        <div className="os-scroll min-h-0 flex-1 px-7 pb-7 pt-3">{children}</div>
+        <Scroll className="min-h-0 flex-1 px-7 pb-7 pt-3">{children}</Scroll>
       </div>
     </div>
   );
@@ -411,7 +453,7 @@ export function Pill({ children, tone = 'muted' }: { children: ReactNode; tone?:
     hint: 'bg-os-hint/15 text-os-hint-ink',
     bad: 'bg-os-bad/10 text-os-bad',
   };
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.95rem] font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
 /** Text with **bold** spans and blank lines as paragraph breaks. */

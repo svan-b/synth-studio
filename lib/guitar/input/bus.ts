@@ -28,11 +28,28 @@ export interface StrikeInput {
   novelty: number;
   /** The struck sound on the twelve notes of the scale, C first, or empty when nothing pitched was heard. */
   chroma: number[];
+  /** All that sounded just after it, in the same way, and the part of that which was struck afresh. */
+  whole?: number[];
+  renewed?: number[];
   source: NoteSource;
+}
+
+/** A chord or a note that was ringing already when the microphone came back: played while the app was still speaking, or just after. */
+export interface RingingInput {
+  time: number;
+  strength: number;
+  chroma: number[];
+  /** Those of the notes the music expects that can be made out in it. */
+  notes: number[];
 }
 
 export const noteBus = new Emitter<NoteInput>();
 export const strikeBus = new Emitter<StrikeInput>();
+/**
+ * Kept apart from the strikes, because it is known to be something played
+ * only by how loud it still is. It can count for the learner, never against.
+ */
+export const ringingBus = new Emitter<RingingInput>();
 
 /** The last few notes and strikes, so a run can take in what was played a moment before it began. */
 export const recentNotes: NoteInput[] = [];
@@ -54,7 +71,7 @@ export function emitStrike(ev: StrikeInput): void {
  * Was that a strum, and not one plucked string or a knock on the guitar?
  * A strum sounds several different notes at once.
  */
-export function isStrum(strike: StrikeInput): boolean {
+export function isStrum(strike: StrikeInput | RingingInput): boolean {
   if (strike.strength < 0.25 || strike.chroma.length !== 12) return false;
   let notes = 0;
   for (const share of strike.chroma) if (share >= 0.1) notes++;

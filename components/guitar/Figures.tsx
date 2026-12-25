@@ -3,50 +3,56 @@
 import { useMemo } from 'react';
 import { resolveMusic } from '@/lib/guitar/content/catalog';
 import type { Figure } from '@/lib/guitar/content/types';
-import { STRING_LETTER, STRING_NAME, isCompound, measureBeats, type StringNo, type TimeSig } from '@/lib/guitar/music/theory';
-import { ChordDiagram, LiveChord } from './ChordDiagram';
+import { shapeFor } from '@/lib/guitar/music/chords';
+import { bassStrings } from '@/lib/guitar/music/score';
+import { STRING_LETTER, STRING_NAME, isCompound, type StringNo, type TimeSig } from '@/lib/guitar/music/theory';
+import { ChordDiagram } from './ChordDiagram';
+import { HandChanges, HandChord } from './Hand';
 import { TabView } from './TabView';
 
 /** The neck lying down, as you look down at it: the thin string at the top, frets left to right. */
-export function Neck({ marks, frets = 5, highlight }: { marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; highlight?: { string: StringNo; fret: number } | null }) {
+export function Neck({ marks, frets = 5, from, highlight }: { marks: Array<{ string: StringNo; fret: number; label?: string }>; frets?: number; from?: number; highlight?: { string: StringNo; fret: number } | null }) {
+  // The first fret shown. A note higher than the picture reaches moves the picture up the neck to it.
+  const highest = Math.max(0, ...marks.map((m) => m.fret));
+  const first = from ?? (highest <= frets ? 1 : highest - frets + 1);
   const W = 520;
-  const left = 54;
-  const right = 20;
-  const top = 22;
-  const gap = 26;
+  const left = 66;
+  const right = 8;
+  const top = 20;
+  const gap = 33;
   const fw = (W - left - right) / frets;
-  const H = top * 2 + gap * 5 + 18;
+  const H = top * 2 + gap * 5 + 22;
   const y = (s: StringNo) => top + (s - 1) * gap;
-  const x = (f: number) => (f === 0 ? left - 22 : left + (f - 0.5) * fw);
+  const x = (f: number) => (f === 0 ? left - 21 : left + (f - first + 0.5) * fw);
   return (
     <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: W }} role="img" aria-label="The neck">
       <rect x={left} y={y(1) - 6} width={W - left - right} height={gap * 5 + 12} rx={4} fill="rgb(var(--os-wood) / 0.12)" />
       {Array.from({ length: frets + 1 }, (_, i) => (
-        <line key={i} x1={left + i * fw} x2={left + i * fw} y1={y(1) - 6} y2={y(6) + 6} stroke="rgb(var(--os-ink))" strokeOpacity={i === 0 ? 0.9 : 0.3} strokeWidth={i === 0 ? 5 : 2} />
+        <line key={i} x1={left + i * fw} x2={left + i * fw} y1={y(1) - 6} y2={y(6) + 6} stroke="rgb(var(--os-ink))" strokeOpacity={i === 0 && first === 1 ? 0.9 : 0.3} strokeWidth={i === 0 && first === 1 ? 5 : 2} />
       ))}
-      {[3, 5].filter((f) => f <= frets).map((f) => (
-        <circle key={f} cx={left + (f - 0.5) * fw} cy={(y(3) + y(4)) / 2} r={5} fill="rgb(var(--os-ink))" fillOpacity={0.12} />
+      {[3, 5, 7, 9].filter((f) => f >= first && f < first + frets).map((f) => (
+        <circle key={f} cx={x(f)} cy={(y(3) + y(4)) / 2} r={6} fill="rgb(var(--os-ink))" fillOpacity={0.12} />
       ))}
       {([1, 2, 3, 4, 5, 6] as StringNo[]).map((s) => (
         <g key={s}>
-          <text x={8} y={y(s) + 5} fontSize={14} fontWeight={700} fill="rgb(var(--os-faint))">
+          <text x={4} y={y(s) + 7} fontSize={20} fontWeight={700} fill="rgb(var(--os-muted))">
             {STRING_LETTER[s]}
           </text>
-          <line x1={left - 30} x2={W - right} y1={y(s)} y2={y(s)} stroke="rgb(var(--os-string))" strokeWidth={1 + (s - 1) * 0.45} />
+          <line x1={left - 36} x2={W - right} y1={y(s)} y2={y(s)} stroke="rgb(var(--os-string))" strokeWidth={1 + (s - 1) * 0.5} />
         </g>
       ))}
       {Array.from({ length: frets }, (_, i) => (
-        <text key={i} x={left + (i + 0.5) * fw} y={H - 4} textAnchor="middle" fontSize={12} fill="rgb(var(--os-faint))">
-          {i + 1}
+        <text key={i} x={left + (i + 0.5) * fw} y={H - 3} textAnchor="middle" fontSize={20} fontWeight={600} fill="rgb(var(--os-muted))">
+          {first + i}
         </text>
       ))}
       {marks.map((m, i) => {
         const lit = highlight && highlight.string === m.string && highlight.fret === m.fret;
         return (
           <g key={i}>
-            <circle cx={x(m.fret)} cy={y(m.string)} r={12} fill={lit ? 'rgb(var(--os-hint))' : m.fret === 0 ? 'rgb(var(--os-bg))' : 'rgb(var(--os-ink))'} stroke="rgb(var(--os-ink))" strokeWidth={m.fret === 0 ? 2 : 0} />
+            <circle cx={x(m.fret)} cy={y(m.string)} r={15.5} fill={lit ? 'rgb(var(--os-hint))' : m.fret === 0 ? 'rgb(var(--os-bg))' : 'rgb(var(--os-ink))'} stroke="rgb(var(--os-ink))" strokeWidth={m.fret === 0 ? 2.5 : 0} />
             {m.label && (
-              <text x={x(m.fret)} y={y(m.string) + 5} textAnchor="middle" fontSize={m.label.length > 1 ? 11 : 13} fontWeight={800} fill={m.fret === 0 && !lit ? 'rgb(var(--os-ink))' : 'rgb(var(--os-bg))'}>
+              <text x={x(m.fret)} y={y(m.string) + 6.5} textAnchor="middle" fontSize={m.label.length > 1 ? 15 : 19} fontWeight={800} fill={m.fret === 0 && !lit ? 'rgb(var(--os-ink))' : 'rgb(var(--os-bg))'}>
                 {m.label}
               </text>
             )}
@@ -90,41 +96,85 @@ export function StringsFigure({ highlight }: { highlight?: StringNo[] }) {
   );
 }
 
-/** How a strum pattern is counted, with a mark under each count for what the hand does. */
-export function PatternView({ pattern, time = [4, 4], now = null, large = false }: { pattern: string; time?: TimeSig; now?: number | null; large?: boolean }) {
+/**
+ * How a strum pattern is counted, with a mark over each count for what the
+ * hand does. `move` marks the counts left free to change chord, by eighth
+ * note, each with the chord to move to.
+ */
+export function PatternView({ pattern, time = [4, 4], now = null, large = false, move }: { pattern: string; time?: TimeSig; now?: number | null; large?: boolean; move?: Map<number, string> }) {
   const slots = pattern.replace(/\s+/g, '').split('');
   const compound = isCompound(time);
   const counts = slots.map((_, i) => (compound ? String(i + 1) : i % 2 === 0 ? String(i / 2 + 1) : 'and'));
-  void measureBeats;
+  const count = (i: number) => <span className={`font-semibold ${large ? 'text-[1.35rem]' : 'text-sm'} ${counts[i] === 'and' ? 'text-os-faint' : 'text-os-muted'}`}>{counts[i] === 'and' ? '&' : counts[i]}</span>;
+  const width = large ? 4.1 : 3;
+  const parts: JSX.Element[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const to = move?.get(i);
+    if (to !== undefined) {
+      let j = i;
+      while (move?.get(j + 1) === to && j + 1 < slots.length) j++;
+      const n = j - i + 1;
+      const lit = now !== null && now >= i && now <= j;
+      const from = i;
+      const text = n >= 4 || (n === 3 && to.length <= 3) ? `move to ${to}` : n >= 2 ? `to ${to}` : to;
+      // The hand's own time: one block, so it reads as somewhere to go and not as strums left out. The words shrink before they touch its sides.
+      parts.push(
+        <div key={i} className="flex min-w-0 shrink flex-col" style={{ width: `${n * width + (n - 1) * 0.375}rem` }}>
+          <span
+            className={`flex items-center justify-center overflow-hidden whitespace-nowrap rounded-2xl border-[3px] border-dashed font-semibold transition-colors duration-75 ${large ? 'h-16' : 'h-9'} ${lit ? 'border-os-accent bg-os-accent text-white' : 'border-os-accent/60 bg-os-accent/10 text-os-ink'}`}
+            style={{ containerType: 'inline-size' }}
+          >
+            <span style={{ fontSize: `min(${large ? 1.5 : 0.875}rem, calc((100cqw - 0.9rem) / ${(text.length * 0.56).toFixed(2)}))` }}>{text}</span>
+          </span>
+          {/* The same space under the counts as the strums beside it have, so all the counts stand on one line. */}
+          <span className={`flex ${large ? 'pb-2' : 'pb-1.5'}`}>
+            {Array.from({ length: n }, (_, k) => (
+              <span key={k} className="flex flex-1 justify-center">
+                {count(from + k)}
+              </span>
+            ))}
+          </span>
+        </div>,
+      );
+      i = j;
+      continue;
+    }
+    const c = slots[i];
+    const lit = now === i;
+    const aw = large ? 40 : 26;
+    const ah = large ? 52 : 34;
+    parts.push(
+      <div key={i} className={`flex min-w-0 shrink ${large ? 'w-[4.1rem] py-2' : 'w-12 py-1.5'} flex-col items-center rounded-2xl transition-colors duration-75 ${lit ? 'bg-os-accent/30 ring-2 ring-os-accent' : ''}`}>
+        <span className={`flex w-full items-center justify-center ${large ? 'h-14' : 'h-9'} ${c === '.' ? 'text-os-line' : 'text-os-ink'}`}>
+          {c === 'D' && (
+            <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="down">
+              <path d="M13 3v26M5 21l8 9 8-9" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+          {c === 'U' && (
+            <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="up">
+              <path d="M13 31V5M5 13l8-9 8 9" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
+            </svg>
+          )}
+          {(c === 'B' || c === 'A') && (
+            <span className={`flex aspect-square items-center justify-center rounded-full bg-os-ink font-bold text-os-bg ${large ? 'w-[min(3rem,100%)]' : 'w-9'}`} style={{ containerType: 'inline-size' }}>
+              <span style={{ fontSize: `min(${large ? 1 : 0.875}rem, 33cqw)` }}>{c === 'B' ? 'bass' : 'alt'}</span>
+            </span>
+          )}
+          {c === 'x' && (
+            <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="strings stopped">
+              <path d="M5 9l16 16M21 9L5 25" fill="none" stroke="currentColor" strokeWidth={3.6} strokeLinecap="round" />
+            </svg>
+          )}
+          {c === '.' && <span className="block text-2xl leading-none">.</span>}
+        </span>
+        {count(i)}
+      </div>,
+    );
+  }
   return (
     <div className="flex max-w-full items-end gap-1.5" role="img" aria-label={`Strum pattern ${pattern}`}>
-      {slots.map((c, i) => {
-        const lit = now === i;
-        const aw = large ? 40 : 26;
-        const ah = large ? 52 : 34;
-        return (
-          <div key={i} className={`flex min-w-0 shrink ${large ? 'w-[4.1rem] py-2' : 'w-12 py-1.5'} flex-col items-center rounded-2xl transition-colors duration-75 ${lit ? 'bg-os-accent/30 ring-2 ring-os-accent' : ''}`}>
-            <span className={`flex items-center justify-center ${large ? 'h-14' : 'h-9'} ${c === '.' ? 'text-os-line' : 'text-os-ink'}`}>
-              {c === 'D' && (
-                <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="down">
-                  <path d="M13 3v26M5 21l8 9 8-9" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
-              {c === 'U' && (
-                <svg width={aw} height={ah} viewBox="0 0 26 34" aria-label="up">
-                  <path d="M13 31V5M5 13l8-9 8 9" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
-                </svg>
-              )}
-              {(c === 'B' || c === 'A') && (
-                <span className={`flex items-center justify-center rounded-full bg-os-ink font-bold text-os-bg ${large ? 'h-12 w-12 text-base' : 'h-9 w-9 text-sm'}`}>{c === 'B' ? 'bass' : 'alt'}</span>
-              )}
-              {c === 'x' && <span className="text-2xl font-bold">x</span>}
-              {c === '.' && <span className="block text-2xl leading-none">.</span>}
-            </span>
-            <span className={`font-semibold ${large ? 'text-[1.35rem]' : 'text-sm'} ${counts[i] === 'and' ? 'text-os-faint' : 'text-os-muted'}`}>{counts[i] === 'and' ? '&' : counts[i]}</span>
-          </div>
-        );
-      })}
+      {parts}
     </div>
   );
 }
@@ -201,25 +251,36 @@ export default function FigureView({ figure, large = false }: { figure: Figure; 
   let body: JSX.Element;
   switch (figure.kind) {
     case 'chord':
-      // Where there is room, the picture can be touched: a string at a time, or the chord taken apart and strummed.
+      // Where there is room, a hand shows how it is held, and a touch sounds a string, or the chord taken apart and strummed.
       body =
         large && !figure.strings ? (
-          <LiveChord chord={figure.chord} variant={figure.variant} width={300} name stack words={false} />
+          <HandChord chord={figure.chord} variant={figure.variant} reading={figure.reading} />
         ) : (
           <ChordDiagram chord={figure.chord} variant={figure.variant} width={large ? 300 : 200} strings={figure.strings} />
         );
       break;
     case 'chords':
-      body = (
-        <div className="flex flex-wrap justify-center gap-6">
-          {figure.chords.map((c) => (
-            <ChordDiagram key={c} chord={c} width={large ? 210 : 150} />
-          ))}
-        </div>
-      );
+      body =
+        figure.bass ? (
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-6">
+            {figure.chords.map((c) => {
+              const shape = shapeFor(c, figure.variants?.[c]);
+              const { root, alt } = bassStrings(shape, c);
+              return <ChordDiagram key={c} shape={shape} width={large ? 172 : 140} strings={{ [root]: 'now', [alt]: 'now' }} />;
+            })}
+          </div>
+        ) : large && figure.chords.length > 1 && figure.chords.length <= 4 ? (
+          <HandChanges chords={figure.chords} variants={figure.variants} />
+        ) : (
+          <div className="flex flex-wrap justify-center gap-6">
+            {figure.chords.map((c) => (
+              <ChordDiagram key={c} chord={c} variant={figure.variants?.[c]} width={large ? 210 : 150} />
+            ))}
+          </div>
+        );
       break;
     case 'neck':
-      body = <Neck marks={figure.marks} frets={figure.frets} />;
+      body = <Neck marks={figure.marks} frets={figure.frets} from={figure.from} />;
       break;
     case 'strings':
       body = <StringsFigure highlight={figure.highlight} />;

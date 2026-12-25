@@ -1,9 +1,11 @@
 // Offline support for the guitar app. The page and its code are kept on
 // the device after the first visit, so practice does not depend on a
-// connection. The guitar sound is made on the device, so there are no samples.
+// connection. The guitar sound is made on the device. The band's drums and
+// bass, what the app needs to hear the chords of a record, and the type of
+// the titles are files of their own, and are kept too.
 
-const VERSION = 'open-string-v1';
-const CORE = ['/guitar', '/guitar/capture-worklet.js', '/guitar/manifest.webmanifest', '/guitar/icons/icon-192.png'];
+const VERSION = 'open-string-v2';
+const CORE = ['/guitar', '/guitar/capture-worklet.js', '/guitar/manifest.webmanifest', '/guitar/icons/icon-192.png', '/guitar/band.bin', '/guitar/ear.bin', '/guitar/fonts/bricolage.woff2', '/guitar/credits.txt'];
 
 // The page names the code it needs. Keeping all of it at once means a copy of
 // the page is never on the device without the code that goes with it.
@@ -79,7 +81,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   // Built code has a fingerprint in its name and never changes.
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/guitar/icons/')) {
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/guitar/icons/') || url.pathname.startsWith('/guitar/voice/') || url.pathname.endsWith('.bin')) {
     event.respondWith(cacheFirst(request));
     return;
   }

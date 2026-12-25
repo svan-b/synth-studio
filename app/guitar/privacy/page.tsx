@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description: 'Fretward collects nothing about you.',
 };
 
-const UPDATED = '25 November 2026';
+const UPDATED = '24 December 2026';
 
 const SECTIONS: Array<{ heading: string; text: string }> = [
   {
@@ -16,12 +16,17 @@ const SECTIONS: Array<{ heading: string; text: string }> = [
   {
     heading: 'The microphone',
     text:
-      'The app listens to your guitar through the iPad’s microphone, to tune it and to follow along as you play. The sound is worked on as it arrives and is not sent anywhere. The iPad asks your permission first, and you can turn it off again in the iPad’s Settings.',
+      'The app listens to your guitar through the iPad’s microphone, to tune it and to follow along as you play. When you ask it to, it also listens to a record you play in the room, to write out its chords, and to two notes you sing, to find the key that suits your voice. The sound is worked on as it arrives, on the iPad, and is not sent anywhere. The iPad asks your permission first, and you can turn it off again in the iPad’s Settings.',
   },
   {
     heading: 'Recordings',
     text:
       'When you finish learning a song, the app keeps a recording of that first time through, and of your latest. They are kept on your iPad and shown in the Files app, under Fretward, Recordings, so you can play them or share them. They leave the iPad only if you share them yourself.',
+  },
+  {
+    heading: 'Songs you bring',
+    text:
+      'A record you play for the app, or open from the Files app, is kept on your iPad beside the chords written out from it, so that you can play along with it. Everything about it is worked out on the iPad. When you delete the song, its recording goes too.',
   },
   {
     heading: 'Reminders',
@@ -67,7 +72,7 @@ export default function PrivacyPage() {
       <main className="os-scroll h-full">
         <article className="mx-auto w-full max-w-2xl px-6 py-12">
           <p className="text-[0.95rem] font-semibold uppercase tracking-widest text-os-muted">Fretward</p>
-          <h1 className="mb-6 mt-1 font-os-serif text-5xl">Privacy</h1>
+          <h1 className="mb-6 mt-1 os-title text-5xl">Privacy</h1>
           <p className="text-[1rem] text-os-muted">Last changed {UPDATED}</p>
           <p className="mt-3 text-[1.25rem] leading-relaxed text-os-ink">
             Fretward collects nothing about you. It has no accounts, no advertising, no analytics and no tracking, and the iPad app does not connect to the internet.
@@ -75,7 +80,7 @@ export default function PrivacyPage() {
           <div className="mt-6 space-y-6">
             {SECTIONS.map((s) => (
               <section key={s.heading}>
-                <h2 className="font-os-serif text-2xl">{s.heading}</h2>
+                <h2 className="os-title text-2xl">{s.heading}</h2>
                 <p className="mt-2 text-[1.05rem] leading-relaxed text-os-ink">{s.text}</p>
               </section>
             ))}

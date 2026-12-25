@@ -6,6 +6,7 @@ import { fretSpan, playedStrings, shapeFor, shapeNoteOn, type Shape } from '@/li
 import { strumStrings, type Direction } from '@/lib/guitar/music/score';
 import { STRINGS, STRING_LETTER, STRING_NAME, type StringNo } from '@/lib/guitar/music/theory';
 import { useGuitar } from '@/lib/guitar/learn/store';
+import { useShapes } from './hooks';
 import { Icon } from './ui';
 
 export type StringMark = 'ok' | 'bad' | 'now' | 'muted';
@@ -17,6 +18,18 @@ export interface Sweep {
   dir?: Direction;
   /** Milliseconds from one string to the next. A real strum is quicker than the eye, so the picture takes its time. */
   ms?: number;
+}
+
+/** The first fret a picture of this shape shows. */
+function firstFret(shape: Shape): number {
+  const span = fretSpan(shape);
+  return span.high <= 4 ? 1 : span.low;
+}
+
+/** Where on the neck a shape is held, in a word or two, for one that is not by the nut. */
+export function whereWords(shape: Shape): string | null {
+  const at = firstFret(shape);
+  return at > 1 ? `at fret ${at}` : null;
 }
 
 /**
@@ -63,9 +76,10 @@ export function ChordDiagram({
   onString?: (s: StringNo) => void;
 }) {
   const leftHanded = useGuitar((s) => s.settings.leftHanded);
+  useShapes();
   const shape = given ?? shapeFor(chord as string, variant);
   const span = fretSpan(shape);
-  const base = span.high <= 4 ? 1 : span.low;
+  const base = firstFret(shape);
   const frets = Math.max(4, span.high - base + 1);
   const W = width;
   const mx = W * 0.16;
@@ -106,7 +120,7 @@ export function ChordDiagram({
       style={onString ? { touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' } : undefined}
     >
       {name && (
-        <text x={W / 2} y={W * 0.15} textAnchor="middle" fontSize={W * 0.15} fontWeight={700} fill="rgb(var(--os-ink))" fontFamily="ui-serif, Georgia, serif">
+        <text x={W / 2} y={W * 0.16} textAnchor="middle" fontSize={W * 0.2} fill="rgb(var(--os-ink))" className="os-title">
           {shape.chord}
         </text>
       )}
@@ -125,8 +139,8 @@ export function ChordDiagram({
         />
       ))}
       {base > 1 && !fretNumbers && (
-        <text x={mx - sx * 0.35} y={top + fy * 0.62} textAnchor="end" fontSize={W * 0.075} fill="rgb(var(--os-muted))" fontWeight={600}>
-          {base}fr
+        <text x={mx - sx * 0.8} y={yFret(base) + W * 0.042} textAnchor="middle" fontSize={W * (base > 9 ? 0.095 : 0.12)} fill="rgb(var(--os-muted))" fontWeight={700}>
+          {base}
         </text>
       )}
       {/* Which fret is which, down the side away from the bass strings' open marks. */}
@@ -325,6 +339,7 @@ export function ChordWords({
   lit?: StringNo | null;
   onString?: (s: StringNo) => void;
 }) {
+  useShapes();
   const shape = given ?? shapeFor(chord as string);
   return (
     <div className={`text-left text-[1.1rem] leading-snug text-os-ink ${className}`}>
@@ -358,48 +373,10 @@ export function ChordWords({
 }
 
 /**
- * A chord to look at, read and touch. Touch a string to hear the note it should give. Touch the
- * ear to hear the chord taken apart, a string at a time, and then strummed, with the picture
- * keeping step. From outside it can be told that a strum is sounding, and shows that too.
+ * What makes a chord picture sound: a string on its own when it is touched, or the chord taken
+ * apart, a string at a time, and then strummed, with whatever is drawn keeping step.
  */
-export function LiveChord({
-  chord,
-  variant,
-  shape: given,
-  width = 270,
-  name = false,
-  words = true,
-  pulse = null,
-  canHear = true,
-  well = true,
-  onNote,
-  heading,
-  aside,
-  stack = false,
-}: {
-  chord?: string;
-  variant?: string;
-  shape?: Shape;
-  width?: number;
-  name?: boolean;
-  /** Spell the picture out underneath. */
-  words?: boolean;
-  /** A strum sounding now, from the music. */
-  pulse?: Sweep | null;
-  /** Touching makes sound. Off while the learner plays in time, or the app is playing. */
-  canHear?: boolean;
-  /** Set the microphone aside for the sound, so it is heard at its best. Not while the app waits on the learner's playing. */
-  well?: boolean;
-  /** Something to tell the learner, such as that a string touched is not part of the chord. */
-  onNote?: (text: string) => void;
-  /** Shown at the top of what stands beside the picture: the chord's name, as a rule. */
-  heading?: ReactNode;
-  /** Shown beside the picture in place of the words. */
-  aside?: ReactNode;
-  /** Put the words under the picture, not beside it. */
-  stack?: boolean;
-}) {
-  const shape = given ?? shapeFor(chord as string, variant);
+export function useChordSound(shape: Shape, { capo = 0, canHear = true, well = true, onNote }: { capo?: number; canHear?: boolean; well?: boolean; onNote?: (text: string) => void } = {}) {
   const [lit, setLit] = useState<StringNo | null>(null);
   const [own, setOwn] = useState<Sweep | null>(null);
   const [walking, setWalking] = useState(false);
@@ -426,7 +403,8 @@ export function LiveChord({
     (s: StringNo) => {
       if (!canHear) return;
       quiet();
-      const midi = shapeNoteOn(shape, s);
+      const open = shapeNoteOn(shape, s);
+      const midi = open === null ? null : open + capo;
       if (midi === null) {
         setLit(null);
         onNote?.(`The ${STRING_NAME[s]} string is left out of ${shape.chord}. Start the strum on the ${STRING_NAME[playedStrings(shape)[0]]} string.`);
@@ -436,7 +414,7 @@ export function LiveChord({
       stopSound.current = instrument.string(midi, s, well);
       timers.current.push(setTimeout(() => setLit((now) => (now === s ? null : now)), 2200));
     },
-    [canHear, onNote, quiet, shape, well],
+    [canHear, capo, onNote, quiet, shape, well],
   );
 
   const walk = useCallback(() => {
@@ -446,7 +424,7 @@ export function LiveChord({
       return;
     }
     quiet();
-    const notes = playedStrings(shape).map((s) => ({ string: s, midi: shapeNoteOn(shape, s) as number }));
+    const notes = playedStrings(shape).map((s) => ({ string: s, midi: (shapeNoteOn(shape, s) as number) + capo }));
     setWalking(true);
     stopSound.current = instrument.walk(notes, well, (gap, strumAt) => {
       // The picture keeps step with the sound: each string as it is picked, then the strum.
@@ -462,9 +440,67 @@ export function LiveChord({
       );
       timers.current.push(setTimeout(() => setWalking(false), 50 + strumAt * 1000 + 1500));
     });
-  }, [canHear, quiet, shape, walking, well]);
+  }, [canHear, capo, quiet, shape, walking, well]);
 
-  const marks = lit !== null ? ({ [lit]: 'now' } as Partial<Record<StringNo, StringMark>>) : undefined;
+  return { lit, sweep: own, walking, hearString, walk };
+}
+
+/**
+ * A chord to look at, read and touch. Touch a string to hear the note it should give. Touch the
+ * ear to hear the chord taken apart, a string at a time, and then strummed, with the picture
+ * keeping step. From outside it can be told that a strum is sounding, and shows that too.
+ */
+export function LiveChord({
+  chord,
+  variant,
+  shape: given,
+  capo = 0,
+  width = 270,
+  name = false,
+  words = true,
+  pulse = null,
+  pluck,
+  canHear = true,
+  well = true,
+  onNote,
+  heading,
+  aside,
+  stack = false,
+  under,
+}: {
+  chord?: string;
+  variant?: string;
+  shape?: Shape;
+  /** The fret a capo sits at, so that what is heard is what the guitar gives. */
+  capo?: number;
+  width?: number;
+  name?: boolean;
+  /** Spell the picture out underneath. */
+  words?: boolean;
+  /** A strum sounding now, from the music. */
+  pulse?: Sweep | null;
+  /** Strings plucked one at a time in the music now, such as a bass note between two strums. */
+  pluck?: StringNo[];
+  /** Touching makes sound. Off while the learner plays in time, or the app is playing. */
+  canHear?: boolean;
+  /** Set the microphone aside for the sound, so it is heard at its best. Not while the app waits on the learner's playing. */
+  well?: boolean;
+  /** Something to tell the learner, such as that a string touched is not part of the chord. */
+  onNote?: (text: string) => void;
+  /** Shown at the top of what stands beside the picture: the chord's name, as a rule. */
+  heading?: ReactNode;
+  /** Shown beside the picture in place of the words. */
+  aside?: ReactNode;
+  /** Put the words under the picture, not beside it. */
+  stack?: boolean;
+  /** Something more to touch, under the button that sounds the strings, while touching makes sound. */
+  under?: ReactNode;
+}) {
+  useShapes();
+  const shape = given ?? shapeFor(chord as string, variant);
+  const { lit, sweep: own, walking, hearString, walk } = useChordSound(shape, { capo, canHear, well, onNote });
+  const sounding = lit !== null ? [lit] : pluck;
+  const marks = sounding ? (Object.fromEntries(sounding.map((s) => [s, 'now'])) as Partial<Record<StringNo, StringMark>>) : undefined;
   return (
     <div className={stack ? 'flex flex-col items-center gap-1' : 'flex flex-row items-start gap-4'}>
       <ChordDiagram shape={shape} width={width} name={name} strum fretNumbers strings={marks} sweep={own ?? pulse} onString={canHear ? hearString : undefined} />
@@ -484,6 +520,7 @@ export function LiveChord({
           {walking ? <Icon.Stop size={18} /> : <Icon.Ear size={18} />}
           {walking ? 'Stop' : 'Hear each string'}
         </button>
+        {canHear && under}
         <div className={`text-[0.95rem] leading-snug text-os-muted ${canHear && !walking ? '' : 'invisible'}`} aria-hidden={!canHear || walking}>
           Or touch a string on the picture.
         </div>

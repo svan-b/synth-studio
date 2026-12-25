@@ -1,15 +1,25 @@
+import { ROAD_SONGS } from './roads';
+import { SHELF_SONGS } from './shelves';
 import type { Song } from './types';
 
 /**
  * The songbook. Every song is traditional or long out of copyright, or was
- * written for the course. Melodies with a source were taken from the scores
- * printed in the songs' Wikipedia articles: Amazing Grace, Red River Valley,
- * Michael Row the Boat Ashore, Shady Grove, My Bonnie, Auld Lang Syne,
- * Silent Night and Twinkle, Twinkle. The rest are tunes with one settled form.
+ * written for the course, and each one says which: `rights`, with where an
+ * old song was first printed and when its writers died. A test holds the
+ * line. A song still in copyright is never here, not even as chords.
  *
- * Strummed songs carry their tune as `melody`, for the app to play over the
- * chords when you listen. Melodies the learner plays sit in the first
- * position, on the open strings and the first four frets.
+ * Melodies with a source were taken from the scores printed in the songs'
+ * Wikipedia articles: Amazing Grace, Red River Valley, Michael Row the Boat
+ * Ashore, Shady Grove, My Bonnie, Auld Lang Syne, Silent Night and Twinkle,
+ * Twinkle. Skip to My Lou was read from the printed score at singing-bell.com.
+ * Clementine was checked against the opening Hymnary gives for the tune, and
+ * against a recording of it at contemplator.com. The rest are tunes with one
+ * settled form.
+ *
+ * Strummed songs carry their tune as `melody`. The app plays it over the
+ * chords when the learner listens, and the band sings it while they play.
+ * Melodies the learner plays sit in the first position, on the open strings
+ * and the first four frets.
  */
 export const SONGS: Song[] = [
   // ------------------------------------------------------------- stage 1
@@ -17,6 +27,7 @@ export const SONGS: Song[] = [
     id: 'first-light',
     title: 'First Light',
     origin: 'Written for the course',
+    rights: 'original',
     stage: 1,
     kind: 'strum',
     key: 'E minor',
@@ -30,9 +41,75 @@ export const SONGS: Song[] = [
     note: 'One chord all the way through, strummed once on every beat while the app plays a tune over it. Let every string ring.',
   },
   {
+    id: 'slow-train-home',
+    title: 'Slow Train Home',
+    origin: 'Written for the course',
+    rights: 'original',
+    stage: 1,
+    kind: 'strum',
+    key: 'G',
+    time: [4, 4],
+    tempo: 84,
+    chart: 'G | G | C | C | G | G | Em | Em | C | C | G | G | C | C | G | G',
+    strum: 'D.D.D.D.',
+    melody:
+      'B4q B4q A4q G4q | B4q A4q G4h | E5q E5q D5q C5q | E5q D5q C5h | D5q D5q B4q G4q | B4q D5q B4h | E4q G4q B4q A4q | G4w | E5q D5q C5h | G4q A4q C5h | B4q B4q D5q B4q | B4q A4q G4h | E5q D5q C5h | G4q A4q C5h | B4h A4h | G4w',
+    lyrics: [
+      [2, '[G]Slow train rolling down the line,'],
+      [2, '[C]hear that whistle in the pines,'],
+      [2, '[G]half a mile of evening light,'],
+      [2, "[Em]I'll be home tonight."],
+      [2, '[C]Take it slow, take it slow,'],
+      [2, "[G]there's no hurry where we go,"],
+      [2, '[C]take it slow, take it slow,'],
+      [2, '[G]slow train home.'],
+    ],
+    parts: [
+      { name: 'Verse', from: 1, to: 8 },
+      { name: 'Chorus', from: 9, to: 16 },
+    ],
+    feel: 'country',
+    study: true,
+    note: 'Three chords, two bars of each. Let each one ring while your hand looks for the next.',
+  },
+  {
+    id: 'over-to-the-light',
+    title: 'Over to the Light',
+    origin: 'Written for the course',
+    rights: 'original',
+    stage: 1,
+    kind: 'strum',
+    key: 'E minor',
+    time: [4, 4],
+    tempo: 88,
+    chart: 'Em | Em | C | C | G | G | Em | Em | Em | C | G | G | Em | C | G | Em',
+    strum: 'D.D.D.D.',
+    melody:
+      'E4q G4q B4h | B4q A4q G4h | C5q B4q G4h | E4q G4q C5h | B4q A4q G4h | D4q G4q B4h | B4q A4q G4q A4q | E4w | E5q D5q B4h | C5q B4q G4h | D5q B4q G4q A4q | B4w | E5q D5q B4h | C5q B4q G4h | B4q A4q G4h | E4w',
+    lyrics: [
+      [2, '[Em]Lamps are lit, tide is in,'],
+      [2, '[C]boats come home, one by one,'],
+      [2, '[G]hear the bell, soft and low,'],
+      [2, '[Em]time for us to go.'],
+      [2, '[Em]Row with me, [C]row with me,'],
+      [2, '[G]over to the light,'],
+      [2, '[Em]row with me, [C]row with me,'],
+      [2, '[G]all the way [Em]home.'],
+    ],
+    parts: [
+      { name: 'Verse', from: 1, to: 8 },
+      { name: 'Chorus', from: 9, to: 16 },
+    ],
+    feel: 'ballad',
+    study: true,
+    note: 'The same three chords as Slow Train Home, starting from E minor. Hear how that changes the colour of everything.',
+  },
+  {
     id: 'skip-to-my-lou',
     title: 'Skip to My Lou',
     origin: 'Traditional, American',
+    rights: 'public-domain',
+    source: 'Traditional American play party song, sung since the 1840s',
     stage: 1,
     kind: 'strum',
     key: 'A',
@@ -40,6 +117,8 @@ export const SONGS: Song[] = [
     tempo: 100,
     chart: 'A | A | E7 | E7 | A | A | E7 | A | A | A | E7 | E7 | A | A | E7 | A',
     strum: 'D.D.D.D.',
+    melody:
+      'C#5q C#5e C#5e A4q A4e A4e | C#5q C#5q E5h | B4q B4e B4e G#4q G#4e G#4e | B4q B4q D5h | C#5q C#5e C#5e A4q A4e A4e | C#5q C#5q E5h | B4q B4e D5e C#5q B4q | A4h A4h | C#5h A4h | C#5q C#5e C#5e E5h | B4h G#4h | B4q B4e B4e D5h | C#5h A4h | C#5q C#5e C#5e E5h | B4q B4e D5e C#5q B4q | A4h A4h',
     lyrics: [
       [2, "[A]Fly's in the buttermilk, shoo, fly, shoo,"],
       [2, "[E7]fly's in the buttermilk, shoo, fly, shoo,"],
@@ -55,7 +134,10 @@ export const SONGS: Song[] = [
   {
     id: 'happy-birthday',
     title: 'Happy Birthday',
-    origin: 'Traditional',
+    origin: 'Mildred and Patty Hill, 1893',
+    rights: 'public-domain',
+    source: 'The tune is Good Morning to All, from Song Stories for the Kindergarten, 1893. The birthday words are of no known author, in print by 1912',
+    writers: [{ name: 'Mildred J. Hill', died: 1916 }, { name: 'Patty Smith Hill', died: 1946 }],
     stage: 1,
     kind: 'strum',
     key: 'A',
@@ -77,13 +159,18 @@ export const SONGS: Song[] = [
     id: 'clementine',
     title: 'Clementine',
     origin: 'Traditional, American, 1884',
+    rights: 'public-domain',
+    source: 'Oh My Darling, Clementine, published by Percy Montross, 1884',
     stage: 1,
     kind: 'strum',
     key: 'D',
     time: [3, 4],
     tempo: 104,
+    pickup: 1,
     chart: 'D | D | D | A7 | A7 | D | A7 | D | D | D | D | A7 | A7 | D | A7 | D',
     strum: 'D.D.D.',
+    melody:
+      'D4e. D4s | D4q A3q F#4e. F#4s | F#4q D4q D4e. F#4s | A4q. A4e G4e. F#4s | E4h E4e. F#4s | G4q G4q F#4e. E4s | F#4q D4q D4e. F#4s | E4q A3q C#4e. E4s | D4h D4e. D4s | D4q A3q F#4e. F#4s | F#4q D4q D4e. F#4s | A4q. A4e G4e. F#4s | E4h E4e. F#4s | G4q G4q F#4e. E4s | F#4q D4q D4e. F#4s | E4q A3q C#4e. E4s | D4h.',
     lyrics: [
       [2, 'In a [D]cavern, in a canyon,'],
       [2, 'excavating for a [A7]mine,'],
@@ -102,6 +189,7 @@ export const SONGS: Song[] = [
     id: 'porch-swing',
     title: 'Porch Swing',
     origin: 'Written for the course',
+    rights: 'original',
     stage: 2,
     kind: 'strum',
     key: 'A',
@@ -118,6 +206,9 @@ export const SONGS: Song[] = [
     id: 'amazing-grace',
     title: 'Amazing Grace',
     origin: 'John Newton, 1779, to a traditional American tune',
+    rights: 'public-domain',
+    source: 'Words in Olney Hymns, 1779. The tune New Britain is traditional, in print in Columbian Harmony, 1829',
+    writers: [{ name: 'John Newton', died: 1807 }],
     stage: 2,
     kind: 'strum',
     key: 'A',
@@ -145,6 +236,7 @@ export const SONGS: Song[] = [
     id: 'lantern-waltz',
     title: 'Lantern Waltz',
     origin: 'Written for the course',
+    rights: 'original',
     stage: 2,
     kind: 'strum',
     key: 'A minor',
@@ -162,6 +254,8 @@ export const SONGS: Song[] = [
     id: 'shady-grove',
     title: 'Shady Grove',
     origin: 'Traditional, Appalachian',
+    rights: 'public-domain',
+    source: 'Traditional song of the Appalachian mountains, to a tune known in Britain since the 1600s',
     stage: 3,
     kind: 'strum',
     key: 'A minor',
@@ -183,6 +277,8 @@ export const SONGS: Song[] = [
     id: 'michael-row',
     title: 'Michael, Row the Boat Ashore',
     origin: 'Traditional, African American spiritual',
+    rights: 'public-domain',
+    source: 'Traditional spiritual, first printed in Slave Songs of the United States, 1867',
     stage: 3,
     kind: 'strum',
     key: 'G',
@@ -206,6 +302,9 @@ export const SONGS: Song[] = [
     id: 'jingle-bells',
     title: 'Jingle Bells',
     origin: 'James Lord Pierpont, 1857',
+    rights: 'public-domain',
+    source: 'Published as One Horse Open Sleigh, 1857',
+    writers: [{ name: 'James Lord Pierpont', died: 1893 }],
     stage: 3,
     kind: 'strum',
     key: 'G',
@@ -226,6 +325,8 @@ export const SONGS: Song[] = [
     id: 'red-river-valley',
     title: 'Red River Valley',
     origin: 'Traditional, American',
+    rights: 'public-domain',
+    source: 'Traditional song of the North American prairies, in print by 1896',
     stage: 3,
     kind: 'strum',
     key: 'G',
@@ -252,6 +353,8 @@ export const SONGS: Song[] = [
     id: 'my-bonnie',
     title: 'My Bonnie Lies over the Ocean',
     origin: 'Traditional, Scottish',
+    rights: 'public-domain',
+    source: 'Traditional Scottish song, in print by 1881',
     stage: 3,
     kind: 'strum',
     key: 'G',
@@ -278,6 +381,9 @@ export const SONGS: Song[] = [
     id: 'silent-night',
     title: 'Silent Night',
     origin: 'Franz Gruber, 1818, words translated by John Freeman Young, 1859',
+    rights: 'public-domain',
+    source: 'Stille Nacht, first sung in 1818. English words printed in 1859',
+    writers: [{ name: 'Franz Xaver Gruber', died: 1863 }, { name: 'Joseph Mohr', died: 1848 }, { name: 'John Freeman Young', died: 1885 }],
     stage: 3,
     kind: 'strum',
     key: 'G',
@@ -300,6 +406,7 @@ export const SONGS: Song[] = [
     id: 'evening-song',
     title: 'Evening Song',
     origin: 'Written for the course',
+    rights: 'original',
     stage: 3,
     kind: 'strum',
     key: 'G',
@@ -315,6 +422,9 @@ export const SONGS: Song[] = [
     id: 'auld-lang-syne',
     title: 'Auld Lang Syne',
     origin: 'Robert Burns, 1788, to a traditional Scottish tune',
+    rights: 'public-domain',
+    source: 'Words set down by Robert Burns in 1788, to a traditional Scottish tune',
+    writers: [{ name: 'Robert Burns', died: 1796 }],
     stage: 3,
     kind: 'strum',
     key: 'G',
@@ -339,30 +449,40 @@ export const SONGS: Song[] = [
     id: 'ode-to-joy',
     title: 'Ode to Joy',
     origin: 'Ludwig van Beethoven, 1824',
+    rights: 'public-domain',
+    source: 'From the Ninth Symphony, 1824',
+    writers: [{ name: 'Ludwig van Beethoven', died: 1827 }],
     stage: 4,
     kind: 'melody',
     key: 'C',
     time: [4, 4],
     tempo: 96,
     line: 'E4q E4q F4q:1 G4q:3 | G4q:3 F4q:1 E4q D4q:3 | C4q:1 C4q:1 D4q:3 E4q | E4q. D4e:3 D4h:3 | E4q E4q F4q:1 G4q:3 | G4q:3 F4q:1 E4q D4q:3 | C4q:1 C4q:1 D4q:3 E4q | D4q. C4e:1 C4h:1',
+    backing: 'C | G | C | C . G . | C | G | C | G . C .',
     note: 'Five notes on the top two strings. Use the first finger for the first fret and the third finger for the third.',
   },
   {
     id: 'twinkle',
     title: 'Twinkle, Twinkle, Little Star',
     origin: 'Traditional, French tune',
+    rights: 'public-domain',
+    source: 'The tune is the French song Ah, vous dirai-je, maman, in print in 1761. The words are from Rhymes for the Nursery, 1806',
+    writers: [{ name: 'Jane Taylor', died: 1824 }],
     stage: 4,
     kind: 'melody',
     key: 'G',
     time: [4, 4],
     tempo: 96,
     line: 'G3q G3q D4q:3 D4q:3 | E4q E4q D4h:3 | C4q:1 C4q:1 B3q B3q | A3q:2 A3q:2 G3h | D4q:3 D4q:3 C4q:1 C4q:1 | B3q B3q A3h:2 | D4q:3 D4q:3 C4q:1 C4q:1 | B3q B3q A3h:2 | G3q G3q D4q:3 D4q:3 | E4q E4q D4h:3 | C4q:1 C4q:1 B3q B3q | A3q:2 A3q:2 G3h',
+    backing: 'G | C . G . | C . G . | D7 . G . | G . C . | G . D7 . | G . C . | G . D7 . | G | C . G . | C . G . | D7 . G .',
     note: 'Just three strings, G, B and high E. The tune climbs up, then walks back down a step at a time.',
   },
   {
     id: 'michael-row-tune',
     title: 'Michael, Row the Boat Ashore (tune)',
     origin: 'Traditional, African American spiritual',
+    rights: 'public-domain',
+    source: 'Traditional spiritual, first printed in Slave Songs of the United States, 1867',
     stage: 4,
     kind: 'melody',
     key: 'G',
@@ -370,12 +490,15 @@ export const SONGS: Song[] = [
     tempo: 84,
     pickup: 2,
     line: 'G3q B3q | D4q.:3 B3e D4q:3 E4q | D4h:3 B3q D4q:3 | E4w | D4h:3 B3q D4q:3 | D4q.:3 B3e C4q:1 B3q | A3h:2 G3q A3q:2 | B3h A3h:2 | G3h',
+    backing: 'G | G | C | G | G | D7 | G D7 | G',
     note: 'The tune you strummed in stage 3, now played note by note.',
   },
   {
     id: 'amazing-grace-tune',
     title: 'Amazing Grace (tune)',
     origin: 'Traditional American tune, New Britain',
+    rights: 'public-domain',
+    source: 'The tune New Britain is traditional, in print in Columbian Harmony, 1829',
     stage: 4,
     kind: 'melody',
     key: 'A',
@@ -383,6 +506,7 @@ export const SONGS: Song[] = [
     tempo: 76,
     pickup: 1,
     line: 'E3q:2 | A3h:2 C#4e:2 A3e:2 | C#4h:2 B3q | A3h:2 F#3q:4 | E3h:2 E3q:2 | A3h:2 C#4e:2 A3e:2 | C#4h:2 B3q | E4h C#4q:2 | E4q. C#4e:2 E4e C#4e:2 | A3h:2 E3q:2 | F#3q.:4 A3e:2 A3e:2 F#3e:4 | E3h:2 E3q:2 | A3h:2 C#4e:2 A3e:2 | C#4h:2 B3q | A3h.:2',
+    backing: 'A | A | D | A | A | E7 | A | A | A | D | A | A | E7 | A',
     // The pickup counts as the first measure of a tune.
     sections: [
       [1, 5],
@@ -398,6 +522,7 @@ export const SONGS: Song[] = [
     id: 'evening-song-picked',
     title: 'Evening Song, picked',
     origin: 'Written for the course',
+    rights: 'original',
     stage: 5,
     kind: 'pick',
     key: 'G',
@@ -411,6 +536,7 @@ export const SONGS: Song[] = [
     id: 'rising-sun',
     title: 'Rising Sun Arpeggios',
     origin: 'The chords of a traditional American song',
+    rights: 'original',
     stage: 5,
     kind: 'pick',
     key: 'A minor',
@@ -424,6 +550,8 @@ export const SONGS: Song[] = [
     id: 'greensleeves',
     title: 'Greensleeves',
     origin: 'Traditional, English, sixteenth century',
+    rights: 'public-domain',
+    source: "Traditional English tune, entered at Stationers' Hall in 1580",
     stage: 5,
     kind: 'melody',
     key: 'A minor',
@@ -431,6 +559,7 @@ export const SONGS: Song[] = [
     tempo: 96,
     pickup: 1,
     line: 'A3q:2 | C4h:1 D4q:3 | E4q. F4e:1 E4q | D4h:3 B3q | G3q. A3e:2 B3q | C4h:1 A3q:2 | A3q.:2 G#3e:1 A3q:2 | B3h G#3q:1 | E3h:2 A3q:2 | C4h:1 D4q:3 | E4q. F4e:1 E4q | D4h:3 B3q | G3q. A3e:2 B3q | C4q.:1 B3e A3q:2 | G#3q.:1 F#3e:4 G#3q:1 | A3h.:2',
+    backing: 'Am | C | G | Em | Am | Am | E | E | Am | C | G | Em | Am | E | Am',
     sections: [
       [1, 9],
       [10, 16],
@@ -443,6 +572,7 @@ export const SONGS: Song[] = [
     id: 'hillside',
     title: 'Hillside',
     origin: 'Written for the course',
+    rights: 'original',
     stage: 6,
     kind: 'strum',
     key: 'C',
@@ -459,6 +589,7 @@ export const SONGS: Song[] = [
     id: 'twelve-bar-blues',
     title: 'Twelve Bar Blues in A',
     origin: 'The traditional blues form',
+    rights: 'original',
     stage: 6,
     kind: 'strum',
     key: 'A',
@@ -474,4 +605,8 @@ export const SONGS: Song[] = [
     study: true,
     note: 'Four bars of A7, two of D7, two of A7, then E7, D7, A7 and E7 to turn it round and start again.',
   },
+  // -------------------------------------------------- the four roads
+  ...ROAD_SONGS,
+  // ------------------------------------------------- beyond the course
+  ...SHELF_SONGS,
 ];

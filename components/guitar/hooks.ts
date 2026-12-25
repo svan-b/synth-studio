@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { guitar, type AudioStatus } from '@/lib/guitar/audio/engine';
+import { speaking, voiceBus } from '@/lib/guitar/audio/speech';
 import { chordsKnown } from '@/lib/guitar/content/catalog';
+import type { FollowResult } from '@/lib/guitar/engine/follow';
 import { listener, type ListenStatus } from '@/lib/guitar/input/listen';
+import { weighDelay, type Weighed } from '@/lib/guitar/learn/delay';
 import { useGuitar } from '@/lib/guitar/learn/store';
+import { heldNow, onHeld } from '@/lib/guitar/music/chords';
 import { isNative, onVolume } from '@/lib/guitar/native/bridge';
 import { dayKey, type Emitter } from '@/lib/guitar/util/emitter';
 
@@ -49,6 +53,42 @@ export function useListening(active = true): { status: ListenStatus; start: () =
 /** Must the learner do something before the app can listen: tap to start, or allow the microphone? Not while it is only starting, or resting for an example. */
 export function micAsks(status: ListenStatus): boolean {
   return status.state === 'denied' || status.state === 'error' || (status.state === 'idle' && !listener.agreedTo);
+}
+
+/** Why the app cannot hear the guitar, and what to do about it. Null when nothing stands in the way. */
+export function micTrouble(status: ListenStatus): string | null {
+  if (status.state === 'denied') return "The microphone is switched off for this app. Turn it on in the iPad's Settings, under Privacy and Security, Microphone, then come back.";
+  if (status.state === 'error') return 'The microphone could not start. Another app may be using it. Close that one and try again.';
+  return null;
+}
+
+/** Is the voice speaking? */
+export function useSpeaking(): boolean {
+  return useEmitted(voiceBus, speaking);
+}
+
+/**
+ * True from when the microphone opens for as long as it is wanted, through
+ * every rest it takes while the app speaks or plays. For a run that is to go
+ * on after a word of advice, not begin again.
+ */
+export function useHears(status: ListenStatus): boolean {
+  const opened = useRef(false);
+  if (status.state === 'listening') opened.current = true;
+  else if (status.state !== 'resting' && status.state !== 'starting') opened.current = false;
+  return opened.current;
+}
+
+/** The last run that came late, or early, by the same amount from end to end, wherever it was played: in a lesson or in a song. */
+let offBefore: number | null = null;
+
+/** A finished run, weighed for a delay in the sound. One that comes twice is allowed for from then on. See delay.ts. */
+export function weighRun(result: FollowResult): Weighed {
+  const { settings, setSettings } = useGuitar.getState();
+  const heard = weighDelay(result, offBefore, settings.latencyMs);
+  offBefore = heard.before;
+  if (heard.found) setSettings({ latencyMs: heard.found.latencyMs });
+  return heard;
 }
 
 /** Keep the screen awake while practising. */
@@ -105,6 +145,7 @@ export function useApplySettings(): void {
   useEffect(() => {
     guitar.setVolume(settings.volume);
     guitar.setClickVolume(settings.clickVolume);
+    guitar.setBandVolume(settings.bandVolume ?? 0.8);
   }, [settings]);
 }
 
@@ -156,12 +197,11 @@ export function usePracticeTimer(onReport: (seconds: number, first: boolean) => 
   }, []);
 }
 
-/** Element size, for layouts that depend on it. */
-export function useSize<T extends HTMLElement>(): [React.RefObject<T>, { w: number; h: number }] {
-  const ref = useRef<T>(null);
+/** Element size, for layouts that depend on it. The element may come and go. */
+export function useSize<T extends HTMLElement>(): [(el: T | null) => void, { w: number; h: number }] {
+  const [el, ref] = useState<T | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
@@ -169,11 +209,19 @@ export function useSize<T extends HTMLElement>(): [React.RefObject<T>, { w: numb
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [el]);
   return [ref, size];
 }
 
+/** One rem in pixels. The text size setting changes it. */
+export const remNow = (): number => (typeof document === 'undefined' ? 18 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 18);
+
 /** The chords the learner has been taught, for the chord check to compare a strum with. */
+/** Goes up when the way the learner holds their chords changes, so music and pictures made with the old shapes are made again. */
+export function useShapes(): number {
+  return useSyncExternalStore(onHeld, heldNow, () => 0);
+}
+
 export function useKnownChords(): string[] {
   const lessons = useGuitar((s) => s.lessons);
   return useMemo(() => chordsKnown((id) => lessons[id]?.done === true), [lessons]);

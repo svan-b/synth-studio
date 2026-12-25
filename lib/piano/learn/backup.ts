@@ -7,7 +7,7 @@
  * can never wipe out progress or leave a screen that will not open.
  */
 
-import { allPieces, lessonOrder, pieceInfo } from '../content/catalog';
+import { allPieces, entryOf, lessonOrder, pieceInfo } from '../content/catalog';
 import { newPieceState, type PieceState, type SectionState } from './coach';
 import type { StoredCard } from './srs';
 import type { DayLog, DrillState, LessonProgress, PieceRecordings, Profile, Recording, Settings } from './store';
@@ -107,6 +107,7 @@ function cleanProfile(p: Obj): Partial<Profile> {
   if (p.experience === 'new' || p.experience === 'some' || p.experience === 'returning') out.experience = p.experience;
   if (isNum(p.minutes) && p.minutes >= 5 && p.minutes <= 120) out.minutes = Math.round(p.minutes);
   if (isDay(p.startedOn)) out.startedOn = p.startedOn;
+  if (typeof p.song === 'string' && (p.song === 'none' || entryOf(p.song))) out.song = p.song;
   return out;
 }
 

@@ -16,7 +16,7 @@
 import { firstPosition, type StringNo } from '../music/theory';
 import { Emitter, clamp } from '../util/emitter';
 import { CLICK_HZ } from './click';
-import { APP_PLUCK, BODY, Biquad, VOICE, pluck, rmsDb, ringSeconds, snapFor, strumTiming } from './synth';
+import { BODY, VOICE, appNote, strumTiming } from './synth';
 
 export interface AudioStatus {
   state: 'idle' | 'ready' | 'error';
@@ -36,21 +36,41 @@ function contextCtor(): typeof AudioContext | undefined {
   return window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 }
 
-/** Level each note is brought to before velocity, in dB below full scale, as a small speaker would give it. */
-const NOTE_LEVEL_DB = -19;
-/**
- * An iPad's speaker gives little below a couple of hundred hertz. A note's
- * level is read above that, so the low strings come out as loud to the ear
- * as the high ones. The lift this gives a low note is held to a few dB, so
- * through headphones the bass strings do not boom.
- */
-const SPEAKER_HZ = 190;
-const LOW_NOTE_LIFT_DB = 6;
-
 /** Milliseconds an iPad takes to bring sound back to full strength once the microphone is let go. */
 const SETTLE_MS = 280;
 /** How hard the guitar is pushed into the stage that holds its level steady. */
 const DRIVE = 1.6;
+
+/**
+ * How far the band is lifted to sit beside the guitar. The guitar is pushed
+ * up and evened out before the mix, and the drums and bass are not, so left
+ * alone they sit some 15 dB under it and are lost beside a real guitar in
+ * the room. This puts a full kick or snare a little under the guitar's own
+ * peaks, with the volume setting at its usual place.
+ */
+const BAND_LIFT = 2.5;
+/** Below this the band is rolled away. An iPad's speaker gives nothing down there, and it would only use up room the limiter needs. */
+const BAND_FLOOR_HZ = 70;
+/** How loud a record is played for a setting of the band's volume. At its usual place, as the record was made. */
+const recordLevel = (volume: number): number => Math.min(1.5, (volume * volume) / 0.64);
+/**
+ * How loud the teacher's voice is played. Its recordings are all of one
+ * loudness, with their peaks near full scale. Played a little above that, with
+ * the limiter rounding the peaks, it is as loud as other spoken audio, and
+ * not much under the band that comes in after it.
+ */
+const VOICE_LEVEL = 1.4;
+/**
+ * A chord called out over the band. Words are told apart between a few
+ * hundred and a few thousand hertz, just where guitars and keys are busy. So
+ * for as long as the word lasts the music gives way there, by this many dB,
+ * while its drums and bass go on as they were and the beat does not flinch.
+ */
+const ROOM_HZ = 1300;
+const ROOM_WIDTH = 0.38;
+const ROOM_DB = -13;
+/** After the last click, how long the listener still allows for one, in seconds: longer than a beat at the slowest speed. */
+const CLICK_HOLD_S = 2;
 
 /** A curve that leaves quiet sound alone and rounds the loudest moments off below full scale, so the pick's first instant does not set the level for the whole note. */
 function roundOff(knee = 0.8, top = 0.98): Float32Array {
@@ -67,11 +87,21 @@ function roundOff(knee = 0.8, top = 0.98): Float32Array {
 /** Notes the course plays most, made ready ahead of time so the first strum is not late. */
 const COMMON = [40, 42, 43, 45, 47, 48, 50, 52, 54, 55, 56, 57, 59, 60, 61, 62, 64, 65, 66, 67, 69];
 
+/** Seconds of a plucked note that belong to the pick, left out of a note the fretting hand sounds by itself. */
+const JOINED_FROM = 0.03;
+/** Seconds a string sounds with a hand laid on it. */
+const STOPPED_FOR = 0.022;
+
 class GuitarEngine {
   ctx: Ctx | null = null;
   private master: GainNode | null = null;
   private guitarBus: GainNode | null = null;
   private clickBus: GainNode | null = null;
+  private bandBus: GainNode | null = null;
+  private recordBus: GainNode | null = null;
+  private voiceBus: GainNode | null = null;
+  private callBus: AudioNode | null = null;
+  private room: BiquadFilterNode | null = null;
   private mix: GainNode | null = null;
   private meter: AnalyserNode | null = null;
   private meterBuf: Float32Array | null = null;
@@ -79,6 +109,9 @@ class GuitarEngine {
   private voices = new Map<StringNo | 'free', Voice[]>();
   private volume = 1;
   private clickVolume = 0.7;
+  /** Audio time of the latest click played or scheduled. */
+  private lastClick = -Infinity;
+  private bandVolume = 0.8;
   private knownLatency = 0;
   private warmed = false;
   private variant = 0;
@@ -278,10 +311,53 @@ class GuitarEngine {
     round.oversample = '4x';
     even.connect(round);
     this.mix = ctx.createGain();
-    round.connect(this.mix);
+    // All of the music, which can make room for a word.
+    const music = ctx.createGain();
+    this.room = ctx.createBiquadFilter();
+    this.room.type = 'peaking';
+    this.room.frequency.value = ROOM_HZ;
+    this.room.Q.value = ROOM_WIDTH;
+    this.room.gain.value = 0;
+    music.connect(this.room);
+    this.room.connect(this.mix);
+    round.connect(music);
     this.clickBus = ctx.createGain();
     this.clickBus.gain.value = Math.sqrt(this.clickVolume);
     this.clickBus.connect(this.mix);
+    // The band that plays along: drums and bass. It joins after the guitar's own shaping, and shares the limiter.
+    this.bandBus = ctx.createGain();
+    this.bandBus.gain.value = BAND_LIFT * this.bandVolume * this.bandVolume;
+    const floor = ctx.createBiquadFilter();
+    floor.type = 'highpass';
+    floor.frequency.value = BAND_FLOOR_HZ;
+    floor.Q.value = 0.7;
+    this.bandBus.connect(floor);
+    floor.connect(music);
+    // A record being played along to. It was mixed and shaped by its makers, so all it is given is its place beside the guitar.
+    this.recordBus = ctx.createGain();
+    this.recordBus.gain.value = recordLevel(this.bandVolume);
+    const under = ctx.createBiquadFilter();
+    under.type = 'highpass';
+    under.frequency.value = BAND_FLOOR_HZ;
+    under.Q.value = 0.7;
+    this.recordBus.connect(under);
+    under.connect(music);
+    // The teacher's voice, as it was recorded.
+    this.voiceBus = ctx.createGain();
+    this.voiceBus.gain.value = VOICE_LEVEL;
+    this.voiceBus.connect(this.mix);
+    // The same voice over the band: without the depth that would be lost there anyway, and with more of what makes a word clear.
+    const lean = ctx.createBiquadFilter();
+    lean.type = 'highpass';
+    lean.frequency.value = 200;
+    const clear = ctx.createBiquadFilter();
+    clear.type = 'peaking';
+    clear.frequency.value = 2600;
+    clear.Q.value = 0.7;
+    clear.gain.value = 5;
+    lean.connect(clear);
+    clear.connect(this.voiceBus);
+    this.callBus = lean;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2;
     limiter.knee.value = 0;
@@ -314,6 +390,45 @@ class GuitarEngine {
     if (this.guitarBus && this.ctx) this.guitarBus.gain.setTargetAtTime(this.volume * this.volume, this.ctx.currentTime, 0.02);
   }
 
+  /** Where the band's drums and bass are played into, or null before sound has started. */
+  get bandInput(): AudioNode | null {
+    return this.bandBus;
+  }
+
+  /** Where a record is played into, or null before sound has started. */
+  get recordInput(): AudioNode | null {
+    return this.recordBus;
+  }
+
+  /** Where the teacher's voice is played into, or null before sound has started. */
+  get voiceInput(): AudioNode | null {
+    return this.voiceBus;
+  }
+
+  /** Where a word said over the band is played into, or null before sound has started. */
+  get callInput(): AudioNode | null {
+    return this.callBus;
+  }
+
+  /** Have the music make room for a word from one time to another. Returns a function that ends it at once. */
+  makeRoom(from: number, to: number): () => void {
+    const ctx = this.ctx;
+    const gain = this.room?.gain;
+    if (!ctx || !gain) return () => undefined;
+    gain.setTargetAtTime(ROOM_DB, Math.max(ctx.currentTime, from - 0.05), 0.02);
+    gain.setTargetAtTime(0, Math.max(ctx.currentTime, to), 0.08);
+    return () => {
+      gain.cancelScheduledValues(ctx.currentTime);
+      gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    };
+  }
+
+  setBandVolume(v: number): void {
+    this.bandVolume = clamp(v, 0, 1);
+    if (this.recordBus && this.ctx) this.recordBus.gain.setTargetAtTime(recordLevel(this.bandVolume), this.ctx.currentTime, 0.02);
+    if (this.bandBus && this.ctx) this.bandBus.gain.setTargetAtTime(BAND_LIFT * this.bandVolume * this.bandVolume, this.ctx.currentTime, 0.02);
+  }
+
   setClickVolume(v: number): void {
     this.clickVolume = clamp(v, 0, 1);
     if (this.clickBus && this.ctx) this.clickBus.gain.setTargetAtTime(Math.sqrt(this.clickVolume), this.ctx.currentTime, 0.02);
@@ -327,21 +442,7 @@ class GuitarEngine {
     let buf = this.buffers.get(key);
     if (!buf) {
       const rate = ctx.sampleRate;
-      const data = pluck(midi, rate, {
-        velocity: APP_PLUCK.velocity,
-        position: APP_PLUCK.position,
-        snap: Math.min(1, snapFor(midi) + APP_PLUCK.snapLift),
-        seconds: Math.min(4, ringSeconds(midi) * 0.75),
-        seed: midi * 31 + (take % 2) * 7 + 1,
-      });
-      // Each note is brought to the same level over its first quarter of a second, as a small speaker would give it.
-      const span = Math.round(0.25 * rate);
-      const whole = rmsDb(data, 0, span);
-      const heard = data.slice(0, span);
-      Biquad.highpass(rate, SPEAKER_HZ, 0.6).process(heard);
-      const level = Math.max(rmsDb(heard), whole - LOW_NOTE_LIFT_DB);
-      const gain = Math.pow(10, (NOTE_LEVEL_DB - level) / 20);
-      for (let i = 0; i < data.length; i++) data[i] *= gain;
+      const data = appNote(midi, rate, take);
       buf = ctx.createBuffer(1, data.length, rate);
       buf.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
       this.buffers.set(key, buf);
@@ -365,7 +466,12 @@ class GuitarEngine {
    * Pluck one note. `string` says which string it is on, so the note before
    * it on that string stops. Returns when the note will end.
    */
-  pluck(midi: number, when?: number, opts: { velocity?: number; string?: StringNo | null; seconds?: number; into?: AudioNode } = {}): number {
+  /**
+   * `joined` is a note sounded by the fretting hand alone, with the pick's
+   * attack left out. `stopped` is one with a hand laid on the string, which
+   * gives the pick's knock and hardly a note.
+   */
+  pluck(midi: number, when?: number, opts: { velocity?: number; string?: StringNo | null; seconds?: number; into?: AudioNode; joined?: boolean; stopped?: boolean } = {}): number {
     const ctx = this.ctx;
     if (!ctx || !this.guitarBus) return 0;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
@@ -379,17 +485,22 @@ class GuitarEngine {
     const gain = ctx.createGain();
     // Velocity sets level on a curve: soft notes are clearly softer, loud ones only a little louder.
     const level = Math.pow(velocity, 1.4) * 1.25;
-    gain.gain.setValueAtTime(level, t);
-    const seconds = opts.seconds ?? buf.duration;
-    const ends = t + Math.min(seconds, buf.duration);
-    if (seconds < buf.duration) {
+    const into = opts.joined ? JOINED_FROM : 0;
+    if (opts.joined) {
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(level, t + 0.012);
+    } else gain.gain.setValueAtTime(level, t);
+    const seconds = opts.stopped ? STOPPED_FOR : (opts.seconds ?? buf.duration);
+    const fade = opts.stopped ? 0.045 : 0.12;
+    const ends = t + Math.min(seconds, buf.duration - into);
+    if (seconds < buf.duration - into) {
       gain.gain.setValueAtTime(level, ends);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ends + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ends + fade);
     }
     source.connect(gain);
     gain.connect(opts.into ?? this.guitarBus);
-    source.start(t);
-    source.stop(Math.min(t + buf.duration, ends + 0.15));
+    source.start(t, into);
+    source.stop(Math.min(t + buf.duration - into, ends + fade + 0.03));
     const voice: Voice = { source, gain, ends };
     if (!opts.into) {
       const list = this.voices.get(str) ?? [];
@@ -432,7 +543,7 @@ class GuitarEngine {
    * sounds. The strum begins at `when`, and the last string sounds a few
    * hundredths of a second later. Returns when the strum will have died away.
    */
-  strum(notes: Array<{ string: StringNo; midi: number }>, when?: number, opts: { dir?: 'down' | 'up'; velocity?: number; spread?: number; seconds?: number; into?: AudioNode } = {}): number {
+  strum(notes: Array<{ string: StringNo; midi: number }>, when?: number, opts: { dir?: 'down' | 'up'; velocity?: number; spread?: number; seconds?: number; into?: AudioNode; stopped?: boolean } = {}): number {
     const ctx = this.ctx;
     if (!ctx || notes.length === 0) return 0;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
@@ -448,7 +559,7 @@ class GuitarEngine {
     );
     let ends = t;
     for (const s of timing) {
-      ends = Math.max(ends, this.pluck(s.midi, t + s.offset, { velocity: s.velocity, string: byMidi.get(s.midi) ?? null, seconds: opts.seconds, into: opts.into }));
+      ends = Math.max(ends, this.pluck(s.midi, t + s.offset, { velocity: s.velocity, string: byMidi.get(s.midi) ?? null, seconds: opts.seconds, into: opts.into, stopped: opts.stopped }));
     }
     return ends;
   }
@@ -468,6 +579,7 @@ class GuitarEngine {
     const ctx = this.ctx;
     if (!ctx || !this.clickBus) return;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
+    if (t > this.lastClick) this.lastClick = t;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -487,6 +599,11 @@ class GuitarEngine {
         /* gone */
       }
     };
+  }
+
+  /** Is the click playing, and loud enough to hear, around this audio time? The listener then looks for strums away from its pitch. */
+  clicking(time: number): boolean {
+    return this.clickVolume > 0.02 && this.lastClick > time - CLICK_HOLD_S;
   }
 
   /** A small bright pair of notes for something done well. */

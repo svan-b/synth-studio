@@ -88,6 +88,12 @@ export const STAGE4: Lesson[] = [
         display: 'tab',
         hints: 'always',
       },
+      {
+        kind: 'band',
+        text: 'Now with the band, nice and slowly. If you lose your place, come back in at the next bar.',
+        music: { song: 'ode-to-joy' },
+        tempoPct: 60,
+      },
     ],
   },
   {
@@ -131,6 +137,12 @@ export const STAGE4: Lesson[] = [
         display: 'tab',
         hints: 'delay',
       },
+      {
+        kind: 'band',
+        text: 'And with the band. A children\'s song sounds grown up with a bass and drums under it.',
+        music: { song: 'twinkle' },
+        tempoPct: 65,
+      },
     ],
   },
   {
@@ -173,6 +185,11 @@ export const STAGE4: Lesson[] = [
         music: { song: 'amazing-grace-tune' },
         display: 'tab',
         hints: 'delay',
+      },
+      {
+        kind: 'band',
+        text: 'Once more with the band, slow and singing. You strummed this one. Now you are the voice.',
+        music: { song: 'amazing-grace-tune' },
       },
     ],
   },

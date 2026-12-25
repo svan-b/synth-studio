@@ -4,7 +4,7 @@
  * work on a piece, then a different skill for contrast.
  */
 
-import { allPieces, getLesson, lessonOrder, lessonUnlocked, pieceInfo } from '../content/catalog';
+import { allPieces, bookEntries, currentStage, entryOf, getLesson, lessonOrder, lessonUnlocked, pieceInfo, type BookEntry } from '../content/catalog';
 import { dayKey, dayNumber, endOfDay } from '../util/emitter';
 import { isKept, pieceProgress, type PieceState } from './coach';
 import { isDue, type StoredCard } from './srs';
@@ -26,6 +26,8 @@ export interface PlanInput {
   days?: Record<string, unknown>;
   /** When each exercise was last practised, so the one left longest comes next. */
   drills?: Record<string, { lastOn?: string } | undefined>;
+  /** The song the learner chose from the songbook: a piece's id, or a longer work's. */
+  song?: string;
   /** The day's session is already done. This is extra practice, with nothing new in it. */
   again?: boolean;
   now?: Date;
@@ -73,6 +75,43 @@ export function skippedPieces(lessons: Record<string, LessonProgress>, pieces: R
     for (const p of getLesson(id).pieces ?? []) if (!met.includes(p) && !out.includes(p)) out.push(p);
   }
   return out;
+}
+
+/** The part of a song to learn now: the first not yet learned, or null once all of it is. */
+export function nextPart(entry: BookEntry, pieces: Record<string, PieceState>): string | null {
+  return entry.parts.find((id) => !pieces[id]?.learned) ?? null;
+}
+
+/**
+ * The song the learner chose for themselves, as the piece to work on now. A
+ * longer work moves on by itself: when a part is learned the next part is the
+ * song, and after the parts the whole of it. Null when nothing is chosen, or
+ * when what was chosen is learned to the end.
+ */
+export function currentSong(song: string | undefined, pieces: Record<string, PieceState>): string | null {
+  if (!song) return null;
+  const entry = entryOf(song);
+  if (!entry) return null;
+  if (entry.parts.includes(song) && !pieces[song]?.learned) return song;
+  return nextPart(entry, pieces);
+}
+
+/**
+ * A few songs to choose between, the ones nearest to what the learner can play now. A song begun and
+ * left comes first. After that the fewer lessons a song leans on that are still ahead, the nearer it
+ * is. The few are taken from different shelves where they can be, so that the choice is a real one.
+ */
+export function songChoices(lessons: Record<string, LessonProgress>, pieces: Record<string, PieceState>, count = 3): BookEntry[] {
+  const isDone = done(lessons);
+  const stage = currentStage(isDone);
+  const open = bookEntries().filter((e) => nextPart(e, pieces) !== null);
+  const begun = (e: BookEntry) => e.parts.some((id) => pieces[id] && !pieces[id].learned);
+  const reach = (e: BookEntry) => (begun(e) ? -1 : e.needs.filter((id) => !isDone(id)).length * 10 + Math.max(0, e.stage - stage));
+  const ranked = open.map((e, i) => ({ e, r: reach(e), i })).sort((a, b) => a.r - b.r || a.i - b.i);
+  const out: BookEntry[] = [];
+  for (const x of ranked) if (out.length < count && !out.some((o) => o.shelf === x.e.shelf)) out.push(x.e);
+  for (const x of ranked) if (out.length < count && !out.includes(x.e)) out.push(x.e);
+  return out.sort((a, b) => ranked.findIndex((x) => x.e === a) - ranked.findIndex((x) => x.e === b));
 }
 
 /** Whether the learner has met staff notation yet. */
@@ -296,6 +335,22 @@ export function planDay(input: PlanInput): {
     };
   }
 
+  // The song the learner chose for themselves has a place in every session. What a learner picks is
+  // what they practise longest, so it is never crowded out for good by the course's own pieces.
+  const songId = currentSong(input.song, input.pieces);
+  let song: Block | null = null;
+  if (songId && songId !== pieceId) {
+    const info = pieceInfo(songId);
+    const progress = pieceProgress(info, input.pieces[songId]);
+    song = {
+      kind: 'piece',
+      id: songId,
+      minutes: !piece && budget >= 20 ? 7 : 5,
+      title: info.title,
+      detail: progress === 0 ? 'The song you chose. Start it today' : `Your song, ${Math.round(progress * 100)} percent learned`,
+    };
+  }
+
   // Keep a learned piece alive. One that went rusty gets a little longer, to win it back.
   const reviewId = pieceDueForReview(input.pieces, input.cards, now);
   const rusty = reviewId ? isRusty(input.pieces[reviewId]) : false;
@@ -372,7 +427,10 @@ export function planDay(input: PlanInput): {
     blocks.push(second);
     total += second.minutes;
   }
-  add(piece);
+  // The course's piece and the learner's own song share the session. Where both do not fit, they take the days in turn.
+  const turnOfSong = piece !== null && song !== null && total + piece.minutes + song.minutes > budget + OVER && dayIndex % 2 === 1;
+  add(turnOfSong ? song : piece);
+  add(turnOfSong ? piece : song);
   add(piece2);
   add(review);
   add(drill);
@@ -380,7 +438,7 @@ export function planDay(input: PlanInput): {
 
   // Time to spare goes to the pieces first, then to a second kind of exercise.
   let spare = budget - total;
-  const main = blocks.find((b) => b.kind === 'piece' && b.id === pieceId);
+  const main = blocks.find((b) => b.kind === 'piece' && b.id === (pieceId ?? songId));
   const also = piece2 && blocks.includes(piece2) ? piece2 : null;
   if (main && spare >= 1) {
     const more = Math.min(spare, 8);

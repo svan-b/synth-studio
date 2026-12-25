@@ -27,10 +27,10 @@
 import { CLICK_FREQS } from '../audio/click';
 import { guitar } from '../audio/engine';
 import { TunerInput, type PitchReading } from '../dsp/pitch';
-import { GuitarTracker } from '../dsp/tracker';
+import { GuitarTracker, type Left } from '../dsp/tracker';
 import { isNative } from '../native/bridge';
 import { Emitter } from '../util/emitter';
-import { emitNote, emitStrike } from './bus';
+import { emitNote, emitStrike, ringingBus } from './bus';
 
 export interface ListenStatus {
   /**
@@ -62,6 +62,25 @@ function micDimsSound(): boolean {
   return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1);
 }
 
+const GAIN_KEY = 'os-guitar-mic-gain';
+
+function keptGain(): number {
+  try {
+    const v = Number(typeof localStorage !== 'undefined' ? localStorage.getItem(GAIN_KEY) : null);
+    return Number.isFinite(v) && v > 0 ? v : 8;
+  } catch {
+    return 8;
+  }
+}
+
+function keepGain(gain: number): void {
+  try {
+    localStorage.setItem(GAIN_KEY, gain.toFixed(3));
+  } catch {
+    /* private browsing: the gain is learned again next time */
+  }
+}
+
 class Listener {
   readonly status = new Emitter<ListenStatus>();
   /** A steady stream of pitch readings while the tuner wants them. */
@@ -74,11 +93,19 @@ class Listener {
   private tracker: GuitarTracker | null = null;
   private tunerIn: TunerInput | null = null;
   private expected: Set<number> | null = null;
+  private room = 0;
   private suppressUntil = -Infinity;
   private lastStatusAt = 0;
   private pitchWanted = 0;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
+  /** Sound being taken down as it is, block by block, while a song plays in the room. */
+  private tape: Float32Array[] | null = null;
+  private tapeRate = 48000;
+  private tapeLength = 0;
+  /** The last stretch of sound as it came in, while the jam wants to hear it over again. The guitar is listened for all the while. */
+  private kept: Array<{ time: number; samples: Float32Array }> | null = null;
+  private keptFor = 0;
   private opening: Promise<boolean> | null = null;
   /** The learner has agreed to listening: a tap in a browser, and at once inside the iPad app. */
   private agreed = false;
@@ -91,8 +118,14 @@ class Listener {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private workletFor: BaseAudioContext | null = null;
   private tuning = 0;
+  /** What the last ear knew of this player and this room, by which the next one can tell a chord just struck from one that has been ringing for a while. */
+  private left: Left | null = null;
+  /** The gain that suited this guitar and this room last time, so the first strums are heard at once. */
+  private gain = keptGain();
   /** For checks on a computer: behave as an iPad does, where the microphone steps aside for the app's own sound. */
   forceAside: boolean | null = null;
+  /** For the same checks: milliseconds the microphone takes to open. */
+  slowToOpen = 0;
 
   getStatus(): ListenStatus {
     return this.current;
@@ -181,11 +214,14 @@ class Listener {
       if (this.asides === 0) void this.sync();
     };
     if (!this.stepsAside) return release;
+    // A microphone still opening counts as open: once it has opened, the
+    // opening sees it is no longer wanted and shuts it again, and the iPad
+    // must still be brought back to full sound before anything plays.
+    const wasOpening = this.opening !== null;
     if (this.opening) await this.opening.catch(() => false);
-    if (this.stream) {
-      this.shut();
-      await guitar.toPlayback();
-    }
+    const had = this.stream !== null;
+    if (had) this.shut();
+    if (had || wasOpening) await guitar.toPlayback();
     return release;
   }
 
@@ -242,13 +278,18 @@ class Listener {
       return false;
     }
     this.stream = stream;
+    if (this.slowToOpen > 0) await new Promise((resolve) => setTimeout(resolve, this.slowToOpen));
     await guitar.resume();
     this.tracker = new GuitarTracker(ctx.sampleRate);
     this.tracker.tuningCents = this.tuning;
+    this.tracker.gain = this.gain;
     this.tracker.expected = this.expected;
+    this.tracker.room = this.room;
     this.tracker.suppressUntil = this.suppressUntil;
     this.tracker.clicks = CLICK_FREQS;
     this.tracker.onStrike = (s) => emitStrike({ ...s, source: 'mic' });
+    this.tracker.arrive(this.left);
+    this.tracker.onRinging = (r) => ringingBus.emit(r);
     this.tunerIn = new TunerInput(ctx.sampleRate);
     this.source = ctx.createMediaStreamSource(this.stream);
     this.sink = ctx.createGain();
@@ -287,10 +328,13 @@ class Listener {
     node.connect(this.sink);
     this.node = node;
     const track = stream.getAudioTracks()[0];
-    // A phone call, another app or the iPad going to sleep can take the microphone away.
+    // A phone call, another app or the iPad going to sleep can take the microphone away. Where a screen still listens, it is asked for again,
+    // and if somebody else has it by then, the screen says so and offers to try again.
     if (track)
       track.onended = () => {
-        if (this.stream === stream) this.shut();
+        if (this.stream !== stream) return;
+        this.shut();
+        void this.sync();
       };
     this.set({ state: 'listening', heard: 0, source: track?.label ?? '' });
     return true;
@@ -338,21 +382,35 @@ class Listener {
     this.source = null;
     this.node = null;
     this.sink = null;
-    if (this.tracker) this.tuning = this.tracker.tuningCents;
+    if (this.tracker) {
+      this.tuning = this.tracker.tuningCents;
+      this.gain = this.tracker.gain;
+      this.left = this.tracker.leave();
+      keepGain(this.gain);
+    }
     this.tracker = null;
     if (had) guitar.setSessionType('playback');
     this.rest();
   }
 
-  /** Tell the detector which notes the music expects next. */
-  expect(notes: number[] | null): void {
+  /** Tell the detector which notes the music expects next, and how many seconds it leaves after a strum before another can come. */
+  expect(notes: number[] | null, room = 0): void {
     this.expected = notes && notes.length > 0 ? new Set(notes) : null;
-    if (this.tracker) this.tracker.expected = this.expected;
+    this.room = room;
+    if (!this.tracker) return;
+    this.tracker.expected = this.expected;
+    this.tracker.room = room;
   }
 
   /** Ignore what is heard until this audio time, while the app itself is playing. */
   suppress(until: number): void {
     if (until > this.suppressUntil) this.suppressUntil = until;
+    if (this.tracker) this.tracker.suppressUntil = this.suppressUntil;
+  }
+
+  /** What was being played has been cut short: listen again from this audio time, if that is sooner. */
+  unsuppress(from: number): void {
+    if (from < this.suppressUntil) this.suppressUntil = from;
     if (this.tracker) this.tracker.suppressUntil = this.suppressUntil;
   }
 
@@ -417,11 +475,85 @@ class Listener {
     });
   }
 
+  /**
+   * Take down everything heard from now on, just as it comes in, for a song
+   * played in the room. The guitar is not listened for meanwhile.
+   */
+  startTape(): boolean {
+    if (!this.active || !guitar.ctx) return false;
+    this.tape = [];
+    this.tapeLength = 0;
+    this.tapeRate = guitar.ctx.sampleRate;
+    return true;
+  }
+
+  /** Seconds taken down so far. */
+  get taped(): number {
+    return this.tapeLength / this.tapeRate;
+  }
+
+  /** Stop, and hand over what was taken down, or null when there is nothing. What was heard before the microphone was taken away is still here. */
+  stopTape(): { samples: Float32Array; rate: number } | null {
+    const blocks = this.tape;
+    this.tape = null;
+    if (!blocks || this.tapeLength === 0) return null;
+    const samples = new Float32Array(this.tapeLength);
+    let at = 0;
+    for (const b of blocks) {
+      samples.set(b, at);
+      at += b.length;
+    }
+    return { samples, rate: this.tapeRate };
+  }
+
+  /**
+   * Keep the last so many seconds of what is heard, for something that needs
+   * to hear a chord over again with what came after it. Returns a function
+   * that lets it go.
+   */
+  keepSound(seconds: number): () => void {
+    this.kept = [];
+    this.keptFor = seconds;
+    return () => {
+      this.kept = null;
+    };
+  }
+
+  /** The kept sound from an audio time onwards, or from as far back as there is, with the time it starts. */
+  soundSince(from: number): { samples: Float32Array; rate: number; time: number } | null {
+    const blocks = (this.kept ?? []).filter((b) => b.time + b.samples.length / this.rate > from);
+    if (blocks.length === 0) return null;
+    const samples = new Float32Array(blocks.reduce((n, b) => n + b.samples.length, 0));
+    let at = 0;
+    for (const b of blocks) {
+      samples.set(b.samples, at);
+      at += b.samples.length;
+    }
+    return { samples, rate: this.rate, time: blocks[0].time };
+  }
+
+  private get rate(): number {
+    return guitar.ctx?.sampleRate ?? 48000;
+  }
+
   // --------------------------------------------------------------- the stream
 
   private onBlock(samples: Float32Array, time: number): void {
+    if (this.tape) {
+      this.tape.push(samples);
+      this.tapeLength += samples.length;
+      let sum = 0;
+      for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+      this.set({ level: 10 * Math.log10(sum / samples.length + 1e-12) });
+      return;
+    }
+    if (this.kept) {
+      this.kept.push({ time, samples });
+      while (this.kept.length > 1 && this.kept[0].time < time - this.keptFor) this.kept.shift();
+    }
     const tracker = this.tracker;
     if (!tracker) return;
+    tracker.clickActive = guitar.clicking(time);
     const found = tracker.process(samples, time);
     for (const d of found) emitNote({ midi: d.midi, velocity: d.strength, time: d.time, source: 'mic', assisted: d.assisted });
     if (this.pitchWanted > 0) this.feedPitch(samples, time);

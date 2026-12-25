@@ -57,6 +57,9 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > LEARN FROM THE FIRST NOTE
 > A course of 39 short lessons takes you from finding middle C to Bach, Beethoven and Satie. You learn tunes by ear and by shape first, then read them on the staff. Reading, rhythm, sharps and flats, chords, scales, the pedal, playing by ear and making music up each have lessons of their own. If you already play, start further in.
 >
+> MUSIC YOU CHOOSE
+> A songbook beside the course holds Moonlight Sonata, Für Elise, Clair de lune, The Entertainer, Rondo alla Turca and more, the longest in parts you learn one at a time, with famous openings short enough to learn in one sitting. Choose a piece and it gets a few minutes of every session until it is yours.
+>
 > PRACTISE THE WAY THAT WORKS
 > Each piece is learned with a coach built on research into how people learn to play. It finds the parts you already know and skips them, breaks the rest into phrases, brings the hands together early, and speeds up only once a passage holds. When something goes wrong it says where and what, such as slips in measure 3, quick notes running ahead, or long notes let go too early.
 >
@@ -85,6 +88,12 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > The app is meant to be used with a digital piano connected over MIDI, by USB cable or Bluetooth. Without one, every part of it can be reviewed with the keys on the screen. In first run setup, tap Not now on the Connect your piano page, and the app plays from the keys on the screen. The connection is under Settings, Your piano. The microphone option listens to an acoustic piano and asks for permission only when chosen.
 >
 > Bluetooth is used only to connect to a piano's Bluetooth MIDI.
+
+## What's new in 1.1
+
+For the update's "What's New in This Version" field.
+
+> A songbook of famous music. Moonlight Sonata, Für Elise, Clair de lune, The Entertainer, Rondo alla Turca, the Toccata in D minor and more, with longer works in short parts you can finish. Choose a piece and it gets time in every session. Progress now counts the days you played this week instead of days in a row. Some scores are drawn more cleanly.
 
 ## Screenshots
 

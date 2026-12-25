@@ -10,7 +10,7 @@ import { midi } from '@/lib/piano/input/midi';
 import { getLesson, pieceInfo } from '@/lib/piano/content/catalog';
 import { pieceProgress } from '@/lib/piano/learn/coach';
 import { currentPiece, planDay, planSession, type Block } from '@/lib/piano/learn/planner';
-import { saveTrouble, streak, usePiano, type SessionBase } from '@/lib/piano/learn/store';
+import { daysThisWeek, saveTrouble, usePiano, type SessionBase } from '@/lib/piano/learn/store';
 import { addDays, dayKey, noonOf } from '@/lib/piano/util/emitter';
 import Drill from './Drills';
 import { useApplySettings, useHints, useQuietRemote, useRemote, useTheme, useWakeLock } from './hooks';
@@ -65,15 +65,15 @@ function recap(before: SessionBase, parts: Block[]): Array<[string, string]> {
       if (to > from) rows.push([info.title, `${from} to ${to} percent learned`]);
     }
   }
-  const run = streak(now.days);
-  if (run >= 2) rows.push(['Days in a row', String(run)]);
+  const week = daysThisWeek(now.days);
+  if (week >= 2) rows.push(['Days played this week', String(week)]);
   return rows;
 }
 
 /** What tomorrow's session opens with, to give the next visit something to come back to. */
 function tomorrow(): string | null {
   const s = usePiano.getState();
-  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, now: noonOf(addDays(dayKey(), 1)) });
+  const day = planDay({ minutes: s.profile.minutes, lessons: s.lessons, pieces: s.pieces, cards: s.cards, days: s.days, drills: s.drills, song: s.profile.song, now: noonOf(addDays(dayKey(), 1)) });
   const plan = day.blocks;
   const first = plan.find((b) => b.kind === 'lesson') ?? plan.find((b) => b.kind === 'piece') ?? plan[0];
   if (!first) return null;

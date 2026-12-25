@@ -1,23 +1,26 @@
 import type { Lesson } from '../types';
 
 /**
- * Stage 1. Sound first: hold the guitar, tune it, find the strings by name
- * and by ear, and play real chords from the first day. A first song comes
- * within the first week, because playing music you know is what keeps people
- * coming back.
+ * Stage 1. A band in the first lesson, a whole song of three chords on the
+ * first day, and a shelf of well known songs a day or two later, because
+ * playing music is what keeps people coming back. The first chords take a
+ * finger or two each. Those fingers are ones the full chords keep, so when the
+ * lessons bring the rest of the hand there is nothing to unlearn.
  */
 export const STAGE1: Lesson[] = [
   {
     id: 'meet-guitar',
     stage: 1,
     title: 'Meet your guitar',
-    summary: 'How to hold it, how to tune it, and the six strings by name.',
+    summary: 'Hold it, tune it, and play with a band.',
     minutes: 8,
+    small: ['Em'],
+    songs: ['first-light'],
     steps: [
       {
         kind: 'say',
         title: 'Hello, guitar',
-        text: 'The big hollow **body** makes the sound. The strings run along the **neck**, over the metal strips called **frets**, up to the **tuning pegs** at the top.\n\nPressing a string down just behind a fret makes it shorter, and the note higher. That is all a guitar really does.',
+        text: 'The big hollow **body** makes the sound. The strings run along the **neck**, over the metal strips called **frets**, up to the **tuning pegs** at the top.\n\nPressing a string down just behind a fret makes it shorter, and the note higher. That is all a guitar really does. Before this lesson is over you will be playing yours with a band.',
         figure: { kind: 'guitar' },
       },
       {
@@ -33,107 +36,258 @@ export const STAGE1: Lesson[] = [
         ],
       },
       {
-        kind: 'say',
-        title: 'Six strings, two ways to name them',
-        text: 'Strings are **numbered from 1 to 6**. String 1 is the thinnest, nearest the floor. String 6 is the thickest, nearest your face.\n\nThey are also called by the note each one plays. From the thickest they are **E A D G B E**. An old way to remember it is **E**ddie **A**te **D**ynamite, **G**ood **B**ye **E**ddie.',
-        figure: { kind: 'strings' },
-      },
-      {
         kind: 'tune',
         text: 'Now tune each string. Pick it, and turn its peg slowly until the needle sits in the middle. Too low means tighten, too high means loosen. Every session will start like this.',
       },
       {
-        kind: 'find',
-        text: 'Pick each string as it is named. A thumb is fine, or a pick if you have one. Let each one ring.',
-        strings: [6, 1, 5, 2, 4, 3],
-        why: 'Knowing the strings by sound and by name is the map for everything that follows, the way the black keys are on a piano.',
-      },
-      {
-        kind: 'echo',
-        text: 'Now your ears. You will hear two open strings, one after the other. Play the same two back.',
-        motifs: ['E2h A2h', 'G3h B3h', 'D3h G3h', 'B3h E4h'],
-        why: 'Learners who also play by ear build a stronger link between a sound and the place it comes from. In studies, students taught this way did better on every listening and playing by ear measure.',
-      },
-      {
         kind: 'say',
-        title: 'That is the whole guitar',
-        text: 'You can hold it, tune it, and find every string. Next comes your first chord.\n\nThe app will ask for a little time most days, not a lot now and then. A few good minutes every day will take you further than an hour at the weekend.',
-        why: 'Practice spread over days beats the same amount crammed together, across hundreds of studies of memory and of movement. Skills also settle overnight, so what felt hard today is often easier tomorrow.',
-      },
-    ],
-  },
-  {
-    id: 'first-chord',
-    stage: 1,
-    title: 'Your first chord',
-    summary: 'E minor with two fingers, and your first piece.',
-    minutes: 10,
-    chords: ['Em'],
-    songs: ['first-light'],
-    steps: [
-      {
-        kind: 'say',
-        title: 'Pressing a string',
-        text: 'Use the very **tip** of a finger, and press just **behind** a fret, not on top of it. Press only as hard as it takes for the note to ring clearly.\n\nYour thumb rests on the back of the neck, roughly behind your middle finger.',
-        figure: { kind: 'neck', marks: [{ string: 5, fret: 2, label: '2' }], frets: 4, caption: 'Second fret of the A string, just behind the fret' },
-      },
-      {
-        kind: 'say',
-        title: 'Fingers have numbers',
-        text: 'Guitar music says which finger to use with a number. On the hand that presses the strings, the **index finger is 1**, the middle is 2, the ring finger is 3, and the **little finger is 4**.',
-        figure: { kind: 'hand' },
-      },
-      {
-        kind: 'say',
-        title: 'Reading a chord picture',
-        text: 'A chord picture shows the neck standing up, as if the guitar were facing you. The **thick string is on the left**. The lines across are frets.\n\nA dot shows where a finger goes, and the number in it says which finger. **O** above a string means play it open. **X** means leave it out.',
-        figure: { kind: 'chord', chord: 'Em', caption: 'E minor' },
-      },
-      {
-        kind: 'say',
-        title: 'E minor',
-        text: 'Put your **second finger** on the A string at the second fret, and your **third finger** on the D string at the second fret, right next to it.\n\nThat is E minor. Every string rings, so you can strum all six.',
-        figure: { kind: 'chord', chord: 'Em' },
+        title: 'One finger makes a chord',
+        text: 'Put the very tip of your **ring finger** on the fourth string, counting from the thinnest, just **behind** the second fret and not on top of it. Rest your thumb on the back of the neck.\n\nPress until the string rings clearly, and no harder. That is a chord called **E minor**.',
+        figure: { kind: 'neck', marks: [{ string: 4, fret: 2, label: '3' }], frets: 4, caption: 'The fourth string, just behind the second fret' },
       },
       {
         kind: 'strings',
-        text: 'Pick each string on its own, from the thickest to the thinnest. Each one should ring clearly. If one sounds dull, a finger is touching it.',
+        text: 'Pick the four thin strings one at a time, starting with the one under your finger. Each should ring. If one sounds dull, move the finger a little nearer the fret.',
         chord: 'Em',
-        why: 'Checking a chord one string at a time is how guitar teachers find the finger that is in the way. Each note can then be put right before you strum.',
       },
       {
         kind: 'play',
-        text: 'Now strum all six strings, once, from the thickest down. Let it ring.',
+        text: 'Now brush your thumb, or a pick if you have one, down across those four strings in one go. Let it ring.',
         music: { line: '[Em]w' },
         display: 'chord',
         hints: 'delay',
       },
       {
         kind: 'listen',
-        text: 'Your first piece is called **First Light**. Here is your part in it, on its own: one down strum of E minor on each beat, all six strings, the same every time. Watch the strings light up on the picture as each strum falls.',
-        music: { song: 'first-light', from: 1, to: 4 },
-        display: 'chart',
-        tune: false,
-      },
-      {
-        kind: 'listen',
-        text: 'Now the whole piece. The app plays a tune over the top, in single notes. Those are not yours to play. Your part is the same strum of E minor underneath, and nothing else.',
+        text: 'Here is what a band can do with that one chord. The piece is called **First Light**. The guitar is your part, one strum on each beat, the same every time. The tune over the top is theirs.',
         music: { song: 'first-light' },
         display: 'chart',
       },
       {
-        kind: 'play',
-        text: 'Your turn. After the count, strum E minor once on each click, all six strings, the same chord every time. Keep it steady, and leave the tune to the app.',
-        music: { song: 'first-light', from: 1, to: 4 },
-        display: 'chart',
-        mode: 'tempo',
-        tempoPct: 85,
-        why: 'People keep time more steadily to a sound than to a flashing light, so the beat here is a click you hear.',
+        kind: 'band',
+        text: 'Your turn. They keep the beat and play the tune, and you are the guitar. Strum E minor on every beat, and if you miss one, catch the next.',
+        music: { song: 'first-light' },
+        tempoPct: 100,
       },
       {
         kind: 'say',
-        title: 'About your fingertips',
-        text: 'For the first two or three weeks your fingertips will be tender. That is them toughening up, and it passes.\n\nStop **before** it hurts, and come back tomorrow. Short sessions on most days toughen them faster than long ones now and then.',
+        title: 'You are the guitar in a band',
+        text: 'You tuned a guitar, played a chord and kept time with a band. Everything from here is more of the same.\n\nYour fingertips will be tender for the first two or three weeks. That is them toughening up, and it passes. Stop **before** it hurts, and come back tomorrow. A few good minutes on most days will take you further than an hour at the weekend.',
+        why: 'Practice spread over days beats the same amount crammed together, across hundreds of studies of memory and of movement. Skills also settle overnight, so what felt hard today is often easier tomorrow.',
+      },
+    ],
+  },
+  {
+    id: 'one-finger',
+    stage: 1,
+    title: 'Three chords, one finger each',
+    summary: 'The strings by name, G and C, and a whole song.',
+    minutes: 12,
+    small: ['G', 'C'],
+    songs: ['slow-train-home'],
+    steps: [
+      {
+        kind: 'say',
+        title: 'Six strings, two ways to name them',
+        text: 'Strings are **numbered from 1 to 6**. String 1 is the thinnest, nearest the floor. String 6 is the thickest, nearest your face.\n\nThey are also called by the note each one plays. From the thickest they are **E A D G B E**. An old way to remember it is **E**ddie **A**te **D**ynamite, **G**ood **B**ye **E**ddie.',
+        figure: { kind: 'strings' },
+      },
+      {
+        kind: 'find',
+        text: 'Pick each string as it is named, and let each one ring.',
+        strings: [6, 1, 5, 2, 4, 3],
+        why: 'Knowing the strings by sound and by name is the map for everything that follows, the way the black keys are on a piano.',
+      },
+      {
+        kind: 'say',
+        title: 'Reading a chord picture',
+        text: 'A chord picture shows the neck standing up, as if the guitar were facing you. The **thick string is on the left**, and the lines across are frets.\n\nA dot shows where a finger goes, and its number says which one: the **index finger is 1**, the middle 2, the **ring finger 3**, the little finger 4. **O** means play the string open, and **X** means leave it out. This is the E minor you know.',
+        figure: { kind: 'chord', chord: 'Em', reading: true },
+      },
+      {
+        kind: 'say',
+        title: 'G, with one finger',
+        text: 'Lift your **ring finger** off, and put it down on the thinnest string at the third fret. Strum the same four strings as before. That is **G**.\n\nFrom E minor to G is the same finger, hopping across.',
+        figure: { kind: 'chords', chords: ['Em', 'G'] },
+      },
+      {
+        kind: 'strings',
+        text: 'Pick the four strings of G one at a time. Only the last one has a finger on it.',
+        chord: 'G',
+        why: 'Checking a chord one string at a time is how guitar teachers find the finger that is in the way. Each note can then be put right before you strum.',
+      },
+      {
+        kind: 'changes',
+        text: 'Change between E minor and G, one strum each, in your own time. The app waits for you.',
+        from: 'Em',
+        to: 'G',
+        times: 6,
+      },
+      {
+        kind: 'say',
+        title: 'C, with one finger',
+        text: 'Lift the ring finger. Put your **first finger** on the B string, the second from the thinnest, at the first fret. Strum only the three thin strings. That is **C**.',
+        figure: { kind: 'chord', chord: 'C', caption: 'C, with one finger' },
+      },
+      {
+        kind: 'strings',
+        text: 'Pick the three strings of C one at a time. The thinnest is the one most often muted. Stand the finger on its tip, so it does not lean on it.',
+        chord: 'C',
+      },
+      {
+        kind: 'changes',
+        text: 'Now between G and C. One finger comes off as the other goes on.',
+        from: 'G',
+        to: 'C',
+        times: 6,
+      },
+      {
+        kind: 'listen',
+        text: 'A whole song on your three chords. It is called **Slow Train Home**. Each chord lasts for two bars, so there is plenty of time to move.',
+        music: { song: 'slow-train-home' },
+        display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now you, with the band. One strum as each bar begins is enough, and then you have the rest of the bar to find the next chord. Sing it if you like.',
+        music: { song: 'slow-train-home' },
+      },
+      {
+        kind: 'say',
+        title: 'These are real chords',
+        text: 'What you just played is what the chord is. The full shapes add lower strings to it for a bigger sound, and the finger you learned today **stays exactly where it is**.\n\nThe lessons grow each chord when your hand is ready. Until then every song shows the small one, and you can hold any chord small for as long as you like.',
+      },
+    ],
+  },
+  {
+    id: 'fourth-chord',
+    stage: 1,
+    title: 'The fourth chord',
+    summary: 'D with two fingers, and the four chords behind countless hits.',
+    minutes: 9,
+    small: ['D'],
+    songs: ['headlights'],
+    steps: [
+      {
+        kind: 'say',
+        title: 'D, with two fingers',
+        text: 'Put your **first finger** on the G string, the third from the thinnest, at the second fret. Then your **ring finger** on the B string at the third fret. Strum the four thin strings. That is **D**.\n\nWhen the chord grows, both fingers stay exactly where they are.',
+        figure: { kind: 'chord', chord: 'D', caption: 'D, with two fingers' },
+      },
+      {
+        kind: 'strings',
+        text: 'Pick the four strings of D one at a time. The first and the last ring open.',
+        chord: 'D',
+      },
+      {
+        kind: 'changes',
+        text: 'Change between G and D, one strum each. Your ring finger only crosses to the next string, and stays at the third fret.',
+        from: 'G',
+        to: 'D',
+        times: 6,
+      },
+      {
+        kind: 'changes',
+        text: 'And between C and D. Your first finger leads, and the ring finger lands after it.',
+        from: 'C',
+        to: 'D',
+        times: 6,
+      },
+      {
+        kind: 'say',
+        title: 'Four chords, round and round',
+        text: 'You now hold **G, D, E minor and C**. More songs that people know by heart are built on those four than on any others.\n\nOften the same four simply go round, a bar each, from the first line to the last. Learn the round once and you can play the whole song.',
+        figure: { kind: 'chords', chords: ['G', 'D', 'Em', 'C'] },
+      },
+      {
+        kind: 'listen',
+        text: 'This one is called **Headlights**. Listen for the four chords coming round while the tune over them changes.',
+        music: { song: 'headlights' },
+        display: 'chart',
+      },
+      {
+        kind: 'band',
+        text: 'Now you, with the band. One strum as each bar begins. If you lose your place, wait for G to come round and step back in.',
+        music: { song: 'headlights' },
+      },
+      {
+        kind: 'say',
+        title: 'Look in Songs tonight',
+        text: 'A shelf of songs has just opened, because these four chords are all they need. **Whiskey in the Jar** is one of them, and **Auld Lang Syne** is another.\n\nPick one you would love to play, and it will come up in every session until it is yours.',
+      },
+    ],
+  },
+  {
+    id: 'first-chord',
+    stage: 1,
+    title: 'E minor, the whole of it',
+    summary: 'A second finger, all six strings, and a new song.',
+    minutes: 11,
+    chords: ['Em'],
+    songs: ['over-to-the-light'],
+    steps: [
+      {
+        kind: 'echo',
+        text: 'First, your ears. You will hear two open strings, one after the other. Play the same two back.',
+        motifs: ['E2h A2h', 'G3h B3h', 'D3h G3h', 'B3h E4h'],
+        why: 'Learners who also play by ear build a stronger link between a sound and the place it comes from. In studies, students taught this way did better on every listening and playing by ear measure.',
+      },
+      {
+        kind: 'say',
+        title: 'Your first chord grows',
+        text: 'Put your **ring finger** where it goes for E minor. Now add your **second finger**, on the A string at the second fret, right beside it.\n\nThat is the whole of E minor. Every string rings now, so strum all six, from the thickest.',
+        figure: { kind: 'chord', chord: 'Em' },
+      },
+      {
+        kind: 'strings',
+        text: 'Pick each string on its own, from the thickest to the thinnest. Each one should ring clearly. If one sounds dull, a finger is touching it.',
+        chord: 'Em',
+      },
+      {
+        kind: 'play',
+        text: 'Now strum all six strings, once, from the thickest down. Hear how much bigger it is.',
+        music: { line: '[Em]w' },
+        display: 'chord',
+        hints: 'delay',
+      },
+      {
+        kind: 'say',
+        title: 'How hard to press',
+        text: 'Hold E minor and let your fingers go light, until the strings buzz. Now press a little more, just until they ring. **That is all the strength it takes.**\n\nMost people press far harder than they need to, and tired hands are slow hands. Try it again whenever your hand feels tight.',
+      },
+      {
+        kind: 'changes',
+        text: 'Change between the whole E minor and C, one strum each. Both fingers come off as the first finger goes on.',
+        from: 'Em',
+        to: 'C',
+        times: 6,
+      },
+      {
+        kind: 'changes',
+        text: 'And between G and E minor. Your ring finger leads, and the second finger lands beside it.',
+        from: 'G',
+        to: 'Em',
+        times: 6,
+      },
+      {
+        kind: 'listen',
+        text: 'A new song, **Over to the Light**, with the same three chords and a darker colour. Listen for the second half, where the chords come round quicker.',
+        music: { song: 'over-to-the-light' },
+        display: 'chart',
+      },
+      {
+        kind: 'play',
+        text: 'Try the first half with a click. After the count, strum as each chord begins, and keep it steady.',
+        music: { song: 'over-to-the-light', from: 1, to: 8 },
+        display: 'chart',
+        mode: 'tempo',
+        tempoPct: 80,
+        why: 'People keep time more steadily to a sound than to a flashing light, so the beat here is a click you hear.',
+      },
+      {
+        kind: 'band',
+        text: 'Now the whole of it, with the band.',
+        music: { song: 'over-to-the-light' },
       },
     ],
   },
@@ -242,7 +396,7 @@ export const STAGE1: Lesson[] = [
       {
         kind: 'say',
         title: 'One minute changes',
-        text: 'Here is a trick guitar teachers have used for years. Pick two chords, set a minute, and count how many **clean changes** you make, one strum each.\n\nWrite down the number. Beat it another day. It climbs faster than you would believe, and it is the quickest way to make songs flow. You will find it in Practice whenever you want it.',
+        text: 'Here is a trick guitar teachers have used for years. Pick two chords, set a minute, and count how many **clean changes** you make, one strum each.\n\nWrite down the number. Beat it another day. It climbs faster than you would believe, and it is the quickest way to make songs flow. You will find it on the Learn page whenever you want it.',
       },
       {
         kind: 'listen',
@@ -259,16 +413,23 @@ export const STAGE1: Lesson[] = [
       },
       {
         kind: 'play',
-        text: 'Now with a slow beat, one strum on each click. Keep strumming even if a change is not quite ready.',
+        text: 'Now with a beat. Strum once on the first count of each bar, and use the rest of the bar to move to the next chord.',
         music: { song: 'skip-to-my-lou', from: 1, to: 8 },
         display: 'chart',
         mode: 'tempo',
+        way: 'bar',
         tempoPct: 65,
+        why: 'One strum a bar is how many guitar teachers start a new song. It gives you time to make each change well. The strums in between come later, once the changes are ready for them.',
+      },
+      {
+        kind: 'band',
+        text: 'And now the whole song, with the band behind you. They play the tune, and you are the guitar.',
+        music: { song: 'skip-to-my-lou' },
       },
       {
         kind: 'say',
         title: 'You played a song',
-        text: 'That is a real song, on a real guitar, in your first week. It will come back in your practice until it is easy, and then now and then so it stays with you.',
+        text: 'That is a real song, on a real guitar, with a band. It will come back in your practice until it is easy, and then now and then so it stays with you.',
       },
     ],
   },
@@ -283,8 +444,8 @@ export const STAGE1: Lesson[] = [
     steps: [
       {
         kind: 'say',
-        title: 'The D chord',
-        text: 'A small triangle on the three thinnest strings. The **first finger** goes on the G string at the second fret, the **third finger** on the B string at the third fret, the **second finger** on the high E string at the second fret.\n\nStrum only from the **D string** down. The two thickest strings stay quiet.',
+        title: 'D grows',
+        text: 'Put your **first finger** and **ring finger** where they go for D. Now the **second finger** joins them, on the thinnest string at the second fret. Together they make a small triangle, and D turns bright.\n\nStrum only from the **D string** down. The two thickest strings stay quiet.',
         figure: { kind: 'chord', chord: 'D' },
       },
       {
@@ -336,9 +497,14 @@ export const STAGE1: Lesson[] = [
         display: 'chart',
       },
       {
+        kind: 'band',
+        text: 'Now **Happy Birthday** with the band. They play the tune, and you can sing it too.',
+        music: { song: 'happy-birthday' },
+      },
+      {
         kind: 'say',
         title: 'A song for a birthday',
-        text: 'Now you have a song for every birthday in the family. **Clementine**, with D and A7, has joined your songs too. You will practise both in the days ahead.',
+        text: 'Now you have a song for every birthday in the family. **Clementine**, with D and A7, has joined your songs too.\n\nYou will practise both in the days ahead.',
       },
     ],
   },

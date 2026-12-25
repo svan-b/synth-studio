@@ -18,11 +18,12 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { speak, speaking, stopSpeaking, whenQuiet } from '@/lib/guitar/audio/speech';
-import { isStrum, strikeBus } from '@/lib/guitar/input/bus';
+import { canSpeak, lastSpoke, speak, speakSoon, speaking, stopSpeaking, whenQuiet } from '@/lib/guitar/audio/speech';
+import { isStrum, ringingBus, strikeBus, type RingingInput, type StrikeInput } from '@/lib/guitar/input/bus';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { Emitter } from '@/lib/guitar/util/emitter';
-import { Button, Icon, Prose } from './ui';
+import { useSpeaking } from './hooks';
+import { Button, Icon, IconButton, Prose } from './ui';
 
 // ------------------------------------------------------- pedal and keyboard
 
@@ -100,24 +101,80 @@ export function useFocus(): boolean {
 
 // ------------------------------------------------------------- the message
 
-/** Say a line aloud when it changes, where the learner has asked for a voice. */
-export function useSpoken(text: string | null | undefined): void {
+/** What there is to say: a line, or one in parts, such as a title and what stands under it. */
+export type Spoken = string | Array<string | null | undefined | false> | null | undefined;
+
+/** The parts of a line that are there. */
+function partsOf(line: Spoken): string[] {
+  return (Array.isArray(line) ? line : [line]).filter((x): x is string => Boolean(x));
+}
+
+/**
+ * Say a line aloud when it changes, where the learner has the voice on. An
+ * instruction that comes back after each try is said `once`, and after that
+ * it is there to read.
+ */
+export function useSpoken(line: Spoken, once = false): void {
   const on = useGuitar((s) => s.settings.speak === true);
+  // One string for all of its parts, so that a page drawn again with the same words does not begin them again.
+  // Each part stays whole: a text of two paragraphs is one recording.
+  const words = JSON.stringify(partsOf(line));
+  const said = useRef(new Set<string>());
   useEffect(() => {
-    if (!on || !text) return;
+    const parts = JSON.parse(words) as string[];
+    if (!on || parts.length === 0) {
+      stopSpeaking();
+      return;
+    }
+    // What is being said may finish: the word on a run that has just ended, as the next one waits to begin.
+    if (once && said.current.has(words)) return;
     // A breath, so quick changes of wording are not each begun and cut off.
-    const t = setTimeout(() => speak(text), 250);
-    return () => clearTimeout(t);
-  }, [on, text]);
+    const take = speakSoon(parts, 250);
+    // Said, unless it is taken back within that breath.
+    const t = setTimeout(() => said.current.add(words), 250);
+    return () => {
+      take();
+      clearTimeout(t);
+    };
+  }, [on, once, words]);
   useEffect(() => () => stopSpeaking(), []);
+}
+
+/** A line said aloud by a page that has no other use for it. */
+export function Said({ line }: { line: Spoken }) {
+  useSpoken(line);
+  return null;
+}
+
+/** The voice, on or off, on every screen where it speaks. */
+export function VoiceButton({ className = '' }: { className?: string }) {
+  const on = useGuitar((s) => s.settings.speak === true);
+  const setSettings = useGuitar((s) => s.setSettings);
+  const talking = useSpeaking();
+  if (!canSpeak()) return null;
+  return (
+    <IconButton
+      label={on ? 'Stop reading aloud' : 'Read aloud'}
+      onClick={() => {
+        if (on) stopSpeaking();
+        setSettings({ speak: !on });
+      }}
+      className={`h-14 w-14 shrink-0 ${on ? '' : 'text-os-faint'} ${className}`}
+    >
+      <span className={on && talking ? 'os-talking' : ''}>{on ? <Icon.Volume size={27} /> : <Icon.Muted size={27} />}</span>
+    </IconButton>
+  );
 }
 
 /**
  * The one line at the top of a playing screen: what to do, or how it went.
  * Large enough to read from a chair with a guitar on the lap.
  */
-export function StageMessage({ text, sub, tone, right, spoken = true }: { text: string; sub?: string | null; tone?: 'ok' | 'hint'; right?: ReactNode; spoken?: boolean }) {
-  useSpoken(spoken ? (sub ? `${text} ${sub}` : text) : null);
+export function StageMessage({ text, sub, tone, right, say }: { text: string; sub?: string | null; tone?: 'ok' | 'hint'; right?: ReactNode; /** What is said aloud, where that is not just what is shown. */ say?: Spoken }) {
+  const line = say === undefined ? [text, sub] : say;
+  // How a run went is said each time. What to do is said once, and is there to read when it comes back.
+  useSpoken(line, tone === undefined);
+  const speaks = useGuitar((s) => s.settings.speak === true);
   const away = useFocus();
   return (
     <div className={`flex shrink-0 items-start gap-4 px-7 pb-2 pt-1 transition-opacity duration-300 ${away ? 'opacity-0' : ''}`} aria-live="polite">
@@ -126,7 +183,8 @@ export function StageMessage({ text, sub, tone, right, spoken = true }: { text: 
           {tone === 'ok' ? <Icon.Check size={26} /> : <Icon.Repeat size={24} />}
         </span>
       )}
-      <div className="min-w-0 flex-1">
+      {/* With the voice on, a touch on the words stops it, or says them again. */}
+      <div className="min-w-0 flex-1" onClick={speaks && !away ? () => (speaking() ? stopSpeaking() : speak(partsOf(line))) : undefined}>
         <div className={`os-brief ${tone === 'ok' ? 'text-os-ok-ink' : tone === 'hint' ? 'text-os-hint-ink' : 'text-os-ink'}`}>
           <Prose text={text} />
         </div>
@@ -141,6 +199,9 @@ export function StageMessage({ text, sub, tone, right, spoken = true }: { text: 
 
 /** Milliseconds after the bar changes during which a press that would move on is taken to be meant for the screen before. */
 const SETTLE_MS = 600;
+
+/** Seconds before the app moves on by itself once the voice has said the line. */
+const AFTER_VOICE = 2.5;
 
 export interface BarAction {
   label: string;
@@ -167,8 +228,10 @@ function Primary({ action, press, moved }: { action: PrimaryAction; /** A tap on
   const movedRef = useRef(moved);
   movedRef.current = moved;
   const speaks = useGuitar((s) => s.settings.speak === true);
+  const shown = useRef(performance.now());
   const [held, setHeld] = useState(false);
-  const [running, setRunning] = useState(false);
+  /** Seconds it waits, once it has begun to. */
+  const [running, setRunning] = useState(0);
   const [left, setLeft] = useState(action.auto ?? 0);
   const auto = action.auto && !held && !action.disabled ? action.auto : 0;
 
@@ -180,9 +243,11 @@ function Primary({ action, press, moved }: { action: PrimaryAction; /** A tap on
     const count = () =>
       void whenQuiet().then(() => {
         if (cancelled) return;
-        setRunning(true);
-        const ends = Date.now() + auto * 1000;
-        setLeft(auto);
+        // Whoever has heard the line read out needs no more time to read it.
+        const wait = lastSpoke() >= shown.current ? Math.min(auto, AFTER_VOICE) : auto;
+        setRunning(wait);
+        const ends = Date.now() + wait * 1000;
+        setLeft(wait);
         timer = setInterval(() => {
           const s = Math.max(0, (ends - Date.now()) / 1000);
           setLeft(s);
@@ -206,7 +271,7 @@ function Primary({ action, press, moved }: { action: PrimaryAction; /** A tap on
       cancelled = true;
       if (lead) clearTimeout(lead);
       if (timer) clearInterval(timer);
-      setRunning(false);
+      setRunning(0);
       window.removeEventListener('pointerdown', hold, true);
     };
   }, [auto, speaks]);
@@ -216,13 +281,16 @@ function Primary({ action, press, moved }: { action: PrimaryAction; /** A tap on
     if (!action.strum || action.disabled) return;
     let off: (() => void) | null = null;
     const t = setTimeout(() => {
-      off = strikeBus.subscribe((strike) => {
+      const go = (strike: StrikeInput | RingingInput) => {
         if (speaking() || !isStrum(strike)) return;
         off?.();
         off = null;
         movedRef.current();
         fire.current();
-      });
+      };
+      // One played while the voice was still finishing counts as well.
+      const subs = [strikeBus.subscribe(go), ringingBus.subscribe(go)];
+      off = () => subs.forEach((u) => u());
     }, 1500);
     return () => {
       clearTimeout(t);
@@ -230,17 +298,18 @@ function Primary({ action, press, moved }: { action: PrimaryAction; /** A tap on
     };
   }, [action.strum, action.disabled]);
 
-  const hint = auto && running ? `in ${Math.ceil(left)}` : action.strum ? 'or strum once' : action.hint;
+  const hint = auto && running > 0 ? `in ${Math.ceil(left)}` : action.strum ? 'or strum once' : action.hint;
   return (
     <button
       ref={ref}
+      data-os-next
       onClick={press}
       disabled={action.disabled}
       className={`relative inline-flex h-[4.5rem] min-w-[15rem] shrink-0 select-none items-center justify-center gap-3 overflow-hidden rounded-full px-9 text-[1.45rem] font-semibold transition-transform duration-150 active:scale-[0.97] disabled:opacity-40 ${
         action.quiet ? 'bg-os-raised text-os-ink' : 'bg-os-ink text-os-bg'
       }`}
     >
-      {auto > 0 && running && <span className="os-auto-fill absolute inset-0 bg-os-ok/45" style={{ animationDuration: `${auto}s` }} aria-hidden />}
+      {auto > 0 && running > 0 && <span className="os-auto-fill absolute inset-0 bg-os-ok/45" style={{ animationDuration: `${running}s` }} aria-hidden />}
       <span className="relative flex items-center gap-3">
         {action.icon}
         <span className="flex flex-col items-center leading-tight">
@@ -283,7 +352,10 @@ export function ActionBar({
   // A press meant for the screen before can land just after this one appears, most of all when the app has
   // moved on by itself. For a moment after the bar changes, presses that would move on are let pass.
   const quietUntil = useRef(0);
-  const face = `${primary?.label ?? ''}|${skip?.label ?? ''}|${again?.label ?? ''}`;
+  // While the voice speaks the app is not listening. Whoever has heard enough says so, and can play at once.
+  const talking = useSpeaking();
+  const next: PrimaryAction | null | undefined = primary ?? (talking ? { label: 'I am ready', onClick: stopSpeaking } : null);
+  const face = `${next?.label ?? ''}|${skip?.label ?? ''}|${again?.label ?? ''}`;
   const seen = useRef('');
   if (seen.current !== face) {
     seen.current = face;
@@ -297,7 +369,7 @@ export function ActionBar({
     fn();
   };
   // The pedal goes forward only to the plain next thing. It never skips: leaving a step undone takes a touch.
-  useRemoteKey('forward', primary && !primary.disabled ? guard(primary.onClick) : null);
+  useRemoteKey('forward', next && !next.disabled ? guard(next.onClick) : null);
   useRemoteKey('back', again && !again.disabled ? guard(again.onClick) : retry ? guard(retry) : (back ?? null));
   const more = extras.filter((x): x is BarAction => Boolean(x));
   // Two groups, so that where the screen is narrow the next thing to do keeps its own side on a row of its own.
@@ -327,7 +399,7 @@ export function ActionBar({
             {skip.label}
           </Button>
         )}
-        {primary && <Primary key={`${primary.label}|${primary.auto ?? 0}|${primary.strum ? 1 : 0}`} action={primary} press={guard(primary.onClick)} moved={moved} />}
+        {next && <Primary key={`${next.label}|${next.auto ?? 0}|${next.strum ? 1 : 0}`} action={next} press={next === primary ? guard(next.onClick) : next.onClick} moved={moved} />}
       </div>
     </div>
   );

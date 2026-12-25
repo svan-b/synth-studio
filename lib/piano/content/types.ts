@@ -20,7 +20,21 @@ export interface Piece {
   note?: string;
   /** Short piece written for the course, as opposed to repertoire. */
   study?: boolean;
+  /**
+   * In the songbook: music the learner chooses for themselves, which no
+   * lesson brings. The shelf it sits on.
+   */
+  shelf?: Shelf;
+  /** Lessons the piece leans on. It can be opened before them, and says so. */
+  needs?: string[];
+  /** One line for the songbook: why it is worth the work, and what makes it easier than it sounds. */
+  blurb?: string;
+  /** A longer work learned in parts: its name, and where this piece sits in it. `whole` is the parts joined. */
+  work?: { id: string; title: string; part: number | 'whole' };
 }
+
+/** The shelves of the songbook, in the order they are shown. */
+export type Shelf = 'moments' | 'classics' | 'songs' | 'today' | 'winter';
 
 export interface MusicInline {
   rh?: string;

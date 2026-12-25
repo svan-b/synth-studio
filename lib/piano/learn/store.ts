@@ -18,6 +18,11 @@ export interface Profile {
   /** Target length of a daily session in minutes. */
   minutes: number;
   startedOn: string;
+  /**
+   * The song the learner chose from the songbook, as the id of a piece or of a longer work.
+   * 'none' once they have been asked and would rather not choose one now.
+   */
+  song?: string;
 }
 
 export interface Settings {
@@ -447,6 +452,20 @@ export function streak(days: Record<string, DayLog>, today: string = dayKey()): 
     const key = dayKey(cursor);
     if (!practised(key)) break;
     count++;
+    cursor = new Date(cursor.getTime() - 86400000);
+  }
+  return count;
+}
+
+/**
+ * How many of the last seven days had practice in them, today included. Unlike a run of days in a row
+ * it cannot be broken: a day missed takes one off it and the next day puts one back.
+ */
+export function daysThisWeek(days: Record<string, DayLog>, today: string = dayKey()): number {
+  let count = 0;
+  let cursor = new Date(today + 'T12:00:00');
+  for (let i = 0; i < 7; i++) {
+    if ((days[dayKey(cursor)]?.seconds ?? 0) >= 60) count++;
     cursor = new Date(cursor.getTime() - 86400000);
   }
   return count;

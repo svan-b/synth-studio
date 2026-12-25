@@ -106,7 +106,18 @@ export function takeName(title: string, label: string, blob: Blob): string {
 
 /** Save a recording to the Files app inside the iPad app, and offer to share it when asked. Elsewhere, share or download it. */
 export async function exportTake(title: string, label: string, blob: Blob, share: boolean): Promise<boolean> {
-  const name = takeName(title, label, blob);
+  return handOver(title, takeName(title, label, blob), blob, share);
+}
+
+/** Send a picture, such as the poster of a concert. */
+export async function shareImage(canvas: HTMLCanvasElement, title: string): Promise<boolean> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return false;
+  return handOver(title, `${title.replace(/[\\/:*?"<>|.]+/g, '').trim() || 'Concert'}.png`, blob, true);
+}
+
+/** Through the iPad app's own share sheet, or the browser's, or as a download. */
+async function handOver(title: string, name: string, blob: Blob, share: boolean): Promise<boolean> {
   try {
     const data = await toBase64(blob);
     if (saveRecording(name, data, blob.type || 'audio/mp4', share)) return true;

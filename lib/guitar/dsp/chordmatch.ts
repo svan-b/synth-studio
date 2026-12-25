@@ -47,6 +47,14 @@ export const MARGIN = 0.04;
 export const OTHER_MARGIN = 0.1;
 /** The same, for a chord a fifth above, which the right chord's own harmonics favour. */
 const SHADOW_MARGIN = 0.15;
+/** Share of the sound on notes that only the strings left out can have made, from which those strings must have been struck. */
+const STRAY = 0.3;
+/** How much of a chord's own sound must have been struck afresh, for the whole of the sound to speak for that chord. */
+const RENEWED = 0.4;
+/** Share of what is new that must sit on the chord all the same. Three notes of twelve would hold this much by chance. */
+const LEANS = 0.25;
+/** Where less than this of all that sounds was struck afresh, nothing was strummed. What rang before only rings on. */
+const STILL = 0.25;
 
 export function chordFit(chroma: number[], pcs: number[]): ChordFit {
   if (chroma.length !== 12) return { share: 0, coverage: 0, missing: pcs.slice() };
@@ -64,6 +72,50 @@ export interface ChordVerdict {
   heard: string | null;
   /** Nothing pitched was heard: a muted or dead strum. */
   dead: boolean;
+  /** The right chord, with thick strings in it that it leaves out. */
+  across?: boolean;
+  /** A noise more likely than a strum, such as a knock on the guitar: hardly anything that sounds was struck afresh. */
+  noise?: boolean;
+}
+
+export interface Across {
+  chroma: number[];
+  /** The notes of the chord asked for, as notes of the scale. */
+  pcs: number[];
+  /** The thick strings the chord leaves out, as the notes they sound open. */
+  leftOut: number[];
+  /** The notes under the fingers in the chord asked for. */
+  fingers: number[];
+  /** Those in the chord just left that this one does not have. */
+  before: number[];
+  /** What the detector named in the strum. */
+  named: Set<number>;
+}
+
+/**
+ * Was it the right chord after all, strummed across strings it leaves out?
+ *
+ * A chord held with one finger is strummed on three or four thin strings, and
+ * a D on four. A beginner's hand runs across all six. The two thick strings,
+ * open, are the loudest on the guitar, so the sound as a whole looks like some
+ * other chord, though the hand has done what was asked of it. What tells is
+ * the fingers: half the notes they hold down named by the detector, a thick
+ * string heard as well, and nothing of the chord just left.
+ *
+ * Measured on synthesised strums of eleven small chords, near and as an iPad
+ * hears them, strums across all six strings went from 54 to 95 in a hundred
+ * taken as right. The chord just left, strummed as it should be, still passed
+ * no more than once in a hundred.
+ */
+export function strummedAcross({ chroma, pcs, leftOut, fingers, before, named }: Across): boolean {
+  if (leftOut.length === 0 || fingers.length === 0 || chroma.length !== 12) return false;
+  const own = new Set(pcs.map(pitchClass));
+  const stray = Array.from(new Set(leftOut.map(pitchClass)))
+    .filter((pc) => !own.has(pc))
+    .reduce((a, pc) => a + chroma[pc], 0);
+  if (!leftOut.some((m) => named.has(m)) && stray < STRAY) return false;
+  if (before.some((m) => named.has(m))) return false;
+  return fingers.filter((m) => named.has(m)).length / fingers.length >= 0.5;
 }
 
 /**
@@ -107,4 +159,39 @@ export function judgeChord(chroma: number[], pcs: number[], confusers: Array<{ s
   }
   const ok = heard === null && fit.share >= SHARE && fit.coverage >= need - 1e-9;
   return { ok, fit, heard, dead: false };
+}
+
+/** A strike as the ear reports it: what is new in it, all that sounds just after it, and the part of that which was struck afresh. */
+export interface Struck {
+  chroma: number[];
+  whole?: number[];
+  renewed?: number[];
+}
+
+/**
+ * Judge a strike by what is new in it, and by all that sounds just after it.
+ *
+ * Each has its blind side. A chord strummed again while it still rings adds
+ * little but its overtones, and those of a G look like a D7. The whole of the
+ * sound shows the chord for what it is, but it shows it just as well when
+ * nobody strummed and somebody knocked on the guitar or said a word. So the
+ * whole may speak for a chord only where a good part of that chord was struck
+ * afresh. Against it, when it fits another chord better, it may speak in any
+ * case. That is how the chord just left is caught when it is strummed again.
+ *
+ * Measured on every strummed song in the app, and on the real recordings of
+ * GuitarSet. The figures are in docs/GUITAR.md.
+ */
+export function judgeStrike(struck: Struck, pcs: number[], confusers: Array<{ symbol: string; pcs: number[]; margin?: number }> = []): ChordVerdict {
+  const fresh = judgeChord(struck.chroma, pcs, confusers);
+  const { whole = [], renewed = [] } = struck;
+  if (fresh.dead || whole.length !== 12 || renewed.length !== 12) return fresh;
+  const all = judgeChord(whole, pcs, confusers);
+  const noise = renewed.reduce((a, x) => a + x, 0) < STILL;
+  if (noise && !fresh.ok) return { ...fresh, heard: null, noise };
+  if (all.heard) return all;
+  if (fresh.ok) return fresh;
+  if (all.ok && chordFit(renewed, pcs).share >= RENEWED * all.fit.share && fresh.fit.share >= LEANS) return all;
+  // What is new points to another chord, and all that sounds does not bear it out. That is no reason to call it a mistake.
+  return all.ok ? { ...fresh, heard: null } : fresh;
 }

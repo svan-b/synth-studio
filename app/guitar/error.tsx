@@ -19,7 +19,7 @@ export default function GuitarError({ error, reset }: { error: Error & { digest?
   const backup = () => {
     try {
       const text = exportData();
-      const name = `open-string-${dayKey()}.json`;
+      const name = `Fretward backup ${dayKey()}.json`;
       if (!shareFile(name, text)) {
         const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
         const a = document.createElement('a');
