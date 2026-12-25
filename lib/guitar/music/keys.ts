@@ -49,10 +49,15 @@ export function spell(pitch: number, minor: boolean, key: number): string {
   return PLAIN[name] ?? (name.length > 2 ? nameAt(place > key ? place - 12 : place + 12) : name);
 }
 
-/** The place on the line of fifths of a key given by its tonic, C being 0, taken from Db to F#. A minor key is the place of the major one with the same notes. */
+/**
+ * The place on the line of fifths of a key given by its tonic, C being 0. A
+ * minor key is the place of the major one with the same notes. Half way round,
+ * a key can be written either way, and players write F# major in sharps and
+ * Eb minor in flats.
+ */
 export function keyPlace(tonic: number, minor: boolean): number {
   const base = ((((tonic + (minor ? 3 : 0)) * 7) % 12) + 12) % 12;
-  return base > 6 ? base - 12 : base;
+  return base > 6 || (base === 6 && minor) ? base - 12 : base;
 }
 
 const ROOT = /^([A-G](?:#|b)?)(.*)$/;
@@ -83,6 +88,12 @@ const BELONGS: Array<[number, boolean, number]> = [
   [9, false, 0.2],
 ];
 
+/** Does a run of chords in this key begin on its minor chord? Then the minor key is its home. */
+export function startsMinor(chords: string[], place: number): boolean {
+  const m = chords[0] ? ROOT.exec(chords[0].split('/')[0]) : null;
+  return m !== null && /^m(?!aj)/.test(m[2]) && pitchOf(m[1]) === (pitchOf(nameAt(place)) + 9) % 12;
+}
+
 /** The place of the key a run of chords is most at home in. */
 export function keyOfChords(chords: string[]): number {
   let best = 0;
@@ -104,7 +115,7 @@ export function keyOfChords(chords: string[]): number {
       best = place;
     }
   }
-  return best;
+  return best === 6 && startsMinor(chords, best) ? -6 : best;
 }
 
 /** A whole chart moved by a number of semitones, as when the capo goes somewhere else. Everything in it that is not a chord stays as it is. */
@@ -112,7 +123,8 @@ export function moveChart(chart: string, by: number): string {
   if (by % 12 === 0) return chart;
   const chords = chart.split(/[\s|]+/).filter((t) => isChordSymbol(t));
   const from = keyOfChords(chords);
-  const to = keyPlace((((from * 7) % 12) + 12 + by + 120) % 12, false);
+  const minor = startsMinor(chords, from);
+  const to = keyPlace((((from * 7) % 12) + 12 + by + 120 + (minor ? 9 : 0)) % 12, minor);
   return chart
     .split(/(\s+|\|)/)
     .map((t) => (isChordSymbol(t) ? moveChord(t, by, to) : t))

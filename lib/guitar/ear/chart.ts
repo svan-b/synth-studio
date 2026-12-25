@@ -24,8 +24,7 @@ export function chordName(c: number, capo: number, key: Key): string {
 /** The key as it is spoken of: "G", "E minor". */
 export function keyName(key: Key): string {
   const place = keyPlace((key.tonic + 9) % 12, key.minor);
-  if (!key.minor) return nameAt(place);
-  return `${nameAt(place + 3 > 8 ? place - 9 : place + 3)} minor`;
+  return key.minor ? `${nameAt(place + 3)} minor` : nameAt(place);
 }
 
 /** How much each shape asks of a beginner's hand, 0 for the ones that come first. A shape not here needs a barre. */

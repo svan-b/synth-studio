@@ -108,6 +108,7 @@ Paste the whole of `ios-guitar/REVIEW_NOTES.txt`.
 > A concert of your own, with a poster to send.
 > Your key. Sing two notes, and each song says where the capo goes for your voice.
 > Only five minutes? There is a session for that.
+> A sharper ear. Slow strums and chords played over and over are heard for what they are, and a knock on the guitar is no longer called a wrong chord.
 > The app now finds its way with a guitar tuned a little high or low, and no longer loses the tuning in the middle of a session.
 > In songs you added yourself, the app's own guitar now follows the capo.
 > The dated copies of your progress in the Files app can be opened again, from Settings.
@@ -136,7 +137,20 @@ If 1.4 was never released, add its notes, which follow, and those of 1.3 in the 
 
 ## Screenshots
 
-App Store Connect needs screenshots for the 13 inch iPad, 2752 by 2064 pixels in landscape. Smaller iPads use the same set. The app looks new in 2.0, so the old set has to go. `ios-guitar/screenshots/` has a new one, taken from the app itself in a browser at that size.
+App Store Connect needs screenshots for the 13 inch iPad, 2752 by 2064 pixels in landscape. Smaller iPads use the same set. The app looks new in 2.0, so the old set has to go. `ios-guitar/screenshots/` has a new one, ten pictures taken from the app itself in a browser at that size. Ten is the most the store takes, and the first three are the ones people see in a search, so upload them in this order.
+
+1. `01-jam.png`, four chords going round with the band.
+2. `02-record.png`, a record written out as chords, with the choice of capo. The band and the record are made up for the picture.
+3. `03-today.png`, the session for today.
+4. `04-song.png`, a song with the band, just before a change of chord.
+5. `05-lesson.png`, the hand that shows a chord.
+6. `06-solo.png`, the notes that fit a solo.
+7. `07-songs.png`, the songs a learner can play.
+8. `08-concert.png`, the concert and its poster.
+9. `09-learn.png`, the lessons.
+10. `10-you.png`, days played, and hands getting quicker.
+
+Every song named in them is in the public domain, or was written for the app.
 
 The screen recording named in the review notes shows an earlier version. Make a new one on an iPad before submitting, and change the address or the file behind it.
 

@@ -157,6 +157,8 @@ export function barChoices(song: Song, bar: number): string[] {
   let key = map.key - 7 * capo;
   while (key < -5) key += 12;
   while (key > 6) key -= 12;
+  // Half way round, a key can be written either way, and the chart has chosen already.
+  if (key === 6 && /[A-G]b/.test(song.chart ?? '')) key = -6;
   const also = (map.others?.[bar] ?? []).map((c) => moveChord(c, -capo, key));
   return Array.from(new Set([...now, ...also]));
 }

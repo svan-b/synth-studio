@@ -8,7 +8,7 @@
 import type { Song } from '../content/types';
 import { barsOf } from '../learn/mysongs';
 import { isSmall } from '../music/chords';
-import { keyOfChords, keyPlace, nameAt, pitchOf, spell } from '../music/keys';
+import { keyOfChords, keyPlace, nameAt, pitchOf, spell, startsMinor } from '../music/keys';
 import type { TimeSig } from '../music/theory';
 import type { Feel } from '../audio/band';
 
@@ -159,16 +159,13 @@ export function keyOf(chords: string[]): JamKey {
   // A round comes back to its first chord, so that one is heard at the end as well, and is home more often than any other.
   const place = keyOfChords([...chords, ...chords.slice(0, 1)]);
   const major = (((place * 7) % 12) + 12) % 12;
-  const relative = (major + 9) % 12;
-  const first = chords[0] ? /^([A-G](?:#|b)?)(.*)$/.exec(chords[0].split('/')[0]) : null;
-  const minor = first !== null && /^m(?!aj)/.test(first[2]) && pitchOf(first[1]) === relative;
-  return { tonic: minor ? relative : major, minor, place };
+  const minor = startsMinor(chords, place);
+  return { tonic: minor ? (major + 9) % 12 : major, minor, place };
 }
 
 /** The key as it is spoken of: "G", "E minor". */
 export function sayKey(key: JamKey): string {
-  if (!key.minor) return nameAt(key.place);
-  return `${nameAt(key.place + 3 > 8 ? key.place - 9 : key.place + 3)} minor`;
+  return key.minor ? `${nameAt(key.place + 3)} minor` : nameAt(key.place);
 }
 
 /** Is this a blues: the first, fourth and fifth chords of the key and nothing else, all major or sevenths, over eight or twelve bars? */

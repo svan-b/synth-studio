@@ -172,6 +172,7 @@ describe('rounds as a player reads them', () => {
   it('spells chords for their key', () => {
     expect(namesOf([earOf('Bb'), earOf('Eb'), earOf('F')])).toEqual(['Bb', 'Eb', 'F']);
     expect(namesOf([earOf('E'), earOf('B'), earOf('C#m'), earOf('A')])).toEqual(['E', 'B', 'C#m', 'A']);
+    expect(namesOf([earOf('Ebm'), earOf('B'), earOf('F#'), earOf('C#')])).toEqual(['Ebm', 'B', 'Gb', 'Db']);
   });
 
   it('knows where a round lives', () => {
@@ -179,6 +180,8 @@ describe('rounds as a player reads them', () => {
     expect(sayKey(keyOf(['Em', 'C', 'G', 'D']))).toBe('E minor');
     expect(sayKey(keyOf(['G', 'G', 'C', 'C']))).toBe('G');
     expect(sayKey(keyOf(['Am', 'G', 'F', 'E']))).toBe('A minor');
+    expect(sayKey(keyOf(['Ebm', 'B', 'Gb', 'Db']))).toBe('Eb minor');
+    expect(sayKey(keyOf(['F#', 'B', 'C#', 'F#']))).toBe('F#');
   });
 
   it('offers the chords that go together, all of them ones that can be held', () => {

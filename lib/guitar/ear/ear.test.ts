@@ -141,6 +141,16 @@ describe('writing a song out for a beginner', () => {
     expect(keyName({ tonic: 1, minor: false })).toBe('Bb');
   });
 
+  it('gives the key and its home chord the same name, whatever the key', () => {
+    for (let tonic = 0; tonic < 12; tonic++) {
+      expect(keyName({ tonic, minor: false })).toBe(chordName(tonic, 0, { tonic, minor: false }));
+      expect(keyName({ tonic, minor: true }).replace(' minor', 'm')).toBe(chordName(tonic + 12, 0, { tonic, minor: true }));
+    }
+    const low = { tonic: 6, minor: true };
+    expect(keyName(low)).toBe('Eb minor');
+    expect([18, 23, 9, 4, 13, 2].map((c) => chordName(c, 0, low))).toEqual(['Ebm', 'Abm', 'Gb', 'Db', 'Bbm', 'B']);
+  });
+
   it('makes a song the app can play, tied to its recording', () => {
     const split = heardAs([[C.G], [C.D, C.C], [C.Em], [C.C], [C.G], [C.D], [C.C], [C.G]], { tonic: 10, minor: false });
     const song = heardSong(split, { id: 'my-test', title: 'The Porch', artist: 'A Band', capo: 0, detail: 'full', kept: true });
@@ -198,6 +208,11 @@ describe('putting a heard song right', () => {
     expect(barChoices(plain, 0)).toEqual(['G', 'Em', 'C', 'Bm']);
     // Five frets up, G is held as D, and everything else goes with it.
     expect(barChoices(moveCapo(plain, 5), 0)).toEqual(['D', 'Bm', 'G', 'F#m']);
+    // Written in flats or in sharps, whichever the chart has taken.
+    const dark = heardAs([[C.Am], [C.Dm], [C.C], [C.G], [C.Am], [C.Dm], [C.C], [C.Am]], { tonic: 0, minor: true });
+    const minor = heardSong(dark, { id: 'my-dark', title: 'Dark', capo: 0, detail: 'full', kept: true });
+    const marked: Song = { ...minor, record: { ...minor.record, others: minor.record.beats.filter((_, i) => i % 4 === 0).map(() => ['F', 'Em']) } };
+    expect(barChoices(moveCapo(marked, 6), 0)).toEqual(['Ebm', 'B', 'Bbm']);
   });
 
   it('starts the bars on another beat', () => {
