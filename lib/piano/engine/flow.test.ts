@@ -657,8 +657,8 @@ describe('flow, tempo mode', () => {
     expect(at(2 / 3)).toEqual([67]);
     // Half way between two of them it can be either.
     expect(at(0.5)).toEqual([64, 67]);
-    // Long after the last note nothing is due, and whatever is heard then is heard for itself.
-    expect(due!(t0 + 0.25 + 6.5 * 0.5)).toBeNull();
+    // Long after the last note nothing is due.
+    expect(due!(t0 + 0.25 + 6.5 * 0.5)).toEqual(new Set());
     s.stop();
     told.mockRestore();
     vi.restoreAllMocks();

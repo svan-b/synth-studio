@@ -81,6 +81,8 @@ class PianoEngine {
   bend = 1;
   /** The app's own notes of the last moments, and when each began. A microphone hears them too. */
   readonly sounded: Array<{ midi: number; at: number }> = [];
+  /** When it last clicked, each time. */
+  readonly clicked: number[] = [];
 
   readonly status = new Emitter<AudioStatus>();
   private current: AudioStatus = { state: 'idle', progress: 0, running: false };
@@ -469,6 +471,8 @@ class PianoEngine {
     const ctx = this.ctx;
     if (!ctx || !this.clickBus) return;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
+    this.clicked.push(t);
+    if (this.clicked.length > 16) this.clicked.shift();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';

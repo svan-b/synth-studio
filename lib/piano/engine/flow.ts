@@ -809,13 +809,14 @@ export class FlowSession {
       });
     });
     // A microphone makes a note out a tenth of a second after it was struck, and by then quick music has
-    // gone on. So it asks what was due at the moment of the strike: the nearest notes, and any others about as near.
+    // gone on. So it asks what was due at the moment of the strike, which is the nearest notes, any others about as
+    // near, or nothing at all.
     input.expectAt((time) => {
       const t = time - this.soundDelay - this.options.latency.mic;
       const away = this.notes.map((n) => Math.abs(this.transport.timeOfBeat(n.start) - t));
       const reach = Math.min(this.matchWindow + 0.03, Math.min(...away) + 0.15);
       const due = this.notes.filter((_, i) => away[i] <= reach);
-      return due.length > 0 ? new Set(due.map((n) => n.midi)) : null;
+      return new Set(due.map((n) => n.midi));
     });
     // Start listening a little before the first beat, so an early first note still counts.
     events.push({

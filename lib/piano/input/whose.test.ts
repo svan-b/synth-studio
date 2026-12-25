@@ -4,7 +4,7 @@ import { listener } from './listen';
 import { mayBeOurs, type Heard, type Moment } from './whose';
 
 const heard = (midi: number, time: number, assisted = true): Heard => ({ midi, time, assisted });
-const moment = (m: Partial<Moment>): Moment => ({ asked: null, waits: false, sent: [], late: 0.03, before: [], ...m });
+const moment = (m: Partial<Moment>): Moment => ({ asked: null, waits: false, sent: [], clicks: [], late: 0.03, before: [], ...m });
 
 describe('whether a note is the app’s own', () => {
   it('takes every note where the music asks for nothing', () => {
@@ -46,6 +46,26 @@ describe('whether a note is the app’s own', () => {
     expect(mayBeOurs(heard(55, 2.04), at)).toBe(true);
     expect(mayBeOurs(heard(67, 2.04), at)).toBe(true);
     expect(mayBeOurs(heard(76, 3), moment({ asked: new Set([64]), before: [heard(64, 3)] }))).toBe(true);
+  });
+
+  it('tells nobody of a slip when the app plays or clicks and nothing is due from the learner', () => {
+    const nothing = new Set<number>();
+    for (const at of [moment({ asked: nothing, sent: [{ midi: 48, at: 2 }] }), moment({ asked: nothing, clicks: [1, 2] })]) {
+      expect(mayBeOurs(heard(65, 2.04), at)).toBe(true);
+      expect(mayBeOurs(heard(65, 2.5), at)).toBe(false);
+    }
+    // While something is due, a click hides no slip.
+    expect(mayBeOurs(heard(65, 2.04), moment({ asked: new Set([64]), clicks: [1, 2] }))).toBe(false);
+  });
+
+  it('takes a note for a slip only near the key that was due, or in another octave of it', () => {
+    const at = moment({ asked: new Set([71]) });
+    expect([70, 73, 64, 60, 59, 83, 47].map((m) => mayBeOurs(heard(m, 3), at))).toEqual([false, false, false, false, false, false, false]);
+    expect([46, 52, 88].map((m) => mayBeOurs(heard(m, 3), at))).toEqual([true, true, true]);
+    // Either hand may have slipped when both have a note.
+    expect(mayBeOurs(heard(46, 3), moment({ asked: new Set([71, 48]) }))).toBe(false);
+    // Music that waits lets the learner look for the key wherever they like.
+    expect(mayBeOurs(heard(46, 3), { ...at, waits: true })).toBe(false);
   });
 
   it('still tells of a slip', () => {

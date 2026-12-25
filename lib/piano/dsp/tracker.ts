@@ -112,6 +112,16 @@ const HOLD_S = 3;
 const ENOUGH = 6;
 const H_FULL = 20;
 const MIN_GAP_S = 0.05;
+/**
+ * A soft key makes little of a rise while other sound still rings. With a beat, down to this share of what a strike
+ * usually needs will do. Music that waits asks for the same note until it comes, so sooner or later chance would
+ * answer for the learner. There a strike has to be clear.
+ */
+const FAINT = 0.8;
+/** But only where the sound rose by this much, as a logarithm, at the first harmonics of a note that was due just then. */
+const ROSE = 0.9;
+/** How many steps of the onset detector are kept to look back on. */
+const FLUX_KEPT = 8;
 const DEDUPE_S = 0.18;
 /** Notes the music did not ask for are checked again this much later, to see that they ring on. */
 const CONFIRM_S = 0.06;
@@ -159,6 +169,11 @@ interface Around {
 function around(): Around {
   const empty = () => new Float32Array(FFT_N / 2 + 1);
   return { ownPre: empty(), ownPost: empty(), micPre: empty(), micPost: empty() };
+}
+
+/** Bring every value down to that of the other, where the other is lower. */
+function lower(a: Float32Array, b: Float32Array): void {
+  for (let k = 0; k < a.length; k++) if (b[k] < a[k]) a[k] = b[k];
 }
 
 /** Semitone distances at which a note can seem to sound below another: an octave, a twelfth and two octaves. */
@@ -267,12 +282,14 @@ export class PitchTracker {
   private readonly flux: number[] = [];
   private readonly fluxEnds: number[] = [];
   private lastOnsetIndex = -Infinity;
-  /** Recent onsets that were strikes, not clicks. */
+  /** Recent onsets that were clear strikes, and not clicks. */
   private readonly strikes: number[] = [];
   private readonly clickNow = new Float32Array(FLUX_N / 2 + 1);
   private readonly clickWas = new Float32Array(FLUX_N / 2 + 1);
-  /** The sound just before the latest click, and where that click began. */
+  /** The sound just before the latest click, the app's own part of it, the plain microphone, and where that click began. */
   private readonly clickPre = new Float32Array(FFT_N / 2 + 1);
+  private readonly clickOwn = new Float32Array(FFT_N / 2 + 1);
+  private readonly clickMic = new Float32Array(FFT_N / 2 + 1);
   private clickPreAt = -Infinity;
   /** Bin ranges, as start and end pairs, that hold a click in the spectrum now being read. */
   private readonly clickBands: number[] = [];
@@ -283,19 +300,20 @@ export class PitchTracker {
   private readonly post = new Float32Array(FFT_N / 2 + 1);
   private readonly diff = new Float32Array(FFT_N / 2 + 1);
   private readonly groupPre = new Float32Array(FFT_N / 2 + 1);
+  private readonly justBefore = new Float32Array(FFT_N / 2 + 1);
   private groupStart = -Infinity;
   private groupLast = -Infinity;
 
-  private jobs: Array<{ onset: number; due: number; click: boolean }> = [];
+  private jobs: Array<{ onset: number; due: number; click: boolean; faint: boolean }> = [];
   private slow: Array<{
     onset: number;
+    /** Where the event began that this strike is part of. */
+    group: number;
     click: boolean;
     time: number;
     strength: number;
     due: number;
     lateStart: number;
-    /** Where the sound before the strike was taken from. */
-    preStart: number;
     novelty: number;
     newEnergy: number;
     ours: number;
@@ -304,6 +322,8 @@ export class PitchTracker {
     sameGroup: boolean;
     post: Float32Array;
     pre: Float32Array;
+    ownPre: Float32Array;
+    micPre: Float32Array;
   }> = [];
   private readonly late = new Float32Array(FFT_N / 2 + 1);
   /** Where the peaks of the last strikes lie between two keys, as a direction on a circle of one semitone. */
@@ -315,7 +335,7 @@ export class PitchTracker {
   private offBy = 0;
   /** Strikes that brought a note that was asked for, since the tuning was last in question. */
   private right = 0;
-  private lastEmit = new Map<number, number>();
+  private lastEmit = new Map<number, { time: number; group: number }>();
   private recent: Array<{ midi: number; time: number; score: number }> = [];
   private readonly minMidi: number;
   private readonly maxMidi: number;
@@ -331,7 +351,7 @@ export class PitchTracker {
     this.ownSide = { tail: new Float32Array(this.taps.length - 1), phase: 0 };
     this.minMidi = opts.minMidi ?? 28;
     this.maxMidi = opts.maxMidi ?? 98;
-    for (let i = 0; i < 3; i++) this.fluxHist.push(new Float32Array(FLUX_N / 2 + 1));
+    for (let i = 0; i < FLUX_KEPT; i++) this.fluxHist.push(new Float32Array(FLUX_N / 2 + 1));
   }
 
   /** Feed a block of samples. `startTime` is the clock time of its first sample. */
@@ -351,12 +371,17 @@ export class PitchTracker {
         this.onsetLog.push(found.onset);
         // A click waits a little longer, until it is known whether a strike followed it.
         const wait = found.click ? Math.max(POST_OFFSET + WIN, Math.round(GROUP_GAP_S * this.rate) + 5 * FLUX_HOP) : POST_OFFSET + WIN;
-        this.jobs.push({ onset: found.onset, due: found.onset + wait, click: found.click });
+        this.jobs.push({ onset: found.onset, due: found.onset + wait, click: found.click, faint: found.faint });
       }
       this.fluxEnd += FLUX_HOP;
     }
     while (this.jobs.length > 0 && this.jobs[0].due <= this.count) {
-      this.analyse(this.jobs.shift()!, out);
+      const job = this.jobs.shift()!;
+      const last = this.groupLast;
+      const heard = out.length;
+      this.analyse(job, out);
+      // A faint strike that brought nothing leaves no trace, so a real one right after it is not taken for its second half.
+      if (job.faint && out.length === heard) this.groupLast = last;
     }
     while (this.slow.length > 0 && this.slow[0].due <= this.count) {
       this.analyseSlow(this.slow.shift()!, out);
@@ -446,14 +471,14 @@ export class PitchTracker {
   // ----------------------------------------------------------------- onsets
 
   /** One step of the fast onset detector. Returns an onset sample index, or null. */
-  private fluxStep(end: number): { onset: number; click: boolean } | null {
+  private fluxStep(end: number): { onset: number; click: boolean; faint: boolean } | null {
     this.read(end - FLUX_N, this.fluxBuf, this.fluxWin);
     this.fluxFft.magnitudes(this.fluxBuf, this.fluxMag);
     const binHz = this.rate / FLUX_N;
     const k0 = Math.max(1, Math.ceil(70 / binHz));
     const k1 = Math.min(FLUX_N / 2, Math.floor(5000 / binHz));
     const cur = this.fluxHist.shift()!;
-    const ref = this.fluxHist[0];
+    const ref = this.fluxHist[FLUX_KEPT - 3];
     let sum = 0;
     const norm = 4 / FLUX_N;
     for (let k = k0; k <= k1; k++) {
@@ -480,17 +505,43 @@ export class PitchTracker {
     const recent = this.flux.slice(Math.max(0, c - 44), Math.max(0, c - 3)).sort((a, b) => a - b);
     const median = recent.length > 0 ? recent[Math.floor(recent.length / 2)] : 0;
     const threshold = 4 + 2 * median;
-    if (v < threshold) return null;
+    const faint = v < threshold;
+    if (v < FAINT * threshold) return null;
     const onset = this.fluxEnds[c] - Math.round(FLUX_HOP * 2.5);
     if (onset - this.lastOnsetIndex < MIN_GAP_S * this.rate) return null;
+    if (faint && !this.dueRose(onset)) return null;
     // The app's own click is not a strike, so it must not hide one that follows it closely.
     const click = this.clicks !== null && this.isClick(onset);
-    if (!click) {
+    // Nor must a faint one, which may be nothing.
+    if (!click && !faint) {
       this.lastOnsetIndex = onset;
       this.strikes.push(onset);
       if (this.strikes.length > 8) this.strikes.shift();
     }
-    return { onset, click };
+    return { onset, click, faint };
+  }
+
+  /** Whether the sound has just risen at the first harmonics, taken together, of a note that was due at this moment. */
+  private dueRose(onset: number): boolean {
+    const due = this.expectedAt?.(this.timeOfIndex(onset));
+    if (!due) return false;
+    const binHz = this.rate / FLUX_N;
+    return Array.from(due).some((midi) => {
+      if (midi < this.minMidi || midi > TOP_KEY) return false;
+      const f0 = this.noteFreq(midi);
+      for (let i = FLUX_KEPT - 4; i < FLUX_KEPT; i++) {
+        const now = this.fluxHist[i];
+        const was = this.fluxHist[i - 3];
+        let sum = 0;
+        let n = 0;
+        for (let h = 1; h <= 6 && h * f0 < 4500; h++, n++) {
+          const k = Math.round((h * f0) / binHz);
+          sum += Math.max(0, now[k - 1] - was[k - 1], now[k] - was[k], now[k + 1] - was[k + 1]);
+        }
+        if (n > 0 && sum >= ROSE * n) return true;
+      }
+      return false;
+    });
   }
 
   /** Is the sound that begins here the app's own click, and little else? */
@@ -797,9 +848,9 @@ export class PitchTracker {
    * Only the notes the music asked for are decided here, so a right note is
    * confirmed quickly. Everything else waits for the second look.
    */
-  private analyse(job: { onset: number; click: boolean }, out: Detected[]): void {
+  private analyse(job: { onset: number; click: boolean; faint: boolean }, out: Detected[]): void {
     const onset = job.onset;
-    const time = this.timeOfIndex(onset);
+    let time = this.timeOfIndex(onset);
     const postStart = onset + POST_OFFSET;
     const postRms = this.spectrum(postStart, this.post);
     if (this.echo) this.first.ownPost.set(this.echoMag);
@@ -812,13 +863,19 @@ export class PitchTracker {
     // A click on its own begins nothing. One that lands just after a strike
     // is simply part of that strike's moment, and is treated like the rest of it.
     const loneClick = job.click && !sameGroup;
+    let afterClick = false;
     if (loneClick) {
       // Keep what was sounding just before it, for the strike that often
       // follows a moment later. That strike is heard on its own terms, not from here.
-      this.spectrum(onset - GUARD - WIN, this.clickPre);
-      this.clickPreAt = onset;
-      this.first.ownPre.set(this.echoMag);
-      this.untouched(onset - GUARD - WIN, this.first.micPre);
+      // The end of a click can look like another one, and is still the same.
+      if (onset - this.clickPreAt >= GROUP_GAP_S * this.rate) {
+        this.spectrum(onset - GUARD - WIN, this.clickPre);
+        this.clickOwn.set(this.echoMag);
+        this.untouched(onset - GUARD - WIN, this.clickMic);
+        this.clickPreAt = onset;
+      }
+      this.first.ownPre.set(this.clickOwn);
+      this.first.micPre.set(this.clickMic);
       pre = this.clickPre;
       if (this.struckAfter(onset)) return;
     } else {
@@ -830,9 +887,11 @@ export class PitchTracker {
         if (since > 0 && since < WIN + GUARD + 0.03 * this.rate && !this.strikes.some((s) => s > this.clickPreAt && s < onset)) {
           // The click is still in that stretch of sound. Where it is, what
           // was there before it began is the truer picture.
-          const before = this.clickPre;
-          const g = this.groupPre;
-          for (let k = 0; k < g.length; k++) if (before[k] < g[k]) g[k] = before[k];
+          afterClick = true;
+          this.justBefore.set(this.groupPre);
+          lower(this.groupPre, this.clickPre);
+          lower(this.first.ownPre, this.clickOwn);
+          lower(this.first.micPre, this.clickMic);
         }
         this.groupStart = onset;
       }
@@ -865,9 +924,12 @@ export class PitchTracker {
         newEnergy = Math.max(0, newEnergy - CLICK_SKIRT * gone);
       }
     }
+    // A key struck together with a click is often noticed only as the click ends. It began with the click.
+    if (afterClick && this.soundedBefore()) time = this.timeOfIndex(this.clickPreAt);
     // A false alarm from the onset detector brings almost nothing new.
     const novelty = allEnergy > 0 ? newEnergy / allEnergy : 0;
     const strength = Math.max(0, Math.min(1, (20 * Math.log10(postRms + 1e-9) + 48) / 42));
+    const strike = { time, group: loneClick ? onset : this.groupStart, strength };
     const expected = this.wanted(time);
     const accepted: number[] = [];
     let restrike = false;
@@ -909,17 +971,17 @@ export class PitchTracker {
         };
         for (const hit of this.confirm(Array.from(expected), peaks, vals, loudest, ringing)) {
           accepted.push(hit.midi);
-          this.emit(hit.midi, time, strength, hit.score, true, out);
+          this.emit(hit.midi, strike, hit.score, true, out);
         }
       }
       // Nothing new, yet something was struck: an expected note that was
       // already ringing may have been played again.
-      if (accepted.length === 0 && !sameGroup && novelty < 0.25) {
+      if (accepted.length === 0 && !sameGroup && novelty < 0.25 && !job.faint) {
         const hit = this.findRestrike(pre, expected, novelty >= 0.02 ? 0.9 : 1.03);
         if (hit !== null) {
           restrike = true;
           accepted.push(hit.midi);
-          this.emit(hit.midi, time, strength, hit.score, true, out);
+          this.emit(hit.midi, strike, hit.score, true, out);
         }
       }
     }
@@ -932,15 +994,19 @@ export class PitchTracker {
       this.groupLast = onset;
     }
 
+    this.debug?.({ stage: 'fast', time, peaks: dbgPeaks, crest, novelty, ours, real, best: -1, bestScore: 0, share: 0, completeness: 0, accepted, restrike });
+    // A faint strike was only looked at for the sake of the notes that were asked for.
+    if (job.faint) return;
+
     const delay = Math.round(CONFIRM_S * this.rate);
     this.slow.push({
       onset,
+      group: strike.group,
       click: loneClick,
       time,
       strength,
       due: postStart + delay + WIN,
       lateStart: postStart + delay,
-      preStart: (loneClick ? onset : this.groupStart) - GUARD - WIN,
       novelty,
       newEnergy,
       ours,
@@ -949,9 +1015,22 @@ export class PitchTracker {
       sameGroup,
       post: this.post.slice(),
       pre: pre.slice(),
+      ownPre: this.first.ownPre.slice(),
+      micPre: this.first.micPre.slice(),
     });
+  }
 
-    this.debug?.({ stage: 'fast', time, peaks: dbgPeaks, crest, novelty, ours, real, best: -1, bestScore: 0, share: 0, completeness: 0, accepted, restrike });
+  /** Whether most of what is new since the click was there already just before the strike that followed it. */
+  private soundedBefore(): boolean {
+    let is = 0;
+    let was = 0;
+    for (const p of this.findPeaks(this.diff, this.clickBands)) {
+      const k = Math.round((p.f * FFT_N) / this.rate);
+      is += this.diff[k];
+      was += Math.max(0, this.justBefore[k] - this.groupPre[k]);
+    }
+    // The stretch before it ends at the strike, so a note that began a thirtieth of a second earlier fills a fifth of it.
+    return is > 0 && was > 0.2 * is;
   }
 
   /**
@@ -1176,13 +1255,12 @@ export class PitchTracker {
    * every note, including ones the music did not ask for.
    */
   private analyseSlow(job: (typeof this.slow)[number], out: Detected[]): void {
-    const { time, strength, post, pre } = job;
+    const { time, post, pre } = job;
     if (time < this.suppressUntil) return;
     if (job.click && this.struckAfter(job.onset)) return;
     if (this.echo) {
-      this.spectrum(job.preStart, this.late);
-      this.second.ownPre.set(this.echoMag);
-      this.untouched(job.preStart, this.second.micPre);
+      this.second.ownPre.set(job.ownPre);
+      this.second.micPre.set(job.micPre);
       this.untouched(job.lateStart, this.second.micPost);
     }
     this.spectrum(job.lateStart, this.late);
@@ -1306,7 +1384,7 @@ export class PitchTracker {
       }
     }
 
-    for (const a of accepted) this.emit(a.midi, time, strength, a.score, false, out);
+    for (const a of accepted) this.emit(a.midi, job, a.score, false, out);
     if (expected && accepted.length > 0) this.checkKey(expected, accepted.map((a) => a.midi));
 
     this.debug?.({
@@ -1428,10 +1506,11 @@ export class PitchTracker {
     return this.strikes.some((s) => s > onset && s - onset < span);
   }
 
-  private emit(midi: number, time: number, strength: number, score: number, assisted: boolean, out: Detected[]): void {
+  private emit(midi: number, { time, group, strength }: { time: number; group: number; strength: number }, score: number, assisted: boolean, out: Detected[]): void {
+    // One event brings a note once, however often it stirs.
     const last = this.lastEmit.get(midi);
-    if (last !== undefined && Math.abs(time - last) < DEDUPE_S) return;
-    this.lastEmit.set(midi, time);
+    if (last && (last.group === group || Math.abs(time - last.time) < DEDUPE_S)) return;
+    this.lastEmit.set(midi, { time, group });
     this.recent.push({ midi, time, score });
     out.push({ midi, time, strength, assisted });
   }

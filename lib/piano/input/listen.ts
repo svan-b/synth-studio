@@ -295,7 +295,7 @@ class Listener {
   }
 
   private isOurs(d: Detected): boolean {
-    return mayBeOurs(d, { asked: this.due?.(d.time) ?? this.expected, waits: this.due === null, sent: piano.sounded, late: piano.outputLatency(), before: this.lately });
+    return mayBeOurs(d, { asked: this.due?.(d.time) ?? this.expected, waits: this.due === null, sent: piano.sounded, clicks: piano.clicked, late: piano.outputLatency(), before: this.lately });
   }
 
   private leadTime(): number {

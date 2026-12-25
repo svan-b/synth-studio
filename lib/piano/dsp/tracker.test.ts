@@ -25,6 +25,21 @@ function tone(midi: number, seconds: number, amp = 0.3): Float32Array {
   return out;
 }
 
+/** Two bowed strings on one note, a little apart and both swaying, as the app's own players sound. */
+function strings(midi: number, seconds: number, amp: number): Float32Array {
+  const out = new Float32Array(Math.floor(seconds * SR));
+  [-6, 7].forEach((cents, n) => {
+    const f0 = 440 * Math.pow(2, (midi - 69 + cents / 100) / 12);
+    let phase = n;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / SR;
+      phase += (2 * Math.PI * f0 * (1 + 0.004 * Math.sin(2 * Math.PI * (5 + n) * t))) / SR;
+      for (let h = 1; h <= 12 && h * f0 < 8000; h++) out[i] += (amp * Math.min(1, t / 0.1) * Math.sin(phase * h)) / h;
+    }
+  });
+  return out;
+}
+
 /** A tone that is let go, with the short fade a damper gives. */
 function played(midi: number, seconds: number, amp = 0.3): Float32Array {
   const out = tone(midi, seconds, amp);
@@ -139,6 +154,25 @@ describe('pitch tracker on synthetic tones', () => {
       expect(run(sig, [midi]).map((d) => d.midi)).toEqual([midi]);
       expect(run(sig, [midi + 1]).filter((d) => d.midi === midi + 1)).toEqual([]);
     }
+  });
+
+  it('hears a soft key when it was due, under strings that never hold still, and none when nobody plays', () => {
+    const due = [0.8, 1.4, 2, 2.6, 3.2, 3.8];
+    const chord = [52, 57, 64].map((midi) => ({ at: 0.1, data: strings(midi, 4.4, 0.04) }));
+    const hear = (keys: Array<{ at: number; data: Float32Array }>) => {
+      const sig = place([...chord, ...keys], 4.6);
+      const rnd = mulberry32(5);
+      for (let i = 0; i < sig.length; i++) sig[i] += (rnd() - 0.5) * 0.004;
+      const tr = new PitchTracker(SR);
+      tr.expectedAt = (time) => new Set(due.some((t) => Math.abs(t - time) < 0.25) ? [61] : []);
+      const out: Detected[] = [];
+      for (let i = 0; i < sig.length; i += 1024) out.push(...tr.process(sig.subarray(i, Math.min(sig.length, i + 1024)), i / SR));
+      return out.filter((d) => d.midi === 61).map((d) => d.time);
+    };
+    const heard = hear(due.map((at) => ({ at, data: tone(61, 0.5, 0.05) })));
+    expect(heard).toHaveLength(due.length);
+    heard.forEach((time, i) => expect(Math.abs(time - due[i])).toBeLessThan(0.03));
+    expect(hear([])).toEqual([]);
   });
 
   it('follows a piano that is tuned flat', () => {

@@ -122,7 +122,7 @@ describe('taking the app’s own sound out', () => {
     const { found } = hear(mic, own, (tr) => (tr.expectedAt = asked));
     const right = tune.filter((m, i) => found.some((d) => d.midi === m && Math.abs(d.time - (1.27 + i)) < 0.05));
     expect(right.length).toBe(tune.length);
-    const told = found.filter((d) => !mayBeOurs(d, { asked: asked(d.time), waits: false, sent: soFar(sent, d), late: 0.02, before: found.filter((x) => x.time < d.time) }));
+    const told = found.filter((d) => !mayBeOurs(d, { asked: asked(d.time), waits: false, sent: soFar(sent, d), clicks: [], late: 0.02, before: found.filter((x) => x.time < d.time) }));
     // Each chord is new to it the first time. After that nothing the app plays is taken for the learner.
     expect(told.filter((d) => d.time > 4.4 && !tune.some((_, i) => Math.abs(d.time - (1.27 + i)) < 0.05)).length).toBeLessThanOrEqual(1);
   });
@@ -132,7 +132,33 @@ describe('taking the app’s own sound out', () => {
     const asked = new Set([60, 64, 57]);
     // The learner is asked for the very notes the app is playing, and does nothing.
     const { found } = hear(throughTheRoom(own, 1), own, (tr) => (tr.expected = asked));
-    expect(found.filter((d) => !mayBeOurs(d, { asked, waits: true, sent: soFar(sent, d), late: 0.02, before: [] }))).toEqual([]);
+    expect(found.filter((d) => !mayBeOurs(d, { asked, waits: true, sent: soFar(sent, d), clicks: [], late: 0.02, before: [] }))).toEqual([]);
+  });
+
+  it('hears a key that was struck together with a loud click, and at that moment', () => {
+    const notes = [76, 71, 72, 69, 64, 67, 76, 74, 72, 71];
+    const at = (i: number) => 1 + i * 0.6;
+    const own = new Float32Array(8 * SR);
+    for (let beat = 0; beat < 11; beat++) {
+      for (let i = 0; i < 0.055 * SR; i++) {
+        const t = i / SR;
+        own[Math.round(at(beat) * SR) + i] += 0.5 * Math.min(1, t / 0.002) * Math.exp(-t / 0.0065) * Math.sin(2 * Math.PI * CLICK_FREQS[beat % 4 === 0 ? 1 : 0] * t);
+      }
+    }
+    const mic = throughTheRoom(own, 1);
+    const rnd = mulberry32(7);
+    // The key reaches its bed with a soft knock, a moment after the hammer has struck the string.
+    const knock = () => Float32Array.from({ length: Math.round(0.05 * SR) }, (_, i) => 0.05 * (rnd() * 2 - 1) * Math.exp(-i / (0.008 * SR)));
+    notes.forEach((midi, i) => {
+      add(mic, tone(midi, 0.45, 0.12), at(i) + 0.022);
+      add(mic, knock(), at(i) + 0.022 + 0.05);
+    });
+    const { found } = hear(mic, own, (tr) => {
+      tr.clicks = CLICK_FREQS;
+      tr.expectedAt = (time) => new Set(notes.filter((_, i) => Math.abs(time - at(i) - 0.022) < 0.25));
+    });
+    expect(found.map((d) => d.midi)).toEqual(notes);
+    found.forEach((d, i) => expect(Math.abs(d.time - at(i) - 0.022), `note ${i}`).toBeLessThan(0.03));
   });
 
   it('says how much louder the app is than the learner', () => {
