@@ -35,6 +35,8 @@ export interface RobotOptions {
   level?: number;
   /** Milliseconds a person takes between chords in wait mode. */
   gapMs?: number;
+  /** Play this many milliseconds after the voice stops, whether or not the microphone is back. Without it the robot waits until it is heard. */
+  eagerMs?: number;
 }
 
 function waitFor(test: () => boolean, timeoutMs: number): Promise<boolean> {
@@ -52,50 +54,72 @@ function waitFor(test: () => boolean, timeoutMs: number): Promise<boolean> {
 /** Seconds a strum takes from one string to the next: the middle of some four thousand strums by six players, measured in GuitarSet. */
 const SPREAD = 0.007;
 
-let room: { mix: GainNode; inlet: AudioNode; bleed: GainNode | null; shut: () => void } | null = null;
+let room: { ctx: BaseAudioContext; mix: GainNode; mic: DelayNode; bleed: GainNode; inlet: AudioNode | null } | null = null;
 
-/** Wire up a pretend room: the robot's guitar, and optionally the app's own sound, reaching the microphone. */
-function openRoom(bleed: number, micDelay: number): GainNode | null {
+/** The microphone goes away whenever the app speaks or plays, as on an iPad, and comes back as a new one. What rings in the room rings on. */
+function attach(): void {
+  if (!room || room.inlet === listener.inlet) return;
+  room.mic.disconnect();
+  room.inlet = listener.inlet;
+  if (room.inlet) room.mic.connect(room.inlet);
+}
+
+/**
+ * The pretend room: the robot's guitar, and optionally the app's own sound,
+ * on their way to the microphone, whether or not anybody listens just now.
+ */
+function theRoom(bleed: number, micDelay: number): GainNode | null {
   const ctx = guitar.ctx;
-  const inlet = listener.inlet;
-  if (!ctx || !inlet) return null;
-  if (room && room.inlet === inlet) {
-    if (room.bleed) room.bleed.gain.value = bleed;
-    return room.mix;
-  }
-  // The microphone has been away, as it is on an iPad whenever the app speaks or plays, and has come back as a new one.
-  room?.shut();
-  const mix = ctx.createGain();
-  const mic = ctx.createDelay(1);
-  mic.delayTime.value = micDelay;
-  mix.connect(mic);
-  mic.connect(inlet);
-  let bleedGain: GainNode | null = null;
-  const outlet = guitar.outlet;
-  const out = ctx.createDelay(1);
-  if (outlet) {
-    // What the iPad plays leaves its speaker a moment after it is scheduled.
-    out.delayTime.value = guitar.outputLatency();
-    bleedGain = ctx.createGain();
-    bleedGain.gain.value = bleed;
-    outlet.connect(out);
-    out.connect(bleedGain);
-    bleedGain.connect(mix);
-  }
-  const shut = () => {
-    try {
-      outlet?.disconnect(out);
-      mic.disconnect();
-    } catch {
-      /* already gone */
+  if (!ctx) return null;
+  if (!room || room.ctx !== ctx) {
+    const mix = ctx.createGain();
+    const mic = ctx.createDelay(1);
+    const own = ctx.createGain();
+    mix.connect(mic);
+    if (guitar.outlet) {
+      // What the iPad plays leaves its speaker a moment after it is scheduled.
+      const out = ctx.createDelay(1);
+      out.delayTime.value = guitar.outputLatency();
+      guitar.outlet.connect(out);
+      out.connect(own);
+      own.connect(mix);
     }
-  };
-  room = { mix, inlet, bleed: bleedGain, shut };
-  return mix;
+    // No room is quite silent, and a microphone always hears a little.
+    const hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = hiss.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 2e-4;
+    const quiet = ctx.createBufferSource();
+    quiet.buffer = hiss;
+    quiet.loop = true;
+    quiet.connect(mic);
+    quiet.start();
+    room = { ctx, mix, mic, bleed: own, inlet: null };
+  }
+  room.bleed.gain.value = bleed;
+  room.mic.delayTime.value = micDelay;
+  attach();
+  return room.mix;
+}
+
+// The room is there from the first moment anybody listens.
+listener.status.subscribe((s) => {
+  if (s.state === 'listening' && !room) theRoom(0, 0.06);
+  attach();
+});
+
+/** The same, or null while the microphone is closed. */
+function openRoom(bleed: number, micDelay: number): GainNode | null {
+  return listener.inlet ? theRoom(bleed, micDelay) : null;
 }
 
 /** The room as it is once the microphone is open and nobody is talking. A person hears the voice out before they play, and so does the robot. */
 async function readyRoom(opts: RobotOptions, timeoutMs = 30000): Promise<GainNode | null> {
+  if (opts.eagerMs !== undefined && room) {
+    const talking = speaking();
+    if (!(await waitFor(() => !speaking(), timeoutMs))) return null;
+    if (talking) await new Promise((r) => setTimeout(r, opts.eagerMs));
+    return theRoom(opts.bleed ?? 0, (opts.micDelayMs ?? 60) / 1000);
+  }
   if (!(await waitFor(() => listener.active && listener.inlet !== null && !speaking(), timeoutMs))) return null;
   return openRoom(opts.bleed ?? 0, (opts.micDelayMs ?? 60) / 1000);
 }
@@ -295,7 +319,7 @@ export async function trace(on = true): Promise<void> {
   tracing?.();
   tracing = null;
   if (!on) return;
-  const { noteBus, strikeBus } = await import('../input/bus');
+  const { noteBus, ringingBus, strikeBus } = await import('../input/bus');
   const t = () => +guitar.now().toFixed(2);
   let watched: Follower | null = null;
   let offEvents: (() => void) | null = null;
@@ -320,7 +344,9 @@ export async function trace(on = true): Promise<void> {
   }, 50);
   const offN = noteBus.subscribe((e) => traceLog.push([t(), 'heard', e.midi, e.assisted ? 'guided' : '']));
   const offS = strikeBus.subscribe((e) => traceLog.push([t(), 'strike', +e.strength.toFixed(2)]));
+  const offR = ringingBus.subscribe((e) => traceLog.push([t(), 'ringing', +e.strength.toFixed(2), e.notes.join(' ')]));
   tracing = () => {
+    offR();
     clearInterval(timer);
     offEvents?.();
     offN();
@@ -351,7 +377,7 @@ export async function strumRound(bars: string[], opts: RobotOptions & { bpm?: nu
       const what = pattern[k % pattern.length];
       const chord = bars[Math.floor(k / (per * 2)) % bars.length];
       // Whoever is strumming goes on through a word from the app, though the microphone is closed for it and nobody hears.
-      const mix = what === 'D' || what === 'U' ? openRoom(opts.bleed ?? 0, (opts.micDelayMs ?? 60) / 1000) : null;
+      const mix = what === 'D' || what === 'U' ? theRoom(opts.bleed ?? 0, (opts.micDelayMs ?? 60) / 1000) : null;
       if (mix) {
         const notes = chordNotes(chord);
         play(mix, { index: 0, start: 0, measure: 0, notes: [], strum: { kind: 'strum', id: 'x', start: 0, dur: 1, measure: 0, chord, shape: shapeFor(chord), dir: what === 'U' ? 'up' : 'down', strings: notes.map((n) => n.string), midis: notes.map((n) => n.midi) } }, Math.max(guitar.now() + 0.01, at + k * slot + (Math.random() * 2 - 1) * jitter), level * (k % (per * 2) === 0 ? 1 : 0.86), null);

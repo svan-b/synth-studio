@@ -402,6 +402,7 @@ export default function App() {
     if (typeof window !== 'undefined' && window.location.search.includes('osdebug')) {
       // For checks on a computer: have the microphone step aside for the app's own sound, as it does on an iPad.
       if (window.location.search.includes('osaside')) listener.forceAside = true;
+      listener.slowToOpen = Number(new URLSearchParams(window.location.search).get('osslow')) || 0;
       // Development tools, loaded only when asked for in the address.
       void Promise.all([import('@/lib/guitar/dev/robot'), import('@/lib/guitar/content/catalog'), import('@/lib/guitar/engine/follow'), import('@/lib/guitar/input/bus'), import('@/lib/guitar/audio/band'), import('@/lib/guitar/audio/speech')]).then(
         ([robot, catalog, follow, bus, { bandBus }, voice]) => {

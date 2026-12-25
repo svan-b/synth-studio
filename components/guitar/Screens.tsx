@@ -242,7 +242,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
 
   const backup = () => {
     const text = exportData();
-    const name = `open-string-${dayKey()}.json`;
+    const name = `Fretward backup ${dayKey()}.json`;
     if (shareFile(name, text)) return;
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const a = document.createElement('a');

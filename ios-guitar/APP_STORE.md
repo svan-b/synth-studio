@@ -49,7 +49,7 @@ The site is on Vercel's free Hobby plan, which is meant for non commercial use. 
 
 **Description** (4000)
 
-> Fretward is a guitar teacher that listens. Set your iPad on a stand, sit with your guitar, and it hears every strum through the microphone, with nothing to plug in.
+> Fretward is a guitar teacher that listens. Set your iPad on a stand, sit with your guitar, and it hears you play through the microphone, with nothing to plug in.
 >
 > MUSIC ON THE FIRST DAY
 > One finger, one chord, and a band comes in behind you. Every chord starts small, with a finger or two, so you play songs while your fingertips are still getting used to the strings. The rest of each chord joins in when you are ready for it.
@@ -108,7 +108,9 @@ Paste the whole of `ios-guitar/REVIEW_NOTES.txt`.
 > A concert of your own, with a poster to send.
 > Your key. Sing two notes, and each song says where the capo goes for your voice.
 > Only five minutes? There is a session for that.
+> The app now finds its way with a guitar tuned a little high or low, and no longer loses the tuning in the middle of a session.
 > In songs you added yourself, the app's own guitar now follows the capo.
+> The dated copies of your progress in the Files app can be opened again, from Settings.
 >
 > Your progress, songs and recordings are all still here.
 

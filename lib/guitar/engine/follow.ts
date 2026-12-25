@@ -18,7 +18,7 @@
 import { guitar } from '../audio/engine';
 import { Transport, clickEvents, measureStartFor, type TimedEvent } from '../audio/transport';
 import { MARGIN, OTHER_MARGIN, judgeChord, strummedAcross, type ChordVerdict } from '../dsp/chordmatch';
-import { noteBus, strikeBus, type NoteInput, type StrikeInput } from '../input/bus';
+import { noteBus, ringingBus, strikeBus, type NoteInput, type RingingInput, type StrikeInput } from '../input/bus';
 import { listener } from '../input/listen';
 import { chordPitchClasses, playedStrings, type Shape } from '../music/chords';
 import { changeRoom, changeSteps, heldIn, isSlurred, liftSteps, type Score, type Step, type StrumEvent } from '../music/score';
@@ -315,6 +315,7 @@ export class Follower {
     if (this.phase !== 'ready') return;
     this.subs.push(noteBus.subscribe((ev) => this.onNote(ev)));
     this.subs.push(strikeBus.subscribe((ev) => this.onStrike(ev)));
+    if (this.options.mode === 'wait') this.subs.push(ringingBus.subscribe((ev) => this.waitRinging(ev)));
     this.startedAt = guitar.now();
     this.soundDelay = guitar.outputLatency();
     activeFollow.current = this;
@@ -697,6 +698,27 @@ export class Follower {
         this.complete();
       }
     });
+  }
+
+  /**
+   * Played while the microphone was still coming back, and ringing yet. When
+   * it is what was asked for, it counts. When it is not, nothing is said:
+   * the learner was only early, and the ear did not hear the whole of it.
+   */
+  private waitRinging(ev: RingingInput): void {
+    const step = this.steps[this.index];
+    if (this.phase !== 'playing' || this.options.anyStrike || isSlurred(step) || ev.time < this.doneBy + SAME_SOUND) return;
+    if (step.strum) {
+      const verdict = judgeChord(ev.chroma, this.chordPcs(step), this.confusersFor(this.index));
+      if (!verdict.ok && (verdict.heard || ev.notes.length < Math.min(3, step.strum.midis.length))) return;
+      this.chordTotal++;
+      this.chordOk++;
+    } else {
+      if (step.notes.length === 0 || !step.notes.every((n) => ev.notes.includes(n.midi))) return;
+      for (const n of step.notes) this.events.emit({ type: 'note', index: this.index, midi: n.midi });
+    }
+    this.sound = ev.time;
+    this.complete();
   }
 
   private complete(): void {

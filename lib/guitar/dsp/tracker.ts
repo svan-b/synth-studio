@@ -42,6 +42,28 @@ export interface Strike {
   chroma: number[];
 }
 
+/** A chord or a note that was sounding already when the ear opened. Whatever struck it was not heard. */
+export interface Ringing {
+  time: number;
+  /** Rough loudness from 0 to 1. */
+  strength: number;
+  /** Where the sound sits among the twelve notes of the scale, C first, summing to 1. */
+  chroma: number[];
+  /** Those of the notes the music expects that can be made out in it. */
+  notes: number[];
+}
+
+/** What one ear leaves for the next, when the microphone closes and opens again. Levels are as they come in, before any gain. */
+export interface Left {
+  /** How loud a strike of this player usually is. */
+  strike: number;
+  /** How loud it was at the end. */
+  end: number;
+  /** The quiet of the room. */
+  room: number;
+  time: number;
+}
+
 export interface Detected {
   midi: number;
   /** Onset time, on the same clock as the times given to process(). */
@@ -96,6 +118,13 @@ const CLICK_STRIKE_NOVELTY = 0.35;
 const CLICK_STRIKE_ROOM = 3;
 /** A strike must bring at least this share of new sound to be reported. */
 const STRIKE_NOVELTY = 0.03;
+/**
+ * And that new sound may be at most this many decibels softer than a usual
+ * strike of this player's. Two strings a hair apart swell and fade against
+ * each other as a chord rings on, and on real recordings the little they
+ * bring is what lies below.
+ */
+const STRIKE_FAINT_DB = 24;
 /** Partials above this say little about which chord was struck, and much about the pick. */
 const CHROMA_MAX_HZ = 1800;
 const TOL_CENTS = 32;
@@ -139,6 +168,25 @@ const LEVEL_MAX_HZ = 750;
 const NOISE_RISE_DB = 1;
 /** Seconds of history for the quietest level, which is the room. */
 const NOISE_SPAN_S = 8;
+
+/**
+ * For this long after a microphone opens, in seconds, nothing counts as a
+ * strike. Sound does not begin gently there. Whatever is ringing in the room
+ * is there all at once, and would look as if it had just been struck.
+ */
+const OPENING_S = 0.1;
+/** What rings is looked at only this soon after the ear opens, in seconds. */
+const LOOK_WITHIN_S = 0.6;
+/**
+ * How much softer than a strike a ringing chord may be, in decibels, to have
+ * been struck a moment ago. Measured on real strums, a chord loses 9 dB in six
+ * tenths of a second and 17 in a second and a half.
+ */
+const RING_BELOW_DB = 14;
+/** The slowest a chord dies away, in decibels a second. What is louder than that allows was struck while nobody listened. */
+const RING_FADE_DB = 3;
+/** And by how many decibels it has to be louder. */
+const RING_OVER_DB = 3;
 
 /** How much of what was known of the guitar's tuning is left with each strike: the last ten or so decide. */
 const TUNING_KEEP = 0.9;
@@ -252,6 +300,18 @@ export class GuitarTracker {
   debug: ((info: TrackerDebug) => void) | null = null;
   /** Called for every pluck or strum heard, named or not. */
   onStrike: ((s: Strike) => void) | null = null;
+  /** Called once at the most, soon after the ear opens, when something struck a moment before is still ringing. */
+  onRinging: ((r: Ringing) => void) | null = null;
+  /** What the ear before this one left. Without it nothing is known of how loud this player is, and what rings is let be. */
+  private left: Left | null = null;
+  /** The look at what rings is still to come: where it begins, once that is known, and the gain there. */
+  private look: { from: number; gain: number } | null = null;
+  /** The latest onset reported as a strike. */
+  private struckAt = -Infinity;
+  /** The end of the first moment of listening, or null before there has been any sound at all. */
+  private openedUntil: number | null = null;
+  /** How loud a strike of this player usually is: a running average, in decibels. */
+  private usual: number | null = null;
 
   readonly rate: number;
   private readonly decimate: number;
@@ -349,12 +409,27 @@ export class GuitarTracker {
 
   /** Feed a block of samples. `startTime` is the clock time of its first sample. */
   process(samples: Float32Array, startTime: number): Detected[] {
+    if (this.openedUntil === null) {
+      // Until the microphone delivers there is nothing whatever, not even the quiet of a room.
+      let first = 0;
+      while (first < samples.length && samples[first] === 0) first++;
+      if (first === samples.length) return [];
+      samples = samples.subarray(first);
+      startTime += first / (this.rate * this.decimate);
+      this.openedUntil = startTime + OPENING_S;
+    }
     let sumSq = 0;
     for (let i = 0; i < samples.length; i++) sumSq += samples[i] * samples[i];
     this.levelDb = 10 * Math.log10(sumSq / Math.max(1, samples.length) + 1e-12);
 
     this.blockStartIndex = this.count;
     this.blockStartTime = startTime;
+    if (this.look && this.look.from < 0) {
+      const wait = this.deafUntil - startTime;
+      if (wait > LOOK_WITHIN_S) this.look = null;
+      else this.look.from = this.count + Math.round(wait * this.rate);
+    }
+    if (this.look && this.count <= this.look.from) this.look.gain = this.gain;
     const g0 = this.gain;
     this.follow(sumSq, samples.length);
     this.push(samples, g0, this.gain);
@@ -380,7 +455,61 @@ export class GuitarTracker {
     while (this.slow.length > 0 && this.slow[0].due <= this.count) {
       this.analyseSlow(this.slow.shift()!, out);
     }
+    if (this.look && this.count >= this.look.from + LONG_WIN) this.lookAtRinging();
     return out;
+  }
+
+  /** What is struck before this time does not count. */
+  private get deafUntil(): number {
+    return Math.max(this.suppressUntil, this.openedUntil ?? Infinity);
+  }
+
+  /** Begin with what the ear before this one knew, and look once at what is ringing already. */
+  arrive(left: Left | null): void {
+    if (!left) return;
+    this.left = left;
+    this.usual = 20 * Math.log10(Math.max(1e-9, left.strike));
+    this.look = { from: -1, gain: this.gain };
+  }
+
+  /** What the next ear should know, when this one closes. */
+  leave(): Left | null {
+    if (this.count === 0) return this.left;
+    if (this.usual === null) return null;
+    const end = this.lowLevel(this.spectrum(this.count - WIN, this.post));
+    return { strike: Math.pow(10, this.usual / 20), end: end / Math.max(1e-6, this.gain), room: this.noiseRms, time: this.timeOfIndex(this.count) };
+  }
+
+  /**
+   * What rings already as the ear opens. On an iPad the microphone is away
+   * while the app speaks, and needs up to half a second to come back. That is
+   * just when somebody with their fingers in place plays. The strike itself is
+   * lost, but the strings still sound, and can be told by how loud they are
+   * from a chord that has been dying away since before the app spoke.
+   */
+  private lookAtRinging(): void {
+    // Something struck in the meantime is heard in the ordinary way.
+    if (this.jobs.some((j) => !j.click)) return;
+    const { left, look } = this;
+    this.look = null;
+    if (!left || !look || !this.onRinging) return;
+    const { from } = look;
+    const time = this.timeOfIndex(from);
+    if (this.struckAt >= from || time < this.suppressUntil - 1e-6) return;
+    const level = this.lowLevel(this.spectrum(from, this.post));
+    const db = (x: number) => 20 * Math.log10(Math.max(1e-9, x));
+    const now = level / Math.max(1e-6, look.gain);
+    if (db(now) < db(left.strike) - RING_BELOW_DB) return;
+    if (db(now) < db(left.end) - RING_FADE_DB * Math.max(0, time - left.time) + RING_OVER_DB) return;
+    if (now * STRIKE_TO_BLOCK < CLICK_STRIKE_ROOM * left.room) return;
+    const peaks = this.findPeaks(this.post);
+    const weighed = this.weigh(peaks);
+    if (peaks.length === 0 || weighed.crest < 0.3) return;
+    this.longSpectrum(from, this.longPost);
+    const chroma = this.fold(this.longPost, false);
+    if (chroma.length === 0) return;
+    const notes = this.expected ? this.expectedIn(this.expected, peaks, weighed, []).map((n) => n.midi) : [];
+    this.onRinging({ time, strength: this.strengthOf(level), chroma, notes });
   }
 
   private timeOfIndex(index: number): number {
@@ -445,8 +574,20 @@ export class GuitarTracker {
     return postRms * Math.sqrt(low / Math.max(1e-12, all));
   }
 
+  /** The level of the sound just read in decibels, as it was before the gain. */
+  private rawDb(postRms: number): number {
+    return 20 * Math.log10(Math.max(1e-9, postRms / Math.max(1e-6, this.gain)));
+  }
+
+  /** Is what is new here, this share of all that sounds, far softer than anything this player strikes? */
+  private isFaint(postRms: number, novelty: number): boolean {
+    return this.usual !== null && this.rawDb(postRms) + 10 * Math.log10(Math.max(1e-9, novelty)) < this.usual - STRIKE_FAINT_DB;
+  }
+
   /** A strike was heard, at this level in the analysis window after the gain. It sets the level of the playing. */
   private heardStrike(postRms: number): void {
+    const db = this.rawDb(postRms);
+    this.usual = this.usual === null ? db : 0.75 * this.usual + 0.25 * db;
     const raw = (STRIKE_TO_BLOCK * postRms) / Math.max(1e-6, this.gain);
     if (raw > this.strikeRms) this.strikeRms = raw;
     if (raw > this.playRms) this.playRms = raw;
@@ -857,7 +998,7 @@ export class GuitarTracker {
       }
       this.groupLast = onset;
     }
-    if (time < this.suppressUntil || postRms < 0.0012) return;
+    if (time < this.deafUntil || postRms < 0.0012) return;
 
     const diff = this.diff;
     let newEnergy = 0;
@@ -890,7 +1031,7 @@ export class GuitarTracker {
     }
     // A false alarm from the onset detector brings almost nothing new.
     const novelty = allEnergy > 0 ? newEnergy / allEnergy : 0;
-    const strength = Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-9) + 48) / 42));
+    const strength = this.strengthOf(level);
     // A strum right on the click is heard as the click, since the click is
     // louder where the iPad hears it. What is new beside the click says
     // whether something was struck with it.
@@ -898,8 +1039,12 @@ export class GuitarTracker {
     // always looks a little new, so a strike there must also stand well
     // above the room.
     const clear = (level / Math.max(1e-6, this.gain)) * STRIKE_TO_BLOCK >= CLICK_STRIKE_ROOM * this.noiseRms;
-    const struck = !sameGroup && (loneClick ? novelty >= this.clickStrikeNovelty && clear : novelty >= STRIKE_NOVELTY);
-    if (struck) this.heardStrike(this.lowLevel(postRms));
+    const low = this.lowLevel(postRms);
+    const struck = !sameGroup && (loneClick ? novelty >= this.clickStrikeNovelty && clear : novelty >= STRIKE_NOVELTY && !this.isFaint(low, novelty));
+    if (struck) {
+      this.struckAt = onset;
+      this.heardStrike(low);
+    }
     if (struck && this.onStrike) {
       if (this.chromaWindow === 'long') {
         // The chord is read from a longer stretch, once it has all arrived. The next strike, if it comes first, cuts it short.
@@ -917,68 +1062,13 @@ export class GuitarTracker {
     if (expected && expected.size > 0) {
       const peaks = this.findPeaks(diff, this.clicks ? this.clickBands : undefined);
       dbgPeaks = peaks.length;
-      const vals = new Float32Array(peaks.length);
-      let total = 0;
-      let loudest = 0;
-      for (let i = 0; i < peaks.length; i++) {
-        vals[i] = Math.pow(peaks[i].a, 0.6);
-        total += vals[i];
-        if (peaks[i].a > loudest) loudest = peaks[i].a;
-      }
-      const top8 = Array.from(vals)
-        .sort((a, b) => b - a)
-        .slice(0, 8)
-        .reduce((a, b) => a + b, 0);
-      crest = total > 0 ? top8 / total : 0;
+      const look = this.weigh(peaks);
+      crest = look.crest;
       if (peaks.length > 0 && crest >= 0.3 && novelty >= 0.03) {
-        // Notes that were sounding before this strike. Striking one of them
-        // again mostly adds to its upper harmonics, which can look like the
-        // octave above, so those need gentler rules.
-        const prePeaks = this.findPeaks(pre);
-        const preVals = new Float32Array(prePeaks.length);
-        let preLoud = 0;
-        for (let i = 0; i < prePeaks.length; i++) {
-          preVals[i] = Math.pow(prePeaks[i].a, 0.6);
-          preLoud += prePeaks[i].a;
+        for (const n of this.expectedIn(expected, peaks, look, this.findPeaks(pre))) {
+          accepted.push(n.midi);
+          this.emit(n.midi, time, strength, n.score, true, out);
         }
-        // Clearly sounding, not a chance line up of peaks in room noise.
-        const ringing = (m: number): boolean => {
-          if (prePeaks.length === 0) return false;
-          const r = this.scoreNote(m, prePeaks, preVals);
-          return r.score > 0 && r.completeness >= 0.6 && r.loud >= 0.25 * preLoud && r.maxA >= 0.15 * loudest;
-        };
-        expected.forEach((e) => {
-          if (e < this.minMidi || e > this.maxMidi) return;
-          const s = this.scoreNote(e, peaks, vals);
-          // The note must be complete for its register and among the loud new sounds.
-          if (s.score <= 0 || s.completeness < 0.5 || s.maxA < 0.2 * loudest) {
-            // Unless it was already ringing and its octave has clearly been struck.
-            if (!ringing(e)) return;
-            const above = this.scoreNote(e + 12, peaks, vals);
-            if (above.score <= 0 || above.maxA < 0.3 * loudest || expected.has(e + 12)) return;
-            accepted.push(e);
-            this.emit(e, time, strength, above.score, true, out);
-            return;
-          }
-          for (const step of HARMONIC_STEPS) {
-            // A stronger note below, not asked for, with harmonics of its own
-            // means this one is only its overtone.
-            const q = e - step;
-            if (q >= this.minMidi && !expected.has(q)) {
-              const sq = this.scoreNote(q, peaks, vals);
-              if (sq.score >= 1.15 * s.score && this.ownSupport(sq, step, peaks, vals, q)) return;
-            }
-            // A note above that carries all of this one's peaks means this
-            // one is a phantom beneath it.
-            const u = e + step;
-            if (u <= this.maxMidi && !ringing(e)) {
-              const su = this.scoreNote(u, peaks, vals);
-              if (su.score >= 0.5 * s.score && !this.ownSupport(s, step, peaks, vals, e)) return;
-            }
-          }
-          accepted.push(e);
-          this.emit(e, time, strength, s.score, true, out);
-        });
       }
       // Nothing new, yet something was struck: an expected note that was
       // already ringing may have been played again.
@@ -1019,6 +1109,79 @@ export class GuitarTracker {
     });
 
     this.debug?.({ stage: 'fast', time, peaks: dbgPeaks, crest, novelty, best: -1, bestScore: 0, share: 0, completeness: 0, accepted, restrike });
+  }
+
+  /** Rough loudness from 0 to 1, of a level at the working gain. */
+  private strengthOf(level: number): number {
+    return Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-9) + 48) / 42));
+  }
+
+  /** The peaks as a note is scored by them, the loudest, and how much of the sound sits in the tallest few. Noise has many of similar height. */
+  private weigh(peaks: Peak[]): { vals: Float32Array; loudest: number; crest: number } {
+    const vals = new Float32Array(peaks.length);
+    let total = 0;
+    let loudest = 0;
+    for (let i = 0; i < peaks.length; i++) {
+      vals[i] = Math.pow(peaks[i].a, 0.6);
+      total += vals[i];
+      if (peaks[i].a > loudest) loudest = peaks[i].a;
+    }
+    const top8 = Array.from(vals)
+      .sort((a, b) => b - a)
+      .slice(0, 8)
+      .reduce((a, b) => a + b, 0);
+    return { vals, loudest, crest: total > 0 ? top8 / total : 0 };
+  }
+
+  /** Those of the notes asked for that are in the new sound, given what was sounding before it. */
+  private expectedIn(expected: Set<number>, peaks: Peak[], { vals, loudest }: { vals: Float32Array; loudest: number }, prePeaks: Peak[]): Array<{ midi: number; score: number }> {
+    const found: Array<{ midi: number; score: number }> = [];
+    // Notes that were sounding before this strike. Striking one of them
+    // again mostly adds to its upper harmonics, which can look like the
+    // octave above, so those need gentler rules.
+    const preVals = new Float32Array(prePeaks.length);
+    let preLoud = 0;
+    for (let i = 0; i < prePeaks.length; i++) {
+      preVals[i] = Math.pow(prePeaks[i].a, 0.6);
+      preLoud += prePeaks[i].a;
+    }
+    // Clearly sounding, not a chance line up of peaks in room noise.
+    const ringing = (m: number): boolean => {
+      if (prePeaks.length === 0) return false;
+      const r = this.scoreNote(m, prePeaks, preVals);
+      return r.score > 0 && r.completeness >= 0.6 && r.loud >= 0.25 * preLoud && r.maxA >= 0.15 * loudest;
+    };
+    expected.forEach((e) => {
+      if (e < this.minMidi || e > this.maxMidi) return;
+      const s = this.scoreNote(e, peaks, vals);
+      // The note must be complete for its register and among the loud new sounds.
+      if (s.score <= 0 || s.completeness < 0.5 || s.maxA < 0.2 * loudest) {
+        // Unless it was already ringing and its octave has clearly been struck.
+        if (!ringing(e)) return;
+        const above = this.scoreNote(e + 12, peaks, vals);
+        if (above.score <= 0 || above.maxA < 0.3 * loudest || expected.has(e + 12)) return;
+        found.push({ midi: e, score: above.score });
+        return;
+      }
+      for (const step of HARMONIC_STEPS) {
+        // A stronger note below, not asked for, with harmonics of its own
+        // means this one is only its overtone.
+        const q = e - step;
+        if (q >= this.minMidi && !expected.has(q)) {
+          const sq = this.scoreNote(q, peaks, vals);
+          if (sq.score >= 1.15 * s.score && this.ownSupport(sq, step, peaks, vals, q)) return;
+        }
+        // A note above that carries all of this one's peaks means this
+        // one is a phantom beneath it.
+        const u = e + step;
+        if (u <= this.maxMidi && !ringing(e)) {
+          const su = this.scoreNote(u, peaks, vals);
+          if (su.score >= 0.5 * s.score && !this.ownSupport(s, step, peaks, vals, e)) return;
+        }
+      }
+      found.push({ midi: e, score: s.score });
+    });
+    return found;
   }
 
   /**
@@ -1084,6 +1247,11 @@ export class GuitarTracker {
       const d = this.longPost[k] - this.longPre[k];
       diff[k] = d > 0 ? d : 0;
     }
+    return this.fold(diff, true);
+  }
+
+  /** A long look at some sound, folded onto the twelve notes of the scale. With `learn`, it also says something of the guitar's tuning. */
+  private fold(diff: Float32Array, learn: boolean): number[] {
     const binHz = this.rate / LONG_FFT;
     const out = new Array<number>(12).fill(0);
     let total = 0;
@@ -1111,7 +1279,7 @@ export class GuitarTracker {
       dial.w += w;
       all.push({ f, m, v });
     }
-    this.learnTuning(dial);
+    if (learn) this.learnTuning(dial);
     const peaks: Array<{ f: number; v: number; pc: number }> = [];
     for (const { f, m, v } of all) {
       const near = Math.round(m - this.tuningCents / 100);
@@ -1224,7 +1392,7 @@ export class GuitarTracker {
    */
   private analyseSlow(job: (typeof this.slow)[number], out: Detected[]): void {
     const { time, strength, post, pre } = job;
-    if (time < this.suppressUntil) return;
+    if (time < this.deafUntil) return;
     if (job.click && this.struckAfter(job.onset)) return;
     this.spectrum(job.lateStart, this.late);
     const late = this.late;

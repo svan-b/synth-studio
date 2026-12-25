@@ -12,7 +12,7 @@ import { chordPitchClasses, easyShape, shapeFor, shapeMidis } from '../music/cho
 import { OPEN_MIDI, STRINGS } from '../music/theory';
 import { mulberry32 } from '../util/emitter';
 import { judgeChord, strummedAcross } from './chordmatch';
-import { GuitarTracker, type Detected, type Strike } from './tracker';
+import { GuitarTracker, type Detected, type Ringing, type Strike } from './tracker';
 
 const RATE = 44100;
 
@@ -263,5 +263,90 @@ describe('the listening chain on synthesised guitar', () => {
       expect(strikes).toHaveLength(0);
       expect(notes).toHaveLength(0);
     });
+  });
+});
+
+/**
+ * On an iPad the microphone is away while the app speaks, and needs a moment
+ * to come back. Here one ear hears four strums and closes, and the next one
+ * opens a while later.
+ */
+describe('a chord that is ringing as the ear opens', () => {
+  const FAR: Room = { gainDb: -30, lowCutHz: 120, noiseDb: -80 };
+
+  /** `fade` is how long the microphone takes to come up to its full level, in seconds. Before it opens it gives nothing whatever. */
+  function across(chord: string, opts: { shut?: number; opens?: number; at?: number[]; room?: Room; fade?: number; openings?: Array<[number, number]> } = {}) {
+    const { shut = 4, opens = 7, at = [], room = {}, fade = 0 } = opts;
+    const midis = shapeMidis(shapeFor(chord));
+    const sounds = [0.5, 1.4, 2.3, 3.2, ...at].map((t) => ({ at: t, midis }));
+    const audio = render(sounds, opens + 1.5, room);
+    const ringing: Ringing[] = [];
+    const strikes: Strike[] = [];
+    let before: GuitarTracker | null = null;
+    for (const [from, to] of [[0, shut], ...(opts.openings ?? []), [opens, opens + 1]] as Array<[number, number]>) {
+      const ear = new GuitarTracker(RATE);
+      if (before) {
+        ear.gain = before.gain;
+        ear.arrive(before.leave());
+      }
+      ear.expected = new Set(midis);
+      ear.onRinging = (x) => ringing.push(x);
+      ear.onStrike = (x) => strikes.push(x);
+      const open = Math.round(from * RATE);
+      const heard = audio.slice(0, Math.round(to * RATE));
+      heard.fill(0, 0, open);
+      for (let i = 0; i < fade * RATE; i++) heard[open + i] *= i / (fade * RATE);
+      for (let i = Math.max(0, open - 2500); i + 1024 <= heard.length; i += 1024) ear.process(heard.subarray(i, i + 1024), i / RATE);
+      before = ear;
+    }
+    return { ringing, strikes: strikes.filter((x) => x.time > opens - 0.1) };
+  }
+
+  it('is told from what it sounds, when it was struck a moment before', () => {
+    for (const room of [{}, FAR]) {
+      for (const chord of CHORDS) {
+        const { ringing, strikes } = across(chord, { at: [6.6], room });
+        expect([chord, ringing.length, strikes.length]).toEqual([chord, 1, 0]);
+        const others = CHORDS.filter((c) => c !== chord).map((c) => ({ symbol: c, pcs: chordPitchClasses(c), margin: 0.1 }));
+        expect([chord, judgeChord(ringing[0].chroma, chordPitchClasses(chord), others).ok]).toEqual([chord, true]);
+      }
+    }
+  });
+
+  it('is let be when it has been ringing since before the ear closed', () => {
+    for (const room of [{}, FAR])
+      for (const chord of CHORDS)
+        for (const [shut, opens] of [
+          [3.3, 4],
+          [3.4, 5],
+          [4, 6],
+          [3.4, 8],
+        ]) {
+          // The opening itself is no strum either, though all of it is there at once.
+          const { ringing, strikes } = across(chord, { shut, opens, room, fade: opens % 2 ? 0 : 0.06 });
+          expect([chord, shut, opens, ringing.length, strikes.length]).toEqual([chord, shut, opens, 0, 0]);
+        }
+  });
+
+  it('is left to the ordinary way of hearing when it is struck again at once', () => {
+    const { ringing, strikes } = across('G', { at: [6.7, 7.13] });
+    expect(ringing).toHaveLength(0);
+    expect(strikes).toHaveLength(1);
+  });
+
+  it('is nothing to an ear that has never heard this player', () => {
+    const midis = shapeMidis(shapeFor('G'));
+    const audio = render([{ at: 0.3, midis }], 2);
+    const ear = new GuitarTracker(RATE);
+    let told = 0;
+    ear.onRinging = () => told++;
+    ear.arrive(null);
+    for (let i = Math.round(0.6 * RATE); i + 1024 <= audio.length; i += 1024) ear.process(audio.subarray(i, i + 1024), i / RATE);
+    expect(told).toBe(0);
+  });
+
+  it('is still known for one after the ear has opened to somebody who did not play', () => {
+    const { ringing } = across('D', { shut: 4, openings: [[7, 9]], opens: 12, at: [11.7] });
+    expect(ringing).toHaveLength(1);
   });
 });

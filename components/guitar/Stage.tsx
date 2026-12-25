@@ -19,7 +19,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { canSpeak, lastSpoke, speak, speakSoon, speaking, stopSpeaking, whenQuiet } from '@/lib/guitar/audio/speech';
-import { isStrum, strikeBus } from '@/lib/guitar/input/bus';
+import { isStrum, ringingBus, strikeBus, type RingingInput, type StrikeInput } from '@/lib/guitar/input/bus';
 import { useGuitar } from '@/lib/guitar/learn/store';
 import { Emitter } from '@/lib/guitar/util/emitter';
 import { useSpeaking } from './hooks';
@@ -281,13 +281,16 @@ function Primary({ action, press, moved }: { action: PrimaryAction; /** A tap on
     if (!action.strum || action.disabled) return;
     let off: (() => void) | null = null;
     const t = setTimeout(() => {
-      off = strikeBus.subscribe((strike) => {
+      const go = (strike: StrikeInput | RingingInput) => {
         if (speaking() || !isStrum(strike)) return;
         off?.();
         off = null;
         movedRef.current();
         fire.current();
-      });
+      };
+      // One played while the voice was still finishing counts as well.
+      const subs = [strikeBus.subscribe(go), ringingBus.subscribe(go)];
+      off = () => subs.forEach((u) => u());
     }, 1500);
     return () => {
       clearTimeout(t);

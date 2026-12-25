@@ -137,18 +137,20 @@ So now (`lib/guitar/input/listen.ts`):
 
 - **Screens that do not listen do not hold the microphone.** Today, Learn, Songs and You play at the iPad's ordinary volume, and the orange microphone dot is off.
 - **The microphone steps aside for anything the learner should hear well.** Before an example, a note to tune to, an ear training sound, the band, a record or the voice plays, the microphone is let go and sound is put back to its ordinary strength. This takes about a third of a second. When the sound ends, listening picks up again.
+- **What is played while it is coming back still counts.** It needs up to half a second to open, and that is just when somebody with their fingers in place plays. So the ear looks at what is ringing as it opens, as told under *How the listening works*.
 - **Only the click, the count in and the chime play while it is open.** Those are short, bright sounds that carry in the call mode.
 - **The sound check plays each the way it will be heard.** The guitar at the ordinary volume, the click with the microphone open, so each can be set with the volume buttons while it sounds.
 
-On a computer, where none of this applies, the microphone stays open as before. For checks, `?osdebug=1&osaside=1` makes a computer behave as an iPad does.
+On a computer, where none of this applies, the microphone stays open as before. For checks, `?osdebug=1&osaside=1` makes a computer behave as an iPad does, and `&osslow=400` lets the microphone take four tenths of a second to open.
 
 ## How the listening works
 
 - **Level**: an iPad on a stand an arm's length away hears the guitar about thirty decibels more quietly than a studio microphone. The listener brings the playing up to the level the detector works at. It follows the room by its quietest moments over the last few seconds, and the playing by the level of the strikes it hears, never by the loudest sound in the room, which on an iPad is the app's own click a few centimetres from the microphone. The gain never lifts the room's hiss above a ceiling, and it is kept from one session to the next, so it starts near the right place.
 - **Tuner**: YIN pitch detection on a decimated copy of the input (`lib/guitar/dsp/pitch.ts`). A bass string whose fundamental is faint can read an octave up, or once its odd harmonics fade, an octave down, so each reading carries the lower pitch that also fits, and the tuning session settles which it is over several readings (`lib/guitar/tuning/`).
-- **Strikes and notes**: onsets from spectral flux, then each new sound is compared with what was ringing just before it, and notes are scored by how well their harmonics explain the new peaks (`lib/guitar/dsp/tracker.ts`). Notes the music expects next get a gentler test, so a right note is confirmed quickly.
+- **Strikes and notes**: onsets from spectral flux, then each new sound is compared with what was ringing just before it, and notes are scored by how well their harmonics explain the new peaks (`lib/guitar/dsp/tracker.ts`). Notes the music expects next get a gentler test, so a right note is confirmed quickly. New sound that is far softer than this player ever strikes is not a strike, only two strings swelling and fading against each other as a chord rings on.
 - **The guitar's own tuning**: a guitar can be well in tune with itself and still sit a fifth of the way to the next note, and the ear has to know. Nearly every strong overtone of a note or a chord falls on a note of the scale, so each strike says by itself where the guitar sits, and the last ten or so decide. What the notes were taken for has no part in it. Until 2.0 it had, and that was a trap: a long run of low notes, which say least about it, could lead the ear astray, and once it was half a note out it called right notes wrong until the app was opened again.
 - **Chords**: the app always knows which chord it asked for. A strum's pitch content, read from a longer window once all six strings have sounded, is compared with that chord, with the chord before it, which is the likeliest slip, and with the other chords of the same song, which must fit more clearly to be named (`lib/guitar/dsp/chordmatch.ts`). The check is lenient by design: a chord that is nearly right passes, a chord that only adds one note to the one asked for (A7 for A) is not counted as a mistake, and a chord a fifth above the one asked for (D for G) must win clearly, since the right chord's own harmonics fall on its notes. A retry costs nothing, and Move on is always there.
+- **What is ringing as the ear opens**: the strike of a chord played a moment too early is lost, but the strings still sound. Once at each opening the ear looks at them. By how loud they are, against this player's usual strike and against the room as it was when the ear closed, it tells a chord just played from one that has been dying away since before the app spoke. On real strums whose beginning was cut off by up to a fifth of a second it let the right chord in nine times in ten, and by up to half a second four times in five. The others were too faint by then, and were asked for again. The opening itself is never taken for a strum. What it finds can count for the learner and never against them: a wrong chord there says nothing, since they were only early.
 - **The click** is pitched between frets, so the detector can tell it from a string, and the app's own demonstrations are ignored while they play. Where the iPad hears it, the click is far louder than the guitar, and a strum right on the click used to be lost under it. So while the click plays, the detector measures what is new away from the click's pitch, and a click counts as a strike too when enough new sound beside it stands clearly above the room.
 
 ## The ear for records
@@ -194,8 +196,8 @@ Results on the evaluation set, as last run:
 | --- | --- | --- | --- |
 | Tuner, on 124 sustained notes: right pitch | 95 percent | 94 percent | 94 percent |
 | Tuner: an octave out | 1.6 percent | 1.6 percent | 1.6 percent |
-| Notes in melodies, with the music to follow, as in the app: heard | 77 percent | 81 percent | 79 percent |
-| and of what was named, right | 76 percent | 79 percent | 77 percent |
+| Notes in melodies, with the music to follow, as in the app: heard | 78 percent | 81 percent | 79 percent |
+| and of what was named, right | 77 percent | 79 percent | 77 percent |
 | Notes in melodies, without the music to follow: heard | 68 percent | 70 percent | 68 percent |
 | Strums heard, every strum | 85 percent | 83 percent | 80 percent |
 | Strums heard, a quarter second or more apart, as a beginner strums | 98 percent | 96 percent | 96 percent |
@@ -260,7 +262,21 @@ EVERY=1 npx vitest run lib/guitar/dev/played.test.ts
 EVERY=1 ONLY=lamplight,steady-thumb SLIPS=0.15 npx vitest run lib/guitar/dev/played.test.ts
 ```
 
-@@END2END@@
+## Checked end to end
+
+The development robot (`?osdebug=1`) plays the running app as a learner would. What the app asks for goes in as sound at the listening input, each string stopped when it is plucked again as on a real guitar, and the robot presses only what is on the screen. It is run on the very files that go into the iPad app, with the voice on and the microphone stepping aside whenever the app speaks or plays, as it does there (`&osaside=1`).
+
+- **All 44 lessons** go through from the first step to the last, with their bands, jams and quizzes. In about two hours of playing, a handful of strums played right were called wrong or unclear.
+- **Songs of every kind** go from the first play through to learned and recorded: strummed songs, a waltz, a tune, a picked piece, bass notes between the strums, and power chords. So does one with every strum reaching the app a fifth of a second late, as through a Bluetooth speaker. After the second run the app allows for it and says so.
+- **Four days of a new learner**, from the first lesson on, each session as the planner lays it out, with its lesson, its song and its set.
+- **The rest of the rooms**: the four exercises, the speed loops, the Jam with its solo, finding the key of a voice, and a concert from the plan to the bow.
+- **A record**, from a file, and played in a room through a microphone with nothing below 180 Hz. Of the ten bars it heard that way every chord was right.
+- **Progress saved by 1.4** opens with every lesson, song, review and recording in its place.
+- **A stand in for the iPad app's bridge.** From the first screen on, listening starts without a tap, and progress, the backup and a concert's poster reach the app. The page half of the app's own self test passes.
+
+These runs find what unit tests do not. Version 2.0 had several faults that only showed on an iPad, where the microphone rests while the app speaks: the Jam and the key page did nothing at all, and a run with the beat began again under its own verdict and wiped the marks. They also brought to light the ear that lost the guitar's tuning, a touch on a chord picture that left the app deaf for five seconds, and the first strum after the voice, which was lost whenever a learner was quicker than the microphone. Earlier versions had bass notes in waltz patterns that could never be matched, plain chords taken for their seventh, every known chord compared with every strum, and fingerpicking judged too harshly.
+
+What they cannot show is how it sounds in a room, and how a real guitar and a real iPad get along. `ios-guitar/README.md` has a list for that.
 
 ## Code map
 

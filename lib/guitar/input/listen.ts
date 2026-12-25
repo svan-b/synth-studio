@@ -27,10 +27,10 @@
 import { CLICK_FREQS } from '../audio/click';
 import { guitar } from '../audio/engine';
 import { TunerInput, type PitchReading } from '../dsp/pitch';
-import { GuitarTracker } from '../dsp/tracker';
+import { GuitarTracker, type Left } from '../dsp/tracker';
 import { isNative } from '../native/bridge';
 import { Emitter } from '../util/emitter';
-import { emitNote, emitStrike } from './bus';
+import { emitNote, emitStrike, ringingBus } from './bus';
 
 export interface ListenStatus {
   /**
@@ -117,10 +117,14 @@ class Listener {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private workletFor: BaseAudioContext | null = null;
   private tuning = 0;
+  /** What the last ear knew of this player and this room, by which the next one can tell a chord just struck from one that has been ringing for a while. */
+  private left: Left | null = null;
   /** The gain that suited this guitar and this room last time, so the first strums are heard at once. */
   private gain = keptGain();
   /** For checks on a computer: behave as an iPad does, where the microphone steps aside for the app's own sound. */
   forceAside: boolean | null = null;
+  /** For the same checks: milliseconds the microphone takes to open. */
+  slowToOpen = 0;
 
   getStatus(): ListenStatus {
     return this.current;
@@ -273,6 +277,7 @@ class Listener {
       return false;
     }
     this.stream = stream;
+    if (this.slowToOpen > 0) await new Promise((resolve) => setTimeout(resolve, this.slowToOpen));
     await guitar.resume();
     this.tracker = new GuitarTracker(ctx.sampleRate);
     this.tracker.tuningCents = this.tuning;
@@ -281,6 +286,8 @@ class Listener {
     this.tracker.suppressUntil = this.suppressUntil;
     this.tracker.clicks = CLICK_FREQS;
     this.tracker.onStrike = (s) => emitStrike({ ...s, source: 'mic' });
+    this.tracker.arrive(this.left);
+    this.tracker.onRinging = (r) => ringingBus.emit(r);
     this.tunerIn = new TunerInput(ctx.sampleRate);
     this.source = ctx.createMediaStreamSource(this.stream);
     this.sink = ctx.createGain();
@@ -376,6 +383,7 @@ class Listener {
     if (this.tracker) {
       this.tuning = this.tracker.tuningCents;
       this.gain = this.tracker.gain;
+      this.left = this.tracker.leave();
       keepGain(this.gain);
     }
     this.tracker = null;

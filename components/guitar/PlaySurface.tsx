@@ -6,7 +6,7 @@ import { call, readyWords, speaking, stopSpeaking, whenQuiet } from '@/lib/guita
 import { instrument, playAlong, playSong } from '@/lib/guitar/audio/instrument';
 import type { SongFeel, SongPart } from '@/lib/guitar/content/types';
 import { Follower, type FollowEvent, type FollowResult } from '@/lib/guitar/engine/follow';
-import { strikeBus } from '@/lib/guitar/input/bus';
+import { ringingBus, strikeBus } from '@/lib/guitar/input/bus';
 import { listener } from '@/lib/guitar/input/listen';
 import { clearedBy } from '@/lib/guitar/learn/delay';
 import { useGuitar } from '@/lib/guitar/learn/store';
@@ -460,14 +460,17 @@ export default function PlaySurface(props: SurfaceProps) {
     } else {
       // The run waits until the learner strums once, so their hands never leave the guitar. A button does the same.
       setPhase('gate');
-      const t = setTimeout(() => {
-        const unsub = strikeBus.subscribe(() => {
-          unsub();
-          begin();
-        });
-        cleanupGate = unsub;
-      }, 400);
-      cleanupGate = () => clearTimeout(t);
+      const go = () => {
+        cleanupGate?.();
+        begin();
+      };
+      // One played as the voice was finishing, before the microphone was back, counts as well.
+      const subs = [ringingBus.subscribe(go)];
+      const t = setTimeout(() => subs.push(strikeBus.subscribe(go)), 400);
+      cleanupGate = () => {
+        clearTimeout(t);
+        subs.forEach((u) => u());
+      };
     }
     return () => {
       gone = true;

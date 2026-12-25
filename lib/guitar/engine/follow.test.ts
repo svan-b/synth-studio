@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guitar } from '../audio/engine';
-import { emitNote, emitStrike, recentNotes, recentStrikes } from '../input/bus';
+import { emitNote, emitStrike, recentNotes, recentStrikes, ringingBus } from '../input/bus';
 import { chordPitchClasses, setHeld } from '../music/chords';
 import { parseScore } from '../music/score';
 import { Follower, hardestChange, notAttempted, type FollowEvent, type FollowResult } from './follow';
@@ -31,6 +31,11 @@ function note(midi: number, at = guitar.now()) {
 
 function strike(c: number[], at = guitar.now()) {
   emitStrike({ time: at, strength: 0.6, novelty: 0.5, chroma: c, source: 'mic' });
+}
+
+/** A chord or notes that were ringing already as the microphone came back. */
+function ringing(c: number[], notes: number[] = [], at = guitar.now()) {
+  ringingBus.emit({ time: at, strength: 0.5, chroma: c, notes });
 }
 
 beforeEach(() => {
@@ -119,6 +124,37 @@ describe('the follower, with the music waiting', () => {
     expect(events.filter((e) => e.type === 'given')).toHaveLength(1);
     expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear')).toBe(false);
     f.stop();
+  });
+
+  it('takes a chord that was played as the microphone was coming back, and says nothing of a wrong one', () => {
+    const f = new Follower(parseScore({ chart: 'G | D', strum: 'D.D.D.D.' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events, result } = run(f);
+    ringing(of('Am'));
+    ringing([]);
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear')).toBe(false);
+    ringing(of('G'));
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(2);
+    // The chord just left rings on. It is not the next one played wrong.
+    vi.advanceTimersByTime(300);
+    ringing(of('G'));
+    expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear')).toBe(false);
+    vi.advanceTimersByTime(300);
+    strike(of('D'));
+    expect(result()!.clean).toBe(true);
+    expect(result()!.chordsRight).toBe(1);
+  });
+
+  it('takes notes that were played as the microphone was coming back when all of them are there', () => {
+    const f = new Follower(parseScore({ line: 'C3+E4q@5+1 G3q' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events, result } = run(f);
+    ringing(chroma([0]), [48]);
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(1);
+    ringing(chroma([0, 4]), [48, 64]);
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(2);
+    vi.advanceTimersByTime(400);
+    note(55);
+    expect(result()!.clean).toBe(true);
   });
 
   it('says a string did not ring when a pluck brings no note', () => {
