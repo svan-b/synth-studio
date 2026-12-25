@@ -278,6 +278,15 @@ export function Say({ text, tone, children }: { text: string; tone?: 'ok' | 'hin
   );
 }
 
+/** Time running out, as a line inside the button that cuts it short. The button has to be `relative`. */
+export function Lead({ ms, dark }: { ms: number; /** On a dark button. */ dark?: boolean }) {
+  return (
+    <span className="absolute inset-x-6 bottom-1.5" aria-hidden="true">
+      <span className={`mc-lead block h-[3px] rounded-full ${dark ? 'bg-mc-bg/60' : 'bg-mc-accent'}`} style={{ animationDuration: `${ms}ms` }} />
+    </span>
+  );
+}
+
 /** How many of a few are done, as dots. */
 export function Dots({ have, of, label }: { have: number; of: number; label: string }) {
   return (
@@ -456,12 +465,13 @@ export function Row({
 }
 
 /** A heading that opens what is under it with a touch, and closes it again. */
-export function Fold({ title, children }: { title: string; children: ReactNode }) {
+export function Fold({ title, right, children }: { title: string; /** One small thing beside the arrow. */ right?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-[4rem] w-full items-center gap-4 py-3 text-left active:opacity-60">
         <span className="min-w-0 flex-1 text-[1.25rem] font-semibold leading-snug">{title}</span>
+        {right}
         <Icon.Down size={22} className={`shrink-0 text-mc-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && <div className="mc-fade-up pb-5">{children}</div>}

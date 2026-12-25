@@ -14,9 +14,9 @@ import SoundCheck from './SoundCheck';
 import { Button, Icon } from './ui';
 
 const LEVELS: Array<{ value: Experience; title: string; text: string }> = [
-  { value: 'new', title: 'No, this is new', text: 'We start from the very beginning.' },
-  { value: 'some', title: 'A little', text: 'You know where the notes are and can pick out a tune.' },
-  { value: 'returning', title: 'I used to play', text: 'You once read music and want it back.' },
+  { value: 'new', title: 'No, this is new', text: 'We start from the very beginning' },
+  { value: 'some', title: 'A little', text: 'You know where the notes are and can pick out a tune' },
+  { value: 'returning', title: 'I used to play', text: 'You once read music and want it back' },
 ];
 
 /** Where someone who has played a little begins: they can find the notes and pick out a tune, which is what the first stage is about. */

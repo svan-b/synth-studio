@@ -20,7 +20,7 @@ export default function SupportPage() {
           </p>
           <h2 className="mb-5 mt-10 font-mc-serif text-3xl">Help with your piano</h2>
           <p className="mb-6 text-[1.1rem] leading-relaxed text-mc-muted">
-            Everything named here is in the app under Settings, Your piano, and the same help is there too.
+            What is named here is in the app under Settings, and the same help is there too.
           </p>
           <PianoHelp />
           <p className="mt-8 text-[1.05rem]">

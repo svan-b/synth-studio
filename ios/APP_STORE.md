@@ -67,7 +67,7 @@ Leave out piano makers' names, such as Yamaha, and other apps' names. Apple reje
 > The first lesson is a tune. From there a course of 39 short lessons goes as far as Bach, Beethoven and Satie. You learn tunes by ear and by shape first, then read them on the staff. Reading, rhythm, sharps and flats, chords, scales, the pedal, playing by ear and making music up each have lessons of their own. If you already play, start further in.
 >
 > A COACH THAT LISTENS
-> It finds what you already know and skips it, breaks the rest into phrases, brings the hands together early, and speeds up only once a passage holds. When something goes wrong it says where and what, such as slips in measure 3, quick notes running ahead, or long notes let go too early. When a spot will not come, it leaves it for another day. The Method page in the app sets out the research behind each choice, and how strong it is.
+> It finds what you already know and skips it, breaks the rest into phrases, brings the hands together early, and speeds up only once a passage holds. When something goes wrong it says where and what, such as slips in measure 3, quick notes running ahead, or long notes let go too early. When a spot will not come, it leaves it for another day. A page in the app sets out the research behind each choice, and how strong it is.
 >
 > STRINGS THAT FOLLOW YOU
 > From your first tune, a few strings and a bass play with you. With a beat they keep it. Without one they wait for you and change chord when you get there.
@@ -119,7 +119,7 @@ For the update's "What's New in This Version" field.
 >
 > Your piano, whichever it is. Stand the iPad on an upright or a grand and the app hears what you play, plays along, and tunes itself to your piano. Digital pianos and keyboards of every maker work too, down to a small one with no sound of its own, and Settings has help for each kind.
 >
-> A calmer page. The music is larger, finger numbers keep clear of the notes, and Today is about one thing, your piece.
+> A calmer app. The music is larger and Today is about one thing, your piece. Every screen says less, Settings is a page of short lines, and at the piano all buttons stand in one place, right above the keys.
 
 ## What's new in 1.2
 

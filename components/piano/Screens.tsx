@@ -33,7 +33,7 @@ import { useHints, useInputMode, useJukebox, usePlaysAlong, useRemote, useSound,
 import OpenMusic from './OpenMusic';
 import PlaySurface from './PlaySurface';
 import { PieceGrid, Shelves, YourSong } from './Songbook';
-import { Button, Card, Group, Icon, Mark, Pill, Row, Segmented, Sheet, Tile, Toggle } from './ui';
+import { Button, Card, Fold, Group, Icon, Mark, Pill, Row, Segmented, Sheet, Tile, Toggle } from './ui';
 
 export type View = 'today' | 'learn' | 'pieces' | 'train' | 'progress' | 'settings' | 'method';
 
@@ -964,40 +964,33 @@ const STRENGTH: Record<Strength, { label: string; tone: 'ok' | 'accent' | 'hint'
 export function MethodScreen({ onGo }: { onGo: (v: View) => void }) {
   return (
     <Page
-      title="The method"
-      subtitle="How this app teaches, and how sure anyone can be that each choice is right."
+      title="How Keyward teaches"
+      subtitle="Each idea was checked against the studies, and is marked with how far they go"
       right={
         <Button variant="soft" size="sm" onClick={() => onGo('settings')} icon={<Icon.Left size={16} />}>
           Back
         </Button>
       }
     >
-      <p className="max-w-3xl text-[1.1rem] leading-relaxed text-mc-muted">
-        Much advice about practising is folklore. Before building this, each idea was checked against the studies behind it. Some held up well. Some
-        turned out weaker than their reputation, and a few were dropped. Each one below is marked with how far the evidence goes.
-      </p>
-      <div className="mt-7 space-y-4">
+      <Card className="divide-y divide-mc-line px-6">
         {PRINCIPLES.map((p) => (
-          <Card key={p.title} className="p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-mc-serif text-2xl">{p.title}</h2>
-              <Pill tone={STRENGTH[p.strength].tone}>{STRENGTH[p.strength].label}</Pill>
+          <Fold key={p.title} title={p.title} right={<Pill tone={STRENGTH[p.strength].tone}>{STRENGTH[p.strength].label}</Pill>}>
+            <div className="max-w-3xl space-y-3 text-[1.2rem] leading-relaxed">
+              <p className="text-mc-ink">{p.what}</p>
+              <p className="text-mc-muted">{p.evidence}</p>
+              <p className="mc-selectable text-[0.95rem] text-mc-muted">{p.sources.join('. ')}.</p>
             </div>
-            <p className="mt-2 text-[1.05rem] leading-relaxed text-mc-ink">{p.what}</p>
-            <p className="mt-2 text-[1.1rem] leading-relaxed text-mc-muted">{p.evidence}</p>
-            <p className="mc-selectable mt-3 text-[0.9rem] leading-relaxed text-mc-muted">{p.sources.join('. ')}.</p>
-          </Card>
+          </Fold>
         ))}
-      </div>
-      <h2 className="mt-10 font-mc-serif text-3xl">Left out on purpose</h2>
-      <div className="mt-4 space-y-3">
+      </Card>
+      <h2 className="mb-3 mt-9 font-mc-serif text-[1.75rem] leading-tight">Left out on purpose</h2>
+      <Card className="divide-y divide-mc-line px-6">
         {NOT_USED.map((n) => (
-          <Card key={n.title} className="p-6">
-            <h3 className="font-semibold">{n.title}</h3>
-            <p className="mt-1 text-[1.1rem] leading-relaxed text-mc-muted">{n.why}</p>
-          </Card>
+          <Fold key={n.title} title={n.title}>
+            <p className="max-w-3xl text-[1.2rem] leading-relaxed text-mc-muted">{n.why}</p>
+          </Fold>
         ))}
-      </div>
+      </Card>
     </Page>
   );
 }

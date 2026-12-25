@@ -106,7 +106,7 @@ export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => voi
 
   return (
     <>
-      <Button variant="soft" onClick={() => (first ? setTelling(true) : choose())} disabled={busy}>
+      <Button variant="soft" className="shrink-0 whitespace-nowrap" onClick={() => (first ? setTelling(true) : choose())} disabled={busy}>
         {busy ? 'Opening it' : 'Open your own music'}
       </Button>
       <input
@@ -123,13 +123,8 @@ export default function OpenMusic({ onOpen }: { onOpen: (pieceId: string) => voi
         }}
       />
       <Sheet open={telling} onClose={() => setTelling(false)} title="Open your own music">
-        <p className="text-[1.2rem] leading-relaxed">
-          Any piece you have as a MusicXML or MIDI file can go on the stand. The app works out the fingering, finds you a part you can play, and plays
-          the rest.
-        </p>
-        <p className="mt-3 text-[1.1rem] leading-relaxed text-mc-muted">
-          On a computer, MuseScore, which is free, and most other notation programs can save such a file. Choose Export there, and then MusicXML.
-        </p>
+        <p className="text-[1.2rem] leading-snug">Any piece saved as a MusicXML or MIDI file can go on the stand.</p>
+        <p className="mt-3 text-[1.2rem] leading-snug text-mc-muted">MuseScore, which is free, saves such a file on a computer. Choose Export there, then MusicXML.</p>
         <Button className="mt-6 w-full" onClick={choose}>
           Choose a file
         </Button>

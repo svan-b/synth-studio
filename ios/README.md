@@ -48,7 +48,7 @@ The app is driven from the piano, so your hands can stay on the keys.
 - On a page with no music, the **right pedal** means go on as well, as long as no key was played a moment before. With a three pedal unit the middle pedal means go on and the left pedal means again. While you are in the middle of playing something they stay pedals, so the soft pedal in a quiet passage starts nothing over.
 - A Bluetooth page turning pedal, the kind used with sheet music apps, works too. Forward means go on and back means again.
 - A question about notes is answered by playing the note itself. Other questions are answered with the keys C, D, E and F, shown beside each answer.
-- The hints under the buttons name the key or pedal that does the same thing. Settings can switch the end keys or the pedals off as buttons.
+- The hint on a button names the key that does the same thing, and the button stands at that end of the bar above the keys. Settings, Buttons on the piano, can switch the end keys or the pedals off.
 
 A session can be stopped at any point. The Today page then offers to carry on from where it stopped, for the rest of that day.
 
@@ -58,7 +58,7 @@ When the piano can receive notes, the app plays its demonstrations on the piano 
 
 ### If something lags
 
-Settings has a **Connection report**. It shows how long keys take to reach the app, where the iPad's sound is going and how late it is, and how smoothly the screen is drawing. **Share it** sends the figures on.
+Open Settings, then **Help with your piano**. Its last line is the **Connection report**. It shows how long keys take to reach the app, where the iPad's sound is going and how late it is, and how smoothly the screen is drawing. **Share it** sends the figures on.
 
 ## How it is put together
 

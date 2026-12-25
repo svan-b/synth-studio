@@ -1,6 +1,6 @@
 /**
  * The teaching method, with the studies behind each choice and an honest
- * note on how strong the evidence is. Shown on the Method page.
+ * note on how strong the evidence is. Shown on the page How Keyward teaches.
  */
 
 export type Strength = 'strong' | 'moderate' | 'limited';

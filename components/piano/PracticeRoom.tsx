@@ -408,9 +408,16 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setStage('timeup');
   }, []);
 
+  // The coach plays a phrase before asking for it, and so does practice of one's own that is set to listen.
+  const hearing = stage === 'play' && !modelOnce && (free ? free.mode === 'listen' : !aim && !together && task?.mode === 'listen');
   const modelFrom = useRef(0);
   const hearModel = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
+    // It is being played already, so it starts over.
+    if (hearing) {
+      setRun((r) => r + 1);
+      return;
+    }
     // The button that started it stops it, and it is the learner's turn again.
     if (modelOnce) {
       if (performance.now() - modelFrom.current < TWICE_MS) return;
@@ -433,7 +440,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
     setModelOnce(true);
     setStage('play');
     setRun((r) => r + 1);
-  }, [modelOnce]);
+  }, [hearing, modelOnce]);
 
   /** On from a closing screen, for one who is not done yet. What was worked on is behind them, so the piece is played as it is. */
   const goOn = useCallback(() => {
@@ -657,10 +664,12 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   }, [encore, full, kept]);
 
   // Once they have asked to hear themselves, the way on stands where the finger has just been. A second tap is not a wish to leave.
-  const twice = () => performance.now() - heardAt.current < TWICE_MS;
-  const finish = useCallback(() => {
-    if (performance.now() - heardAt.current >= TWICE_MS) onClose(true);
-  }, [onClose]);
+  const once = (go: () => void) => () => {
+    if (performance.now() - heardAt.current >= TWICE_MS) go();
+  };
+  const onwards = once(proceed);
+  const finish = once(() => onClose(true));
+  const passOver = () => onDone(null);
   const hints = useHints();
   // Their own playing comes first, the first time they have gone through a piece with the app.
   const hearFirst = stage === 'verdict' && together !== null && take !== null && !heard;
@@ -673,7 +682,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
   useRemote(
     {
       // At time up the main choice is to stop, so the top key does that.
-      primary: hearFirst ? hearMine : encoreFirst ? hearEncore : stage === 'verdict' ? proceed : stage === 'timeup' || stage === 'learned' ? finish : declines ? teachFromStart : leaves ? leaveAim : undefined,
+      primary: hearFirst ? hearMine : encoreFirst ? hearEncore : stage === 'verdict' ? onwards : stage === 'timeup' || stage === 'learned' ? finish : hearing ? passOver : declines ? teachFromStart : leaves ? leaveAim : undefined,
       // After a run the bottom key plays it back, since what they have just played is what a player most wants to hear.
       secondary: stage === 'timeup' ? goOn : stage === 'learned' ? (encoreFirst ? finish : kept ? hearEncore : undefined) : hearFirst ? proceed : stage === 'verdict' ? (take ? hearMine : undefined) : hearModel,
     },
@@ -738,11 +747,6 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
       : (words?.prompt ?? asks ?? '');
 
   // The ways on from the screens that close a piece. The one to take first is at the right, where the top key is.
-  const stopForToday = session?.next && (
-    <Button variant="ghost" size="lg" onClick={session.stop}>
-      Stop for today
-    </Button>
-  );
   const hearIt = kept && (
     <Button variant={encoreFirst ? 'primary' : 'soft'} size="lg" onClick={hearEncore} icon={encore ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />} hint={encoreFirst ? hints.top : hints.bottom}>
       {encore ? 'Stop' : 'Hear yourself'}
@@ -771,12 +775,7 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                 tick
                 over="Piece learned"
                 title={piece.title}
-                left={
-                  <>
-                    {stopForToday}
-                    {encoreFirst ? goOnward : hearIt}
-                  </>
-                }
+                left={encoreFirst ? goOnward : hearIt}
                 right={
                   <>
                     {aims.length > 0 && (
@@ -797,12 +796,9 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
               <Moment
                 title={ending === 'time' || ending === 'enough' ? 'A good place to stop' : aimDone ? aimCopy(aimDone, info).done : 'Still yours'}
                 left={
-                  <>
-                    {stopForToday}
-                    <Button variant="soft" size="lg" onClick={goOn} hint={hints.bottom}>
-                      {ending === 'time' || ending === 'enough' ? 'Keep going' : 'Play it again'}
-                    </Button>
-                  </>
+                  <Button variant="soft" size="lg" onClick={goOn} hint={hints.bottom}>
+                    {ending === 'time' || ending === 'enough' ? 'Keep going' : 'Play it again'}
+                  </Button>
                 }
                 right={
                   <>
@@ -911,8 +907,8 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                     )
                   ) : (
                     stage === 'play' && (
-                      <Button variant="soft" onClick={hearModel} icon={modelOnce ? <Icon.Stop size={18} /> : <Icon.Ear size={20} />} hint={hints.bottom}>
-                        {modelOnce ? 'Stop' : 'Hear it'}
+                      <Button variant="soft" onClick={hearModel} icon={modelOnce ? <Icon.Stop size={18} /> : hearing ? <Icon.Repeat size={20} /> : <Icon.Ear size={20} />} hint={hints.bottom}>
+                        {modelOnce ? 'Stop' : hearing ? 'Again' : 'Hear it'}
                       </Button>
                     )
                   )
@@ -924,10 +920,14 @@ export default function PracticeRoom({ pieceId, minutes, onClose }: { pieceId: s
                         Hear yourself
                       </Button>
                     ) : (
-                      <Button onClick={() => !twice() && proceed()} hint={hints.top}>
+                      <Button onClick={onwards} hint={hints.top}>
                         {aim && !aimDone && aimTries.current < AIM_TRIES ? 'Try again' : 'Continue'}
                       </Button>
                     )
+                  ) : hearing ? (
+                    <Button variant="line" onClick={passOver} hint={hints.top}>
+                      Skip
+                    </Button>
                   ) : declines ? (
                     <Button variant="line" onClick={teachFromStart} hint={hints.top}>
                       It is new to me

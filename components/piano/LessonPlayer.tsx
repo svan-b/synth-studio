@@ -23,7 +23,7 @@ import PlaySurface from './PlaySurface';
 import TouchPicture from './TouchPicture';
 import type { Activity } from './Screens';
 import { useOnward } from './session';
-import { Button, Dots, Foot, Icon, IconButton, Marks, Moment, Prose, Say, Sheet } from './ui';
+import { Button, Dots, Foot, Icon, IconButton, Lead, Marks, Moment, Prose, Say, Sheet } from './ui';
 
 type StepOf<K extends Step['kind']> = Extract<Step, { kind: K }>;
 
@@ -207,9 +207,9 @@ function ListenStep({ step, onNext, onAuto }: { step: StepOf<'listen'>; onNext: 
             </>
           }
           right={
-            <Button variant={done ? 'primary' : 'line'} onClick={onNext} className="relative overflow-hidden" hint={hints.top}>
+            <Button variant={done ? 'primary' : 'line'} onClick={onNext} className="relative" hint={hints.top}>
               {done ? 'Go on' : 'Skip'}
-              {done && <span className="mc-lead absolute bottom-0 left-0 h-1 bg-mc-bg/60" style={{ animationDuration: `${FLOW_MS}ms` }} aria-hidden="true" />}
+              {done && <Lead ms={FLOW_MS} dark />}
             </Button>
           }
         />
@@ -833,23 +833,7 @@ function Complete({ lesson, onDone }: { lesson: Lesson; onDone: (then?: Activity
       tick
       over={stage ? `The end of stage ${inWords(stage.id)}` : 'Lesson complete'}
       title={lesson.title}
-      left={
-        <>
-          {session
-            ? // After the last part there is nothing left to stop before.
-              session.next && (
-                <Button variant="ghost" size="lg" onClick={session.stop}>
-                  Stop for today
-                </Button>
-              )
-            : follow && (
-                <Button variant="ghost" size="lg" onClick={() => onDone()}>
-                  Done
-                </Button>
-              )}
-          {hearFirst ? go : listen}
-        </>
-      }
+      left={hearFirst ? go : listen}
       right={hearFirst ? listen : go}
     >
       {(lesson.pieces?.length || lesson.cards?.length) && (

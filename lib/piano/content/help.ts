@@ -31,7 +31,7 @@ export const PIANO_HELP: AboutSection[] = [
   },
   {
     heading: 'Other notes than you play',
-    text: 'If every key is off by the same distance, the piano is transposed or its octave is shifted. Set **Transpose** and **Octave** on the piano back to zero, then find the top and bottom keys again in Settings.',
+    text: 'If every key is off by the same distance, the piano is transposed or its octave is shifted. Set **Transpose** and **Octave** on the piano back to zero, then find the top and bottom keys again in Settings, under Buttons on the piano.',
   },
   {
     heading: 'Every key equally loud',

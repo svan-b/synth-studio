@@ -19,7 +19,7 @@ import ContourView from './ContourView';
 import { playersCan, useInputMode, usePlaysAlong } from './hooks';
 import { Keyboard, flashKey, keyboardRange, type KeyMark } from './Keyboard';
 import ScoreView, { type ScoreViewHandle } from './ScoreView';
-import { Foot, Icon } from './ui';
+import { Foot, Icon, Lead } from './ui';
 
 export interface PlaySurfaceProps {
   score: Score;
@@ -166,6 +166,8 @@ export default function PlaySurface({
   // The time left to read before a demonstration begins, in milliseconds, and a way to cut it short.
   const [lead, setLead] = useState<number | null>(null);
   const skipRef = useRef<(() => void) | null>(null);
+  // What was demonstrated last. Asked for again, it starts at once, since the words have been read.
+  const heardLast = useRef<Score | null>(null);
   const falseStart = useRef(false);
 
   const [phase, setPhase] = useState<Phase>('ready');
@@ -262,9 +264,11 @@ export default function PlaySurface({
       // The wait before a demonstration is time to read, not a hang: it is shown
       // running out, and a key or a tap on the music starts the demonstration at once.
       let begunListening = false;
+      const wait = heardLast.current === score ? Math.min(leadIn, 350) : leadIn;
       const go = () => {
         if (cancelled || begunListening) return;
         begunListening = true;
+        heardLast.current = score;
         offGate?.();
         offGate = null;
         skipRef.current = null;
@@ -283,8 +287,8 @@ export default function PlaySurface({
           },
         });
       };
-      if (leadIn > 900) {
-        setLead(leadIn);
+      if (wait > 900) {
+        setLead(wait);
         skipRef.current = go;
         let armed = false;
         later(350, () => {
@@ -294,8 +298,9 @@ export default function PlaySurface({
           if (ev.type === 'on' && armed && !input.isButton(ev)) go();
         });
       }
-      later(leadIn, go);
+      later(wait, go);
     } else {
+      heardLast.current = null;
       const extra = settings.latencyMs / 1000;
       session = new FlowSession(score, {
         mode,
@@ -513,10 +518,10 @@ export default function PlaySurface({
       </button>
     ) : lead !== null ? (
       // Time to read before a demonstration, running out. A tap or a key of the piano starts it at once.
-      <button onClick={() => skipRef.current?.()} className="mc-fade-up relative flex h-12 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-full bg-mc-raised px-6 text-[1.15rem] font-semibold text-mc-ink active:scale-[0.97]">
+      <button onClick={() => skipRef.current?.()} className="mc-fade-up relative flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-mc-raised px-6 text-[1.15rem] font-semibold text-mc-ink active:scale-[0.97]">
         <Icon.Play size={17} />
         Start now
-        <span key={String(runId)} className="mc-lead absolute bottom-0 left-0 h-1 bg-mc-accent" style={{ animationDuration: `${lead}ms` }} aria-hidden="true" />
+        <Lead key={String(runId)} ms={lead} />
       </button>
     ) : replaying ? (
       'Your own playing'

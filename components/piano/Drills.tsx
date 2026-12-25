@@ -95,14 +95,6 @@ function Summary({ title, lines, onDone, plain = false }: { title: string; lines
     <Moment
       tick={!plain}
       title={title}
-      left={
-        session?.next &&
-        !plain && (
-          <Button variant="ghost" size="lg" onClick={session.stop}>
-            Stop for today
-          </Button>
-        )
-      }
       right={
         <Button size="lg" onClick={go} className="min-w-[260px]" hint={hints.onward}>
           {plain && session ? 'Go on' : label}
