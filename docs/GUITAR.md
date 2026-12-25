@@ -68,9 +68,9 @@ The voice was made ahead of time with Kokoro 82M, an open speech model (Apache l
 - An instruction is said once for each screen, and the word after a run each time. Nothing is said during a run.
 - A run, an example or the next step waits until the voice has finished. *I am ready* on the main button, or the pedal, cuts it short.
 - On an iPad the microphone steps aside while it speaks, for the reason given under *Sound on an iPad* below. Exercises that listen go on from where they were.
-- With the band, a voice can call each chord a beat before it comes, or two beats where the music goes by quickly. It leaves out the ones that would fall on top of each other.
+- With the band, a voice can call each chord a beat before it comes, or two beats where the music goes by quickly. It leaves out the ones that would fall on top of each other. For as long as the word lasts, the music steps back in the range where words are told apart (`makeRoom` in `lib/guitar/audio/engine.ts`), and the drums and bass go on as they were. Without that the word stood some 8 dB under the band there. With it, it stands about 13 dB over.
 
-`scripts/guitar-voice/lines.ts` lists everything there is to say, from the lessons, the songs, the coach's own source and a list for the rooms. `scripts/guitar-voice/make.py` records what is missing and can listen to every recording with a speech recogniser and print the ones that do not sound like their words. When a text changes, run it again:
+`scripts/guitar-voice/lines.ts` lists everything there is to say, from the lessons, the songs, the coach's own source and a list for the rooms. `scripts/guitar-voice/make.py` records what is missing and can listen to every recording with a speech recogniser and print the ones that do not sound like their words. The model learned from sentences, and a word on its own can come out wrong: a lone "E" had the vowel of "A", which would not do for the name of a chord. So a line of a word or two is said after a sentence and cut out of it. When a text changes, run it again:
 
 ```bash
 python3 scripts/guitar-voice/make.py MODEL_DIR
@@ -214,13 +214,13 @@ Every part of a course can do just what it says and the whole still be wrong for
 
 This is how version 1.3 was found wanting. Over 35 days of fifteen minutes, played through several times with the luck falling differently each time:
 
-| | Slow hands, 1.3 | 1.4 | Usual hands, 1.3 | 1.4 | Quick hands, 1.3 | 1.4 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Runs with a beat that came off, percent | 26 to 33 | 74 to 99 | 18 to 27 | 95 to 100 | 37 | 100 |
-| Different songs played | 2 | 11 to 13 | 3 | 15 to 17 | 8 | 17 to 18 |
-| Songs that are theirs | 1 | 4 to 9 | 2 | 12 to 14 | 7 | 15 to 16 |
-| Lessons taken | 7 | 14 to 16 | 8 | 17 | 12 | 18 to 19 |
-| Most days in a row with no new lesson | 20 | 3 | 15 | 2 to 3 | 10 | 2 |
+| | Slow hands, 1.3 | 1.4 | 2.0 | Usual hands, 1.3 | 1.4 | 2.0 | Quick hands, 1.3 | 1.4 | 2.0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Runs with a beat that came off, percent | 26 to 33 | 74 to 99 | 70 to 89 | 18 to 27 | 95 to 100 | 93 to 99 | 37 | 100 | 100 |
+| Different songs played | 2 | 11 to 13 | 14 | 3 | 15 to 17 | 15 to 17 | 8 | 17 to 18 | 20 to 21 |
+| Songs that are theirs | 1 | 4 to 9 | 6 to 11 | 2 | 12 to 14 | 13 to 14 | 7 | 15 to 16 | 18 |
+| Lessons taken | 7 | 14 to 16 | 15 to 16 | 8 | 17 | 17 | 12 | 18 to 19 | 19 to 20 |
+| Most days in a row with no new lesson | 20 | 3 | 3 | 15 | 2 to 3 | 2 | 10 | 2 | 2 |
 
 In 1.3 the first step with a beat was a strum on every beat, and a song was learned only at full speed, with the next song and the next lesson waiting behind it. A song is now theirs once its own strum comes off at an easy speed, or once it goes well with the band near three quarters speed with a strum on every beat, so part of the third row is the change of rule. The hands are a guess at real ones, set from what guitar teachers tell students to expect. They show where the course asks for too much. They do not prove how a person will learn.
 
