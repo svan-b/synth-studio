@@ -505,7 +505,7 @@ export function TrainScreen({ onStart }: { onStart: (a: Activity) => void }) {
   ];
   return (
     <Page title="Train" subtitle="Short exercises, one skill at a time">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 landscape:grid-cols-2">
         {items.map((it) => {
           const It = DRILL_ICON[it.id];
           return <Tile key={it.id} mark={<Mark><It size={24} /></Mark>} title={it.title} text={it.text} right={it.right} onClick={() => onStart({ kind: 'drill', id: it.id })} />;

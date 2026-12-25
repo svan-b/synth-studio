@@ -109,6 +109,10 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
   const sound = useSound();
   const [sheet, setSheet] = useState<'check' | 'help' | 'ways' | null>(null);
   const close = () => setSheet(null);
+  // A piano that joins by cable while a sheet is open is the answer to what the sheet was asking.
+  useEffect(() => {
+    if (mode === 'midi') setSheet((s) => (s === 'help' ? s : null));
+  }, [mode]);
   // Left alone, demonstrations go to the piano whenever it can play them.
   const onPiano = settings.demoChosen ? settings.demoOnPiano : true;
   // The iPad app has MIDI built in. It looks for the piano by itself, so there is nothing to switch on.
@@ -280,7 +284,7 @@ export default function ConnectionPanel({ compact }: { compact?: boolean }) {
       </Card>
 
       <Sheet open={sheet === 'check'} onClose={close} title="Sound check" wide>
-        <SoundCheck onDone={() => setTimeout(close, 4200)} />
+        <SoundCheck onDone={() => setTimeout(() => setSheet((s) => (s === 'check' ? null : s)), 4200)} />
       </Sheet>
       <Sheet open={sheet === 'ways'} onClose={close} title="Connect another way">
         <div className="-mt-2 divide-y divide-mc-line">{ways}</div>
