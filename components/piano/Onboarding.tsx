@@ -1,58 +1,68 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { allStages } from '@/lib/piano/content/catalog';
 import { markKnownThrough } from '@/lib/piano/learn/placement';
 import { describeBackup, readBackup } from '@/lib/piano/learn/backup';
 import { COURSE, usePiano, type Experience } from '@/lib/piano/learn/store';
-import { isNative } from '@/lib/piano/native/bridge';
 import ConnectionPanel from './Connection';
-import { QUIET_ON_CLOSING, quietRemote, useHints, useInputMode, useRemote } from './hooks';
+import EndKeys from './EndKeys';
+import FirstMinute from './FirstMinute';
+import { QUIET_ON_CLOSING, quietRemote, startListening, stopListening, useHints, useInputMode, useRemote } from './hooks';
+import SoundCheck from './SoundCheck';
 import { Button, Icon } from './ui';
 
 const LEVELS: Array<{ value: Experience; title: string; text: string }> = [
-  { value: 'new', title: 'I am new to the piano', text: 'Start from the very beginning.' },
-  { value: 'some', title: 'I can play a little', text: 'You know where the notes are and can pick out a tune.' },
-  { value: 'returning', title: 'I used to play', text: 'You once read music and want it back.' },
+  { value: 'new', title: 'No, this is new', text: 'We start from the very beginning' },
+  { value: 'some', title: 'A little', text: 'You know where the notes are and can pick out a tune' },
+  { value: 'returning', title: 'I used to play', text: 'You once read music and want it back' },
 ];
 
-const MINUTES: Array<{ value: number; title: string; text: string }> = [
-  { value: 10, title: '10 minutes', text: 'A short visit to the piano. Enough to keep moving.' },
-  { value: 20, title: '20 minutes', text: 'Room for a lesson, a piece and one exercise.' },
-  { value: 30, title: '30 minutes', text: 'The fullest session, for days with time to spare.' },
-];
+/** Where someone who has played a little begins: they can find the notes and pick out a tune, which is what the first stage is about. */
+const AFTER_A_LITTLE = 2;
 
-function Choice({ selected, title, text, onClick }: { selected: boolean; title: string; text: string; onClick: () => void }) {
+/** How long the last page of setup stays after the sound check, in milliseconds. There is a sentence to read, and the app's answer to hear. */
+const HEARD_MS = 4200;
+
+/** How the learner's piano reaches the app: over a cable or Bluetooth, or through the air. */
+type Way = 'cable' | 'ear';
+
+/** An answer. Giving it goes on to the next page, so there is nothing to confirm. */
+function Choice({ title, text, onClick }: { title: string; text: string; onClick: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      className={`flex w-full items-center gap-4 rounded-2xl border px-5 py-4 text-left transition-colors ${
-        selected ? 'border-mc-ink bg-mc-surface' : 'border-mc-line bg-mc-surface/60'
-      }`}
-    >
-      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${selected ? 'border-mc-ink bg-mc-ink text-mc-bg' : 'border-mc-line'}`}>
-        {selected && <Icon.Check size={14} />}
+    <button onClick={onClick} className="flex w-full items-center gap-4 rounded-2xl border border-mc-line bg-mc-surface px-6 py-5 text-left transition-transform active:scale-[0.99]">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[1.35rem] font-semibold leading-snug">{title}</span>
+        <span className="mt-0.5 block text-[1.15rem] leading-snug text-mc-muted">{text}</span>
       </span>
-      <span>
-        <span className="block text-[1.1rem] font-semibold">{title}</span>
-        <span className="block text-mc-muted">{text}</span>
-      </span>
+      <Icon.Right size={22} className="shrink-0 text-mc-muted" />
     </button>
+  );
+}
+
+/** The one question about them. It is asked where the first minute ends, or on a page of its own if they skipped that. */
+function Levels({ onAnswer, abreast }: { onAnswer: (value: Experience) => void; abreast?: boolean }) {
+  return (
+    <div className={abreast ? 'grid gap-3 landscape:grid-cols-3' : 'space-y-3'}>
+      {LEVELS.map((l) => (
+        <Choice key={l.value} title={l.title} text={l.text} onClick={() => onAnswer(l.value)} />
+      ))}
+    </div>
   );
 }
 
 /** Where setup had got to, kept for this visit only, so that a reload part way does not start it again. */
 const SETUP_KEY = 'middle-c-setup';
 
-function setupPlace(): { index: number; startStage: number } {
+function setupPlace(): { index: number; startStage: number; way: Way } {
   try {
-    const kept = JSON.parse(sessionStorage.getItem(SETUP_KEY) ?? 'null') as { index?: unknown; startStage?: unknown } | null;
+    const kept = JSON.parse(sessionStorage.getItem(SETUP_KEY) ?? 'null') as { index?: unknown; startStage?: unknown; way?: unknown } | null;
     const index = typeof kept?.index === 'number' ? kept.index : 0;
     const startStage = typeof kept?.startStage === 'number' ? kept.startStage : 1;
-    return { index, startStage };
+    return { index, startStage, way: kept?.way === 'ear' ? 'ear' : 'cable' };
   } catch {
-    return { index: 0, startStage: 1 };
+    return { index: 0, startStage: 1, way: 'cable' };
   }
 }
 
@@ -105,32 +115,54 @@ function RestoreFirst() {
   );
 }
 
+/**
+ * Music first, and then only what the first session needs to know: whether
+ * they have played before, and which piano they are at. The rest has a good
+ * answer already and stands in Settings.
+ */
 export default function Onboarding({ onDone }: { onDone: () => void }) {
   const profile = usePiano((s) => s.profile);
   const setProfile = usePiano((s) => s.setProfile);
+  const setSettings = usePiano((s) => s.setSettings);
+  const silent = usePiano((s) => s.settings.keysOnIpad === true);
   const [index, setIndex] = useState(() => setupPlace().index);
   // Where the course begins, for a learner who has played before. Nothing is marked until setup ends, so it can be changed freely.
   const [startStage, setStartStage] = useState(() => setupPlace().startStage);
+  const [way, setWay] = useState<Way>(() => setupPlace().way);
   useEffect(() => {
     try {
-      sessionStorage.setItem(SETUP_KEY, JSON.stringify({ index, startStage }));
+      sessionStorage.setItem(SETUP_KEY, JSON.stringify({ index, startStage, way }));
     } catch {
       /* without it a reload starts setup again, which is all */
     }
-  }, [index, startStage]);
+  }, [index, startStage, way]);
   const mode = useInputMode();
-  const experienced = profile.experience !== 'new';
-  // Someone who has played before is asked where to begin. A beginner is not shown the question.
-  const pages = ['welcome', 'level', ...(experienced ? ['place'] : []), 'minutes', 'connect', 'set'];
-  const step = pages[Math.min(index, pages.length - 1)];
-  const last = index >= pages.length - 1;
-  const from = experienced ? startStage : 1;
+  // Only someone who used to read music is asked where to begin. For the others their answer says it. The last
+  // pages are about the piano. One that is connected already is not asked about, only for the two keys at its
+  // ends. Otherwise the learner says what they will play on, and then connects it or has the app listen to it.
+  const returning = profile.experience === 'returning';
+  const pages = ['first', 'level', ...(returning ? ['place'] : []), ...(mode === 'midi' ? ['ends'] : ['which', way === 'ear' || mode === 'listen' ? 'check' : 'connect'])];
+  const at = Math.min(index, pages.length - 1);
+  const step = pages[at];
+  const from = returning ? startStage : profile.experience === 'some' ? AFTER_A_LITTLE : 1;
+  // The end keys have been found, or the piano heard, on this visit to the page: how long what is said then takes to read, in milliseconds.
+  const [found, setFound] = useState<number | null>(null);
+  const closing = step === 'ends' || step === 'check' ? step : null;
 
   const next = () => {
     void piano.unlock();
-    setIndex((s) => s + 1);
+    setIndex(at + 1);
   };
+  const back = () => setIndex(Math.max(0, at - 1));
+  const answer = (value: Experience) => {
+    void piano.unlock();
+    setProfile({ experience: value });
+    setIndex(pages.indexOf('level') + 1);
+  };
+  const left = useRef(false);
   const finish = () => {
+    if (left.current) return;
+    left.current = true;
     try {
       sessionStorage.removeItem(SETUP_KEY);
     } catch {
@@ -138,135 +170,126 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     }
     if (from > 1) markKnownThrough(from - 1);
     setProfile({ onboarded: true });
-    // The page behind setup is the day's session. A second press hard on the first does not start it.
+    // Music follows at once. A second press hard on the first does not turn its first page.
     quietRemote(QUIET_ON_CLOSING);
     onDone();
   };
-  // Once the piano is connected its keys turn these pages too, and nothing behind them can be reached.
   const hints = useHints();
-  // No page of setup has music on it, so the right pedal goes on too, as the last page says.
-  useRemote({ primary: last ? finish : next, secondary: index > 0 ? () => setIndex((s) => s - 1) : undefined, pedal: true });
+  const choose = (next: Way) => {
+    if (next === 'ear') void startListening();
+    else stopListening();
+    setWay(next);
+    setFound(null);
+    setIndex(at + 1);
+  };
+  // The end keys go on as soon as the learner knows them. Until then a key is a key.
+  useRemote({ primary: step === 'ends' && found ? finish : undefined, secondary: undefined }, step !== 'first');
+  // Once both are known there is nothing left to ask, so the music follows by itself.
+  const leave = useRef(finish);
+  leave.current = finish;
+  useEffect(() => {
+    if (!closing || !found) return;
+    const timer = setTimeout(() => leave.current(), found);
+    return () => clearTimeout(timer);
+  }, [found, closing]);
 
+  if (step === 'first') {
+    return (
+      <FirstMinute onDone={next}>
+        <h2 className="mb-4 text-[1.45rem] font-semibold leading-snug">Have you played before?</h2>
+        <Levels abreast onAnswer={answer} />
+        <button onClick={next} className="mt-3 min-h-[2.75rem] px-4 text-[1.1rem] text-mc-muted underline underline-offset-4 active:opacity-60">
+          Coming from another iPad?
+        </button>
+      </FirstMinute>
+    );
+  }
   return (
     <div className="absolute inset-0 z-50 flex flex-col bg-mc-bg mc-safe-top mc-safe-bottom">
       <div className="mc-scroll min-h-0 flex-1">
-        <div key={step} className={`mc-fade-up mx-auto flex min-h-full w-full flex-col justify-center px-8 py-10 ${step === 'place' ? 'max-w-4xl' : 'max-w-2xl'}`}>
-          {step === 'welcome' && (
-            <div className="text-center">
-              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-mc-ink text-mc-bg">
-                <Icon.Piano size={40} />
-              </div>
-              <h1 className="font-mc-serif text-6xl">Keyward</h1>
-              <p className="mx-auto mt-4 max-w-lg text-[1.25rem] leading-relaxed text-mc-muted">
-                A piano teacher for your music stand. It listens to what you play, takes you forward one small step at a time, and teaches you how to
-                practise as well as what to play.
-              </p>
-              <RestoreFirst />
-            </div>
-          )}
+        <div key={step} className={`mc-fade-up mx-auto flex min-h-full w-full flex-col justify-center px-8 py-10 ${step === 'place' || closing ? 'max-w-4xl' : 'max-w-2xl'}`}>
           {step === 'level' && (
             <>
-              <h2 className="font-mc-serif text-4xl">Where are you starting from?</h2>
-              <p className="mb-6 mt-2 text-[1.1rem] text-mc-muted">The course is the same for everyone. If you have played before, the next page lets you begin further in.</p>
-              <div className="space-y-3">
-                {LEVELS.map((l) => (
-                  <Choice key={l.value} selected={profile.experience === l.value} title={l.title} text={l.text} onClick={() => setProfile({ experience: l.value })} />
-                ))}
-              </div>
+              <h2 className="mb-7 font-mc-serif text-[2.6rem] leading-tight">Have you played before?</h2>
+              <Levels onAnswer={answer} />
+              <RestoreFirst />
             </>
           )}
           {step === 'place' && (
             <>
-              <h2 className="font-mc-serif text-4xl">Where should the course begin?</h2>
-              <p className="mb-6 mt-2 text-[1.1rem] text-mc-muted">
-                Pick the first stage that holds something new to you. What comes before it is marked as known, and the Learn page can undo that. If
-                you are unsure, begin a stage early. Easy lessons go by quickly.
+              <h2 className="font-mc-serif text-[2.6rem] leading-tight">Where should we begin?</h2>
+              <p className="mb-6 mt-2 text-[1.2rem] text-mc-muted">
+                Pick the first stage with something new in it. If you are unsure, begin one early. Easy lessons go by quickly, and the Learn page can
+                always change this.
               </p>
               <div className="grid gap-3 landscape:grid-cols-2">
                 {allStages().map((stage) => (
                   <Choice
                     key={stage.id}
-                    selected={startStage === stage.id}
-                    title={stage.id === 1 ? `From the beginning: ${stage.title}` : `Stage ${stage.id}: ${stage.title}`}
+                    title={stage.id === 1 ? 'From the beginning' : `Stage ${stage.id}, ${stage.title}`}
                     text={stage.goal}
-                    onClick={() => setStartStage(stage.id)}
+                    onClick={() => {
+                      setStartStage(stage.id);
+                      next();
+                    }}
                   />
                 ))}
               </div>
             </>
           )}
-          {step === 'minutes' && (
+          {step === 'which' && (
             <>
-              <h2 className="font-mc-serif text-4xl">How long on a normal day?</h2>
-              <p className="mb-6 mt-2 text-[1.1rem] text-mc-muted">Short and regular beats long and rare. Pick what you will really do.</p>
+              <h2 className="mb-7 font-mc-serif text-[2.6rem] leading-tight">What will you play on?</h2>
               <div className="space-y-3">
-                {MINUTES.map((m) => (
-                  <Choice key={m.value} selected={profile.minutes === m.value} title={m.title} text={m.text} onClick={() => setProfile({ minutes: m.value })} />
-                ))}
+                <Choice title="A digital piano or keyboard" text="Joined by a cable or Bluetooth. The app sees every key." onClick={() => choose('cable')} />
+                <Choice title="An acoustic piano" text="An upright, a grand, or any without a socket. The iPad listens." onClick={() => choose('ear')} />
+                <Choice
+                  title="No piano yet"
+                  text="Play on the screen for now. A piano can join in later."
+                  onClick={() => {
+                    stopListening();
+                    finish();
+                  }}
+                />
               </div>
             </>
           )}
           {step === 'connect' && (
             <>
-              <h2 className="font-mc-serif text-4xl">Connect your piano</h2>
-              <p className="mb-6 mt-2 text-[1.1rem] text-mc-muted">
-                {isNative()
-                  ? 'Through a cable the app sees exactly which keys you press, how firmly, and the pedals. Plug in now, or carry on and do it later.'
-                  : 'The app works best when it can see exactly which keys you press. Choose how it should follow your playing. You can change this later in Settings.'}
-              </p>
+              <h2 className="mb-7 font-mc-serif text-[2.6rem] leading-tight">Connect your piano</h2>
               <ConnectionPanel compact />
             </>
           )}
-          {step === 'set' && (
-            <div className="text-center">
-              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-mc-ok text-white">
-                <Icon.Check size={44} />
-              </div>
-              <h2 className="font-mc-serif text-5xl">You are set</h2>
-              <div className="mx-auto mt-5 max-w-xl space-y-3 text-left text-[1.1rem] leading-relaxed text-mc-muted">
-                <p>Each day the app builds a short session for you. Start it from the Today page and it takes you through.</p>
-                {mode === 'midi' && (
-                  <p>
-                    <strong className="text-mc-ink">Your hands can stay on the piano.</strong> The very top key means continue. The very bottom key
-                    means again, or back. On a page with no music, the right pedal means continue too.
-                  </p>
-                )}
-                {experienced &&
-                  (from > 1 ? (
-                    <p>
-                      The course begins at stage {from}. The stages before it are marked as known, and the Learn page can undo that if it turns out to
-                      be too far.
-                    </p>
-                  ) : (
-                    <p>If the first lessons turn out too easy, each stage on the Learn page has a button to mark it as known.</p>
-                  ))}
-              </div>
-            </div>
+          {step === 'ends' && (
+            <EndKeys onDone={setFound} last="Now the music.">
+              <button
+                onClick={() => setSettings({ keysOnIpad: !silent })}
+                className="mx-auto mt-7 block min-h-[2.75rem] px-4 text-[1.1rem] text-mc-muted underline underline-offset-4 active:opacity-60"
+              >
+                {silent ? 'Your keys sound from the iPad now. Switch that off' : 'Do your keys make no sound? Let the iPad sound them'}
+              </button>
+            </EndKeys>
           )}
+          {step === 'check' && <SoundCheck onDone={() => setFound(HEARD_MS)} last="Now the music." />}
         </div>
       </div>
       <div className="flex shrink-0 items-center justify-between px-8 pb-7 pt-3">
-        <div className="flex gap-2">
-          {pages.map((name, i) => (
-            <span key={name} className={`h-2 rounded-full transition-all ${i === index ? 'w-6 bg-mc-ink' : 'w-2 bg-mc-line'}`} />
-          ))}
-        </div>
-        <div className="flex gap-3">
-          {index > 0 && (
-            <Button variant="ghost" size="lg" onClick={() => setIndex((s) => s - 1)} hint={hints.bottom}>
-              Back
-            </Button>
-          )}
-          {!last ? (
-            <Button size="lg" onClick={next} className="min-w-[180px]" hint={hints.top}>
-              {step === 'welcome' ? 'Begin' : step === 'connect' && mode === 'touch' ? 'Not now' : 'Continue'}
-            </Button>
-          ) : (
-            <Button size="lg" onClick={finish} className="min-w-[180px]" hint={hints.top}>
-              Open the app
-            </Button>
-          )}
-        </div>
+        <Button variant="ghost" size="lg" onClick={back}>
+          Back
+        </Button>
+        {(step === 'connect' || closing) && (
+          // Going on without a cable is what most people do on the first evening, and it is as good a way to begin as any.
+          // Going on without the two end keys or the sound check is the lesser choice, and looks it.
+          <Button
+            size="lg"
+            onClick={finish}
+            className="min-w-[220px]"
+            variant={closing && !found ? 'soft' : 'primary'}
+            hint={found ? hints.top : undefined}
+          >
+            {mode === 'touch' ? 'Play on the screen for now' : closing && !found ? 'Skip' : 'Start'}
+          </Button>
+        )}
       </div>
     </div>
   );

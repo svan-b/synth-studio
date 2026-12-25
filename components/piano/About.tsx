@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CREDITS, LICENCES_PATH, PRIVACY, PRIVACY_INTRO, PRIVACY_UPDATED, type AboutSection } from '@/lib/piano/content/about';
-import { Button, Prose } from './ui';
+import { PIANO_HELP } from '@/lib/piano/content/help';
+import { Button, Fold, Prose } from './ui';
 
 function Sections({ sections }: { sections: AboutSection[] }) {
   return (
@@ -36,6 +37,25 @@ export function PrivacyText() {
       <div className="mt-6">
         <Sections sections={PRIVACY} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Help with a piano of any kind, as shown where the piano is connected and on
+ * the support page. In the app it is folded: a line for each trouble, and the
+ * answer under the one that is touched.
+ */
+export function PianoHelp({ folded, children }: { folded?: boolean; children?: ReactNode }) {
+  if (!folded) return <Sections sections={PIANO_HELP} />;
+  return (
+    <div className="-mt-1 divide-y divide-mc-line">
+      {PIANO_HELP.map((s) => (
+        <Fold key={s.heading} title={s.heading}>
+          <Prose text={s.text} className="text-[1.15rem] leading-relaxed text-mc-muted" />
+        </Fold>
+      ))}
+      {children}
     </div>
   );
 }

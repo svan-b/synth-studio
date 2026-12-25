@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { emitNoteOff, emitNoteOn, noteBus } from '@/lib/piano/input/bus';
 import { isBlackKey, midiLabel, pitchClass } from '@/lib/piano/music/theory';
@@ -114,6 +114,9 @@ function KeyboardInner({
   const keys = useMemo(() => layoutKeys(low, high), [low, high]);
   const blackKeys = useMemo(() => keys.filter((k) => k.black), [keys]);
   const whiteKeys = useMemo(() => keys.filter((k) => !k.black), [keys]);
+
+  // Letters and numbers on the keys are as large as the keys have room for.
+  const size = useMemo(() => ({ height, '--whites': whiteKeys.length }) as CSSProperties, [height, whiteKeys]);
 
   // Show notes from any source (touch, MIDI, microphone) as pressed keys.
   useEffect(() => {
@@ -246,7 +249,7 @@ function KeyboardInner({
     <div
       ref={rootRef}
       className={`mc-kb ${className ?? ''}`}
-      style={{ height }}
+      style={size}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
@@ -259,7 +262,6 @@ function KeyboardInner({
         const mark = marks?.[k.midi];
         const pc = pitchClass(k.midi);
         const showLabel = !k.black && (labels === 'all' || (labels === 'c' && pc === 0));
-        const isMiddleC = k.midi === 60;
         return (
           <div
             key={k.midi}
@@ -268,7 +270,8 @@ function KeyboardInner({
             className={`mc-key ${k.black ? 'mc-key-b' : 'mc-key-w'} ${mark ? `mark-${mark.kind}` : ''}`}
             style={{
               left: `${k.x * 100}%`,
-              width: `${k.w * 100}%`,
+              // A white key reaches under the edge of the next, so that no dark line shows between them where a pixel is shared.
+              width: k.black ? `${k.w * 100}%` : `calc(${k.w * 100}% + 1px)`,
               height: k.black ? `${BLACK_HEIGHT * 100}%` : undefined,
             }}
           >
@@ -276,9 +279,7 @@ function KeyboardInner({
               <span className={`mc-key-badge ${mark.badge ? `badge-${mark.badge}` : ''}`}>{mark.label}</span>
             )}
             {showLabel && (
-              <span className="mc-key-label" style={isMiddleC && labels === 'c' ? { color: 'rgb(var(--mc-accent))' } : undefined}>
-                {labels === 'c' ? midiLabel(k.midi, preferFlats, true) : midiLabel(k.midi, preferFlats)}
-              </span>
+              <span className="mc-key-label">{midiLabel(k.midi, preferFlats)}</span>
             )}
           </div>
         );

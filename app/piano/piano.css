@@ -88,6 +88,21 @@ html:has(.mc-root[data-theme='dark']) body {
   display: none;
 }
 
+/* A row to swipe along, which runs from one edge of the page to the other however wide the page is. The text on a page is 64rem wide at the most, with 2rem of room at its sides. */
+.mc-page {
+  container-type: inline-size;
+}
+.mc-bleed {
+  --bleed: max(2rem, calc(50cqw - 30rem));
+  margin-inline: calc(-1 * var(--bleed));
+  padding-inline: var(--bleed);
+  scroll-padding-inline: var(--bleed);
+  scrollbar-width: none;
+}
+.mc-bleed::-webkit-scrollbar {
+  display: none;
+}
+
 /* Safe areas for a home screen web app on iPad. */
 .mc-safe-top {
   padding-top: env(safe-area-inset-top, 0px);
@@ -105,6 +120,7 @@ html:has(.mc-root[data-theme='dark']) body {
 .mc-kb {
   position: relative;
   width: 100%;
+  container-type: inline-size;
   touch-action: none;
   border-radius: 0 0 10px 10px;
   overflow: hidden;
@@ -190,16 +206,17 @@ html:has(.mc-root[data-theme='dark']) body {
   background: rgb(var(--mc-bad));
 }
 
+/* What is written on a key is read from the bench, so it is as large as the key has room for. `--whites` is how many white keys there are. */
 .mc-key-label {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 8px;
+  bottom: 9px;
   text-align: center;
-  font-size: 12px;
+  font-size: clamp(12px, calc(100cqw / var(--whites, 40) * 0.42), 20px);
+  line-height: 1;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: rgb(84 79 71);
+  color: rgb(74 69 62);
   pointer-events: none;
 }
 .mc-key-b .mc-key-label {
@@ -211,16 +228,17 @@ html:has(.mc-root[data-theme='dark']) body {
 .mc-key-badge {
   position: absolute;
   left: 50%;
-  bottom: 26px;
+  bottom: 34px;
   transform: translateX(-50%);
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 13px;
+  font-size: clamp(15px, calc(100cqw / var(--whites, 40) * 0.42), 20px);
+  min-width: 1.7em;
+  height: 1.7em;
+  padding: 0 0.35em;
+  border-radius: 1em;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  line-height: 1;
   font-weight: 800;
   /* A dark figure on amber. White on it could not be read. */
   color: rgb(30 28 25);
@@ -230,9 +248,7 @@ html:has(.mc-root[data-theme='dark']) body {
 }
 .mc-key-b .mc-key-badge {
   bottom: 12px;
-  min-width: 22px;
-  height: 22px;
-  font-size: 12px;
+  font-size: clamp(13px, calc(100cqw / var(--whites, 40) * 0.3), 18px);
   background: white;
   color: rgb(30 28 25);
 }
@@ -292,6 +308,19 @@ html:has(.mc-root[data-theme='dark']) body {
   animation: mc-fade-up 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
+/* Comes up slowly, while the last chord of something dies away. */
+@keyframes mc-dawn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.mc-dawn {
+  animation: mc-dawn 1.8s ease-out both;
+}
+
 @keyframes mc-pop {
   0% {
     transform: scale(0.9);
@@ -343,7 +372,38 @@ html:has(.mc-root[data-theme='dark']) body {
   }
 }
 
+/* The keys on a clear stand: up while one is being shown, and out of the way of the music otherwise. */
+.mc-drawer {
+  transform: translateY(105%);
+  background: rgb(var(--mc-bg));
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.mc-drawer.is-up {
+  transform: none;
+  box-shadow: 0 -10px 28px rgb(0 0 0 / 0.14);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-drawer {
+    transition: none;
+  }
+}
+
 /* ---------------------------------------------------------------- Score */
+
+/* Where more of the music lies above or below, the page fades out and does not cut a line through. */
+.mc-score[data-above],
+.mc-score[data-more] {
+  --above: 0px;
+  --below: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--above), black calc(100% - var(--below)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black var(--above), black calc(100% - var(--below)), transparent);
+}
+.mc-score[data-above] {
+  --above: 9px;
+}
+.mc-score[data-more] {
+  --below: 26px;
+}
 
 .mc-score svg {
   display: block;
@@ -363,8 +423,17 @@ html:has(.mc-root[data-theme='dark']) body {
   fill: rgb(var(--mc-bad)) !important;
   stroke: rgb(var(--mc-bad)) !important;
 }
-.mc-score .mc-note-dim {
+.mc-score .mc-note-dim,
+.mc-score .mc-beam-dim,
+.mc-contour .mc-note-dim {
   opacity: 0.28;
+  transition: opacity 260ms ease-out;
+}
+/* The notes the app plays for the learner come up out of the page as they sound. */
+.mc-score .mc-note-dim.mc-note-heard,
+.mc-contour .mc-note-dim.mc-note-heard {
+  opacity: 0.9;
+  transition-duration: 40ms;
 }
 /* While the learner judges a run for themselves, the marks are kept back. */
 .mc-veil .mc-score .mc-note-ok path,
@@ -503,6 +572,13 @@ html:has(.mc-root[data-theme='dark']) body {
 .mc-keys-mini .mc-key-label {
   display: none;
 }
+/* It has no letters to leave room for, and its white keys show only a short foot below the black ones. */
+.mc-keys-mini .mc-key-w .mc-key-badge {
+  bottom: 8px;
+}
+.mc-keys-mini .mc-key-b .mc-key-badge {
+  bottom: 8px;
+}
 /* On the small mirror keyboard, a dot marks middle C. */
 .mc-keys-mini [data-midi='60']::after {
   content: '';
@@ -513,5 +589,9 @@ html:has(.mc-root[data-theme='dark']) body {
   height: 7px;
   margin-left: -3.5px;
   border-radius: 50%;
-  background: rgb(var(--mc-accent));
+  background: rgb(84 79 71 / 0.55);
+}
+/* A finger number on that key says more than the dot, and takes its place. */
+.mc-keys-mini [data-midi='60']:has(.mc-key-badge)::after {
+  display: none;
 }

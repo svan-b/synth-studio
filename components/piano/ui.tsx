@@ -93,6 +93,11 @@ export const Icon = {
       <path d="M9 5l7 7-7 7" />
     </Svg>
   ),
+  Down: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M6 9.5l6 6 6-6" />
+    </Svg>
+  ),
   Left: (p: IconProps) => (
     <Svg {...p}>
       <path d="M15 5l-7 7 7 7" />
@@ -150,11 +155,6 @@ export const Icon = {
       <path d="M12 11v6M12 7.5v.5" />
     </Svg>
   ),
-  Flame: (p: IconProps) => (
-    <Svg {...p}>
-      <path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 1.5-4.5C9 10 10 11 10 11c0-3 1-5.500 2-8z" />
-    </Svg>
-  ),
   Chord: (p: IconProps) => (
     <Svg {...p}>
       <rect x="4.500" y="4" width="15" height="4" rx="2" />
@@ -173,6 +173,12 @@ export const Icon = {
       <path d="M12 7v5l3.5 2" />
     </Svg>
   ),
+  Strings: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M7 3v18M12 3v18M17 3v18" />
+      <path d="M3 17L21 7" />
+    </Svg>
+  ),
   Hand: (p: IconProps) => (
     <Svg {...p}>
       <path d="M8 13V5.500a1.500 1.500 0 0 1 3 0V11M11 11V4a1.500 1.500 0 0 1 3 0v7M14 11V5.500a1.500 1.500 0 0 1 3 0V14M17 9.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.500a6 6 0 0 1-5-2.700L4.300 13.800a1.500 1.500 0 0 1 2.500-1.600L8 13.500" />
@@ -183,7 +189,7 @@ export const Icon = {
 // ---------------------------------------------------------------- buttons
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'soft' | 'ghost' | 'danger';
+  variant?: 'primary' | 'soft' | 'line' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   /** Small note under the label, such as the piano key that does the same thing. */
   hint?: string;
@@ -198,16 +204,17 @@ export function Button({ variant = 'primary', size = 'md', hint, icon, className
   const variants = {
     primary: 'bg-mc-ink text-mc-bg',
     soft: 'bg-mc-raised text-mc-ink',
+    line: 'border border-mc-line text-mc-ink/75',
     ghost: 'text-mc-ink/75 hover:text-mc-ink',
     danger: 'bg-mc-bad/10 text-mc-bad',
   };
   return (
     <button className={`${base} ${sizes[size]} ${variants[variant]} ${className ?? ''}`} {...rest}>
       {icon}
-      <span className="flex flex-col items-center leading-tight">
+      {/* Which key of the piano does the same, beside the words and lighter than they are, so that the two are not read as one phrase. */}
+      <span className={hint ? 'flex flex-wrap items-baseline justify-center gap-x-2 leading-tight' : undefined}>
         <span>{children}</span>
-        {/* Which key of the piano does the same. It is what the learner looks for from the bench, so it is not faint. */}
-        {hint && <span className="whitespace-nowrap text-[1.1rem] font-semibold">{hint}</span>}
+        {hint && <span className="whitespace-nowrap text-[1.15rem] font-normal opacity-80">{hint}</span>}
       </span>
     </button>
   );
@@ -230,6 +237,113 @@ export function IconButton({
   );
 }
 
+// ----------------------------------------------------- the page at the piano
+
+/**
+ * The one place for buttons at the piano: a bar at the foot of the page, right
+ * above the keys where there are any. The button that the bottom key of the
+ * piano presses is at its left end and the one for the top key at its right,
+ * so each is on the side where its key is. What stands between them says how
+ * the run is going.
+ */
+export function Foot({ left, right, slim, children }: { left?: ReactNode; right?: ReactNode; /** Less tall, where the music needs the room. */ slim?: boolean; children?: ReactNode }) {
+  return (
+    <div className={`grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-6 portrait:grid-cols-[auto_auto] portrait:justify-between ${slim ? 'py-2' : 'pb-4 pt-2.5'}`}>
+      <div className={`flex flex-wrap items-center gap-2.5 ${slim ? 'min-h-[2.75rem]' : 'min-h-[3.5rem]'}`}>{left}</div>
+      {/* Upright there is no room for it between the buttons, so it stands above them. */}
+      <div className={`flex min-h-[3rem] min-w-0 items-center justify-center gap-4 text-[1.15rem] text-mc-muted portrait:order-first portrait:col-span-2 ${children ? '' : 'portrait:hidden'}`}>{children}</div>
+      <div className="flex flex-wrap items-center justify-end gap-2.5">{right}</div>
+    </div>
+  );
+}
+
+/**
+ * What to do, over the full width at the head of the page, and in the same
+ * place the reply to what was played. It has room for two lines from the
+ * start, so that the music does not move when the words change.
+ */
+export function Say({ text, tone, children }: { text: string; tone?: 'ok' | 'hint'; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-[5.5rem] shrink-0 items-start gap-4 px-8 pt-2">
+      {tone && (
+        <span className={`mc-pop -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-mc-bg ${tone === 'ok' ? 'bg-mc-ok' : 'bg-mc-hint'}`} aria-hidden="true">
+          {tone === 'ok' ? <Icon.Check size={24} /> : <Icon.Repeat size={22} />}
+        </span>
+      )}
+      <div role={tone ? 'status' : undefined} className={`min-w-0 flex-1 text-[1.6rem] leading-snug ${tone === 'ok' ? 'text-mc-ok-ink' : tone === 'hint' ? 'text-mc-hint-ink' : 'text-mc-ink/85'}`}>
+        <Prose text={text} />
+      </div>
+      {children && <div className="flex min-h-[2.25rem] shrink-0 items-center gap-4">{children}</div>}
+    </div>
+  );
+}
+
+/** Time running out, as a line inside the button that cuts it short. The button has to be `relative`. */
+export function Lead({ ms, dark }: { ms: number; /** On a dark button. */ dark?: boolean }) {
+  return (
+    <span className="absolute inset-x-6 bottom-1.5" aria-hidden="true">
+      <span className={`mc-lead block h-[3px] rounded-full ${dark ? 'bg-mc-bg/60' : 'bg-mc-accent'}`} style={{ animationDuration: `${ms}ms` }} />
+    </span>
+  );
+}
+
+/** How many of a few are done, as dots. */
+export function Dots({ have, of, label }: { have: number; of: number; label: string }) {
+  return (
+    <span className="flex items-center gap-2" role="img" aria-label={label}>
+      {Array.from({ length: of }, (_, i) => (
+        <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < have ? 'bg-mc-ok' : 'bg-mc-line'}`} />
+      ))}
+    </span>
+  );
+}
+
+/** One mark for each step of what is open: what is behind, where the learner is, what is ahead. With `onGo` each is a way to its step. */
+export function Marks({ at, done, of, onGo }: { at: number; /** How many are behind the learner. */ done: number; of: number; onGo?: (step: number) => void }) {
+  const Tag = onGo ? 'nav' : 'div';
+  return (
+    <Tag className="flex min-w-0 flex-1 items-center gap-1.5" aria-label={onGo ? 'Steps of this lesson' : undefined} aria-hidden={onGo ? undefined : true}>
+      {Array.from({ length: of }, (_, i) => {
+        const now = i === at;
+        const mark = <span className={`block w-full rounded-full transition-all ${now ? 'h-2.5 bg-mc-ink' : i < done ? 'h-1.5 bg-mc-ok' : 'h-1.5 bg-mc-line'}`} />;
+        const shape = 'flex h-11 min-w-0 max-w-[3.25rem] flex-1 items-center';
+        return onGo ? (
+          <button key={i} onClick={() => onGo(i)} aria-label={`Step ${i + 1} of ${of}${now ? ', this one' : ''}`} aria-current={now ? 'step' : undefined} className={shape}>
+            {mark}
+          </button>
+        ) : (
+          <span key={i} className={shape}>
+            {mark}
+          </span>
+        );
+      })}
+    </Tag>
+  );
+}
+
+/** A screen between two things: what is done or what comes next in the middle of the page, and the ways on at its foot. */
+export function Moment({ tick, over, title, left, right, children }: { tick?: boolean; over?: string; title: string; left?: ReactNode; right?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mc-scroll min-h-0 flex-1">
+        <div className="flex min-h-full flex-col items-center justify-center gap-6 px-8 py-6 text-center">
+          {tick && (
+            <div className="mc-pop flex h-20 w-20 items-center justify-center rounded-full bg-mc-ok text-white">
+              <Icon.Check size={44} />
+            </div>
+          )}
+          <div className="mc-fade-up">
+            {over && <div className="mb-2 text-[1.1rem] font-semibold uppercase tracking-widest text-mc-muted">{over}</div>}
+            <h2 className="font-mc-serif text-5xl leading-tight">{title}</h2>
+          </div>
+          {children}
+        </div>
+      </div>
+      <Foot left={left} right={right} />
+    </div>
+  );
+}
+
 // ----------------------------------------------------------------- pieces
 
 export function Card({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
@@ -244,37 +358,132 @@ export function Card({ className, children, onClick }: { className?: string; chi
   );
 }
 
+/** The round mark at the head of a row or a tile: an icon, a number or a tick. */
+export function Mark({ children, tone = 'soft', className }: { children: ReactNode; tone?: 'soft' | 'plain' | 'ink' | 'ok' | 'line'; className?: string }) {
+  const tones = {
+    soft: 'bg-mc-raised text-mc-ink',
+    plain: 'bg-mc-surface text-mc-ink',
+    ink: 'bg-mc-ink text-mc-bg',
+    ok: 'bg-mc-ok text-mc-bg',
+    line: 'border-2 border-mc-line text-mc-muted',
+  };
+  return <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[1.15rem] font-semibold tabular-nums ${tones[tone]} ${className ?? ''}`}>{children}</span>;
+}
+
+/**
+ * One thing to open: its mark, its name, a few words and one small fact at the
+ * right. Every list of the app is made of these, on the page or inside a card.
+ */
+export function Tile({
+  mark,
+  title,
+  text,
+  right,
+  onClick,
+  current,
+  inside,
+  quiet,
+}: {
+  mark: ReactNode;
+  title: ReactNode;
+  text?: ReactNode;
+  right?: ReactNode;
+  onClick: () => void;
+  /** The one that comes next. */
+  current?: boolean;
+  /** Within a card, where it is set apart by its colour and has no edge. */
+  inside?: boolean;
+  /** Behind the learner already. */
+  quiet?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-current={current ? 'step' : undefined}
+      className={`flex w-full min-w-0 items-center gap-4 rounded-2xl text-left transition-transform active:scale-[0.99] ${
+        inside ? 'min-h-[4.25rem] bg-mc-bg px-4 py-2.5' : `min-h-[5.5rem] border bg-mc-surface px-5 py-4 ${current ? 'border-mc-ink ring-1 ring-mc-ink' : 'border-mc-line'}`
+      }`}
+    >
+      {mark}
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[1.25rem] font-semibold leading-snug ${quiet ? 'text-mc-muted' : ''}`}>{title}</span>
+        {text && <span className="mt-0.5 block text-[1.1rem] leading-snug text-mc-muted">{text}</span>}
+      </span>
+      {right && <span className="shrink-0 text-[1.1rem] tabular-nums text-mc-muted">{right}</span>}
+    </button>
+  );
+}
+
+/** Rows that belong together, under a heading. */
+export function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section>
+      {title && <h2 className="mb-3 font-mc-serif text-[1.75rem] leading-tight">{title}</h2>}
+      <Card className="divide-y divide-mc-line px-6">{children}</Card>
+    </section>
+  );
+}
+
+/**
+ * One line of a list: what it is, a few words about it, and its control at
+ * the right. With `onClick` the whole of it is a button that opens something.
+ */
+export function Row({
+  title,
+  text,
+  icon,
+  tone,
+  children,
+  onClick,
+}: {
+  title: string;
+  text?: ReactNode;
+  icon?: ReactNode;
+  tone?: 'bad';
+  children?: ReactNode;
+  onClick?: () => void;
+}) {
+  const inside = (
+    <>
+      {icon && <Mark>{icon}</Mark>}
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[1.25rem] font-semibold leading-snug ${tone === 'bad' ? 'text-mc-bad' : ''}`}>{title}</span>
+        {text && <span className="mt-0.5 block text-[1.1rem] leading-snug text-mc-muted">{text}</span>}
+      </span>
+      {children && <span className="flex shrink-0 items-center gap-4">{children}</span>}
+      {onClick && <Icon.Right size={22} className="shrink-0 text-mc-muted" />}
+    </>
+  );
+  const shape = 'flex min-h-[4.5rem] w-full items-center gap-4 py-3.5 text-left';
+  return onClick ? (
+    <button onClick={onClick} className={`${shape} active:opacity-60`}>
+      {inside}
+    </button>
+  ) : (
+    <div className={shape}>{inside}</div>
+  );
+}
+
+/** A heading that opens what is under it with a touch, and closes it again. */
+export function Fold({ title, right, children }: { title: string; /** One small thing beside the arrow. */ right?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-[4rem] w-full items-center gap-4 py-3 text-left active:opacity-60">
+        <span className="min-w-0 flex-1 text-[1.25rem] font-semibold leading-snug">{title}</span>
+        {right}
+        <Icon.Down size={22} className={`shrink-0 text-mc-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="mc-fade-up pb-5">{children}</div>}
+    </div>
+  );
+}
+
 export function ProgressBar({ value, className, tone = 'ink' }: { value: number; className?: string; tone?: 'ink' | 'ok' | 'accent' }) {
   const color = tone === 'ok' ? 'bg-mc-ok' : tone === 'accent' ? 'bg-mc-accent' : 'bg-mc-ink';
   return (
     <div className={`h-1.5 w-full overflow-hidden rounded-full bg-mc-line ${className ?? ''}`}>
       <div className={`h-full rounded-full ${color} transition-[width] duration-500`} style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
-    </div>
-  );
-}
-
-export function Ring({ value, size = 56, stroke = 5, children }: { value: number; size?: number; stroke?: number; children?: ReactNode }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const v = Math.max(0, Math.min(1, value));
-  return (
-    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--mc-line))" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="rgb(var(--mc-ok))"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - v)}
-          style={{ transition: 'stroke-dashoffset 600ms ease' }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center text-[1.05rem] font-semibold">{children}</div>
     </div>
   );
 }
@@ -298,7 +507,7 @@ export function Segmented<T extends string | number>({
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-11 rounded-full px-4 text-[1.1rem] font-semibold transition-colors ${
+          className={`h-11 min-w-[3.5rem] rounded-full px-4 text-[1.1rem] font-semibold transition-colors ${
             o.value === value ? 'bg-mc-surface text-mc-ink shadow-sm' : 'text-mc-muted'
           }`}
         >

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { piano } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
+import { readMusic } from '@/lib/piano/content/catalog';
 import { notAttempted, type FlowResult } from '@/lib/piano/engine/flow';
 import { noteBus } from '@/lib/piano/input/bus';
-import { input, isRemoteKey } from '@/lib/piano/input/hub';
+import { input } from '@/lib/piano/input/hub';
 import {
   CHORD_LEVELS,
   EAR_LEVELS,
@@ -36,23 +37,42 @@ import { Keyboard, flashKey, keyboardRange, type KeyMark } from './Keyboard';
 import PlaySurface from './PlaySurface';
 import ScoreView from './ScoreView';
 import { useOnward } from './session';
-import { Button, Icon, IconButton, Pill, ProgressBar } from './ui';
+import { Button, Icon, IconButton, Marks, Moment, Say } from './ui';
 
-function Shell({ title, progress, onClose, undone = false, children }: { title: string; progress: number; onClose: () => void; undone?: boolean; children: ReactNode }) {
+function Shell({
+  title,
+  at,
+  of,
+  level,
+  over = false,
+  undone = false,
+  onClose,
+  children,
+}: {
+  title: string;
+  /** Which of its items is on the page, and how many there are. */
+  at?: number;
+  of?: number;
+  level?: number;
+  /** The round has ended, and its closing screen is up. */
+  over?: boolean;
+  undone?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const { session } = useOnward();
   // On the closing screen of a part of the day's session, closing means stopping for today. Going on has its own button.
   // An exercise that was passed over is not such a part: closing it leaves it to be done or passed over.
-  const close = () => (progress >= 1 && session && !undone ? session.stop() : onClose());
+  const close = () => (over && session && !undone ? session.stop() : onClose());
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-mc-bg mc-safe-top mc-safe-bottom">
-      <header className="flex h-14 shrink-0 items-center gap-3 px-4">
+      <header className="flex h-16 shrink-0 items-center gap-2 pl-3 pr-8">
         <IconButton label="Close" onClick={close}>
           <Icon.Close />
         </IconButton>
-        <div className="min-w-0 flex-1">
-          <ProgressBar value={progress} tone="ok" />
-        </div>
-        <div className="max-w-[18rem] truncate text-right text-[1.05rem] font-medium text-mc-muted">{title}</div>
+        <div className="mr-4 shrink-0 truncate font-mc-serif text-[1.5rem]">{title}</div>
+        {!over && of !== undefined && at !== undefined && <Marks at={at} done={at} of={of} />}
+        {!over && level !== undefined && <div className="ml-auto shrink-0 pl-4 text-[1.15rem] text-mc-muted">Level {level}</div>}
       </header>
       <div className="min-h-0 flex-1">{children}</div>
     </div>
@@ -72,29 +92,21 @@ function Summary({ title, lines, onDone, plain = false }: { title: string; lines
     if (!plain) instrument.chime();
   }, [plain]);
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 px-8 text-center">
-      {!plain && (
-        <div className="mc-pop flex h-20 w-20 items-center justify-center rounded-full bg-mc-ok text-white">
-          <Icon.Check size={44} />
-        </div>
-      )}
-      <h2 className="mc-fade-up font-mc-serif text-5xl">{title}</h2>
-      <div className="mc-fade-up max-w-2xl space-y-1 text-[1.3rem] text-mc-muted">
-        {lines.map((l, i) => (
-          <p key={i}>{l}</p>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        {session?.next && !plain && (
-          <Button variant="ghost" size="lg" onClick={session.stop}>
-            Stop for today
-          </Button>
-        )}
+    <Moment
+      tick={!plain}
+      title={title}
+      right={
         <Button size="lg" onClick={go} className="min-w-[260px]" hint={hints.onward}>
           {plain && session ? 'Go on' : label}
         </Button>
+      }
+    >
+      <div className="mc-fade-up max-w-2xl space-y-1 text-[1.35rem] text-mc-muted">
+        {lines.map((l) => (
+          <p key={l}>{l}</p>
+        ))}
       </div>
-    </div>
+    </Moment>
   );
 }
 
@@ -122,7 +134,9 @@ function ReadingDrill({ onClose }: { onClose: (finished?: boolean) => void }) {
     const due = dueReadingCards(cards, new Date());
     const rest = shuffle(Object.keys(cards).filter((id) => id.startsWith('read:') && !due.includes(id)));
     // Due notes first, topped up with others so a round is never too short.
-    return [...due, ...rest].slice(0, 10).map(parseCard);
+    // On a small keyboard only those that have a key there.
+    const there = (c: ReadCard) => mode !== 'midi' || (c.midi >= input.lowKey && c.midi <= input.highKey);
+    return [...due, ...rest].map(parseCard).filter(there).slice(0, 10);
     // The deck is fixed for the round.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -155,7 +169,7 @@ function ReadingDrill({ onClose }: { onClose: (finished?: boolean) => void }) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const unsub = noteBus.subscribe((ev) => {
       if (ev.type !== 'on' || answered.current) return;
-      if (ev.source === 'midi' && isRemoteKey(ev.midi)) return;
+      if (input.isButton(ev)) return;
       answered.current = true;
       const ok = ev.midi === card.midi;
       const seconds = (performance.now() - shownAt.current) / 1000;
@@ -175,35 +189,26 @@ function ReadingDrill({ onClose }: { onClose: (finished?: boolean) => void }) {
 
   if (deck.length === 0) {
     return (
-      <Shell title="Note reading" progress={0} onClose={() => onClose(true)}>
-        <Summary title="Nothing to review yet" lines={['Notes join this review as the lessons on reading teach them.']} onDone={() => onClose(true)} />
+      <Shell title="Note reading" onClose={() => onClose(true)}>
+        <Summary title="Nothing to review yet" lines={['Notes join in as the lessons teach them']} onDone={() => onClose(true)} />
       </Shell>
     );
   }
   if (!card || !score) {
     return (
-      <Shell title="Note reading" progress={1} onClose={() => onClose(true)}>
-        <Summary
-          title="Reading done"
-          lines={[`${right} of ${deck.length} right.`, 'Notes you found quickly will wait longer before they come back.']}
-          onDone={() => onClose(true)}
-        />
+      <Shell title="Note reading" over onClose={() => onClose(true)}>
+        <Summary title="Reading done" lines={[`${right} of ${deck.length} right`, 'The ones you know well come back less often']} onDone={() => onClose(true)} />
       </Shell>
     );
   }
   const marks: Record<number, KeyMark> = reveal && !reveal.ok ? { [reveal.midi]: { kind: 'target', label: midiLabel(reveal.midi) } } : {};
   return (
-    <Shell title="Note reading" progress={index / deck.length} onClose={() => onClose(false)}>
+    <Shell title="Note reading" at={index} of={deck.length} onClose={() => onClose(false)}>
       <div className="flex h-full min-h-0 flex-col">
-        <div className="px-7 text-[1.35rem] text-mc-ink/85">
-          {reveal ? (
-            <span className={reveal.ok ? 'text-mc-ok-ink' : 'text-mc-hint-ink'}>
-              {reveal.ok ? 'Yes.' : 'Not that one.'} This note is <strong>{midiLabel(reveal.midi)}</strong>.
-            </span>
-          ) : (
-            'Play this note on your piano.'
-          )}
-        </div>
+        <Say
+          text={!reveal ? 'Play this note' : reveal.ok ? `Yes, **${midiLabel(reveal.midi)}**` : `Not that one. This is **${midiLabel(reveal.midi)}**`}
+          tone={reveal ? (reveal.ok ? 'ok' : 'hint') : undefined}
+        />
         <div className="mx-auto min-h-0 w-full max-w-xl flex-1 py-4">
           <ScoreView key={card.id} score={score} showFingering={false} showMeasureNumbers={false} showTime={false} maxZoom={2.2} minZoom={1.4} />
         </div>
@@ -310,7 +315,7 @@ function GeneratedDrill({ kind, onClose }: { kind: Generated; onClose: (finished
           : kind === 'ear'
             ? earExercise(level, seed)
             : sightExercise(level, seed);
-    return { score: parseScore(music), chord: made, named: run?.name ?? null };
+    return { score: readMusic(music), chord: made, named: run?.name ?? null };
     // A new exercise for each item. The level is read when the item starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, kind]);
@@ -351,7 +356,7 @@ function GeneratedDrill({ kind, onClose }: { kind: Generated; onClose: (finished
           streakRef.current = 0;
           setLevel(level + 1);
           setDrillLevel(kind, level + 1);
-          setLevelNote('That is going well, so the next ones are a little harder.');
+          setLevelNote('The next ones are a little harder');
         }
       } else {
         streakRef.current = Math.min(-1, streakRef.current - 1);
@@ -359,7 +364,7 @@ function GeneratedDrill({ kind, onClose }: { kind: Generated; onClose: (finished
           streakRef.current = 0;
           setLevel(level - 1);
           setDrillLevel(kind, level - 1);
-          setLevelNote('The next ones are a little easier, to rebuild from solid ground.');
+          setLevelNote('The next ones are a little easier');
         }
       }
     },
@@ -486,13 +491,11 @@ function GeneratedDrill({ kind, onClose }: { kind: Generated; onClose: (finished
     // Every item passed over with nothing played: the exercise was not done, and does not count as done.
     const played = attempted.current > 0;
     return (
-      <Shell title={round.title} progress={1} onClose={() => onClose(played)} undone={!played}>
+      <Shell title={round.title} over undone={!played} onClose={() => onClose(played)}>
         <Summary
           title={played ? `${round.title} done` : `${round.title} passed over`}
           lines={
-            played
-              ? [`${good} of ${round.count} went well.`, levelNote ?? 'The difficulty follows how you do, so it stays just within reach.']
-              : ['Nothing was played, so it is not counted as done.']
+            played ? [`${good} of ${round.count} went well`, ...(levelNote ? [levelNote] : [])] : ['Nothing was played, so it does not count as done']
           }
           onDone={() => onClose(played)}
           plain={!played}
@@ -505,71 +508,65 @@ function GeneratedDrill({ kind, onClose }: { kind: Generated; onClose: (finished
     kind === 'chords'
       ? `${chord?.byNumber ? `In the key of **${chord.key}**. ` : ''}${
           chord?.style === 'broken'
-            ? '**One note at a time.** Play each chord from the note it is named after: bottom, middle, top, middle.'
-            : '**All three notes together.** Any position on the keyboard will do.'
+            ? 'Play each chord **one note at a time**, from the note it is named after. Bottom, middle, top, middle.'
+            : 'Play each chord, **all three notes together**, anywhere on the piano.'
         }`
       : kind === 'technique'
         ? `${named ?? 'A scale'}. Play it with the beat, smooth and even.`
         : kind === 'rhythm'
-          ? 'Tap this rhythm in time with the clicks, on any key.'
+          ? 'Tap this rhythm on any key, in time with the clicks.'
           : kind === 'ear'
             ? 'Listen, then play it back. It starts on **C**.'
             : phase === 'look'
-              ? 'Look it over before you play. Where does it start? Where does it step, skip or repeat?'
+              ? 'Look it over first. Where does it start? Where does it step, skip or repeat?'
               : 'Play it with the beat. Keep going whatever happens.';
 
   return (
-    <Shell title={round.title} progress={index / round.count} onClose={() => onClose(false)}>
+    <Shell title={round.title} at={index} of={round.count} level={level} onClose={() => onClose(false)}>
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex shrink-0 items-center gap-4 px-7 pb-2 pt-1">
-          <div className={`min-w-0 flex-1 text-[1.35rem] leading-snug ${note ? (note.ok ? 'text-mc-ok-ink' : 'text-mc-hint-ink') : 'text-mc-ink/85'}`}>
-            {note ? note.text : brief.split('**').map((part, i) => (i % 2 ? <strong key={i} className="text-mc-ink">{part}</strong> : <span key={i}>{part}</span>))}
-          </div>
-          <Pill>Level {level}</Pill>
-          {kind === 'ear' && (
-            <Button variant="soft" onClick={hear} icon={<Icon.Ear size={18} />} hint={hints.bottom}>
-              Hear it
-            </Button>
-          )}
-          {phase === 'look' ? (
-            <Button onClick={() => setPhase('play')} className="mc-pulse" hint={hints.top}>
-              I am ready
-            </Button>
-          ) : (
-            <Button variant="ghost" onClick={() => advance()} hint={hints.top}>
-              {note ? 'Go on' : 'Skip'}
-            </Button>
-          )}
-        </div>
+        <Say text={note ? note.text : brief} tone={note ? (note.ok ? 'ok' : 'hint') : undefined} />
         <div className="min-h-0 flex-1">
-          {phase === 'look' ? (
-            <div className="h-full px-5 pb-16">
-              <ScoreView score={score} showFingering />
-            </div>
-          ) : (
-            <PlaySurface
-              score={score}
-              mode={phase === 'listen' ? 'listen' : kind === 'ear' || kind === 'chords' ? 'wait' : 'tempo'}
-              display={kind === 'ear' ? 'hidden' : kind === 'chords' ? 'chart' : shapeOnly ? 'contour' : 'staff'}
-              contourLabel={shapeOnly ? 'none' : undefined}
-              // A chord not found in a while is shown, so nobody is left stuck. It then counts as shown.
-              hints={kind === 'chords' ? 'delay' : 'never'}
-              // Working a chord out from its symbol takes a while. The first one counts like the rest.
-              hintMs={kind === 'chords' ? 12000 : undefined}
-              countFirstHint={kind === 'chords'}
-              anyOctave={kind === 'chords'}
-              // Chords may be played anywhere, so three octaves of keys are shown to mirror them.
-              keys={kind === 'chords' ? CHORD_KEYS : undefined}
-              // While a reply is up, the stand does not go on asking for the same thing.
-              hiddenPrompt={note?.stand ?? 'Now play what you heard'}
-              catchUp={kind === 'ear' ? 2.2 : undefined}
-              // Sight reading starts when the learner says they have looked it over.
-              autoStart={kind === 'sight'}
-              anyKey={kind === 'rhythm'}
-              runId={`${index}-${run}`}
-              onDone={onDone}
-            />
-          )}
+          <PlaySurface
+            score={score}
+            mode={phase === 'listen' ? 'listen' : kind === 'ear' || kind === 'chords' ? 'wait' : 'tempo'}
+            display={kind === 'ear' ? 'hidden' : kind === 'chords' ? 'chart' : shapeOnly ? 'contour' : 'staff'}
+            contourLabel={shapeOnly ? 'none' : undefined}
+            // A chord not found in a while is shown, so nobody is left stuck. It then counts as shown.
+            hints={kind === 'chords' ? 'delay' : 'never'}
+            // Working a chord out from its symbol takes a while. The first one counts like the rest.
+            hintMs={kind === 'chords' ? 12000 : undefined}
+            countFirstHint={kind === 'chords'}
+            anyOctave={kind === 'chords'}
+            // Chords may be played anywhere, so three octaves of keys are shown to mirror them.
+            keys={kind === 'chords' ? CHORD_KEYS : undefined}
+            // While a reply is up, the stand does not go on asking for the same thing.
+            hiddenPrompt={note?.stand ?? 'Now play what you heard'}
+            catchUp={kind === 'ear' ? 2.2 : undefined}
+            // Sight reading starts when the learner says they have looked it over. Until then the line is there to be looked at, where it will be played.
+            held={phase === 'look'}
+            autoStart={kind === 'sight'}
+            anyKey={kind === 'rhythm'}
+            runId={`${index}-${run}`}
+            onDone={onDone}
+            left={
+              kind === 'ear' && (
+                <Button variant="soft" onClick={hear} icon={<Icon.Ear size={20} />} hint={hints.bottom}>
+                  Hear it
+                </Button>
+              )
+            }
+            right={
+              phase === 'look' ? (
+                <Button onClick={() => setPhase('play')} className="mc-pulse" hint={hints.top}>
+                  I am ready
+                </Button>
+              ) : (
+                <Button variant={note ? 'primary' : 'line'} onClick={() => advance()} hint={hints.top}>
+                  {note ? 'Go on' : 'Skip'}
+                </Button>
+              )
+            }
+          />
         </div>
       </div>
     </Shell>

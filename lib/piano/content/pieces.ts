@@ -14,8 +14,12 @@ export const PIECES: Piece[] = [
     stage: 1,
     key: 'C',
     time: [4, 4],
-    tempo: 92,
-    rh: 'E4q:3 D4q:2 C4h:1 | E4q D4q C4h | C4q C4q D4q D4q | E4q D4q C4h',
+    // Twice as long as it is usually written, so that "one a penny" has its eight notes and none is shorter than a beat.
+    tempo: 120,
+    rh: 'E4h:3 D4h:2 | C4w:1 | E4h D4h | C4w | C4q C4q C4q C4q | D4q D4q D4q D4q | E4h D4h | C4w',
+    players: 'C G | C | Am G | F | F | G | C G | C',
+    sections: [[1, 8]],
+    sound: 'Smooth and sung, each note lasting until the next one begins.',
     note: 'Three notes, three fingers. Let each note last until the next one begins.',
   },
   {
@@ -27,6 +31,8 @@ export const PIECES: Piece[] = [
     time: [4, 4],
     tempo: 100,
     rh: 'E4q:3 D4q C4q D4q | E4q E4q E4h | D4q D4q D4h | E4q G4q:5 G4h | E4q:3 D4q C4q D4q | E4q E4q E4q E4q | D4q D4q E4q D4q | C4w',
+    players: 'C | Am | G | C | Am | Em | G | C',
+    sound: 'Even and easy, just as you would sing it.',
     note: 'Notice the one skip, from E up to G. Everything else moves by step.',
   },
   {
@@ -38,6 +44,8 @@ export const PIECES: Piece[] = [
     time: [4, 4],
     tempo: 96,
     rh: 'E4q:3 E4q F4q G4q | G4q F4q E4q D4q | C4q:1 C4q D4q E4q | E4q D4q D4h | E4q:3 E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4q C4q C4h',
+    players: 'C | G | Am Em | C G | C | G | Am Em | G C',
+    sound: 'Smooth and joined, as if a choir were humming it.',
     note: 'The two phrases are the same until their last measure. Hear how the second one sounds finished.',
   },
   {
@@ -49,6 +57,8 @@ export const PIECES: Piece[] = [
     time: [4, 4],
     tempo: 92,
     lh: 'C3q:5 C3q C3q D3q:4 | E3h:3 D3h | C3q E3q D3q D3q | C3w | C3q C3q C3q D3q | E3h D3h | C3q E3q D3q D3q | C3w',
+    players: 'C | C G | Am G | C | C | C G | Am G | C',
+    sound: 'Soft and joined, like a song at the end of the day.',
     note: 'The left hand gets a tune of its own. The little finger starts.',
   },
   {
@@ -61,6 +71,8 @@ export const PIECES: Piece[] = [
     time: [4, 4],
     tempo: 104,
     rh: 'G4q:5 E4q:3 E4h | F4q:4 D4q:2 D4h | C4q:1 D4q E4q F4q | G4q G4q G4h | G4q E4q E4h | F4q D4q D4h | C4q E4q G4q G4q | C4w',
+    players: 'C | Dm | C | G | C | Dm | C G | C',
+    sound: 'Light and even, like oars on flat water.',
     note: 'It opens with skips coming down, then steps going up.',
   },
   {
@@ -77,6 +89,9 @@ export const PIECES: Piece[] = [
       [1, 4],
       [5, 8],
     ],
+    players: 'C | Em | G | C | C | Am | C G | C',
+    tune: null,
+    sound: 'One hand asks and the other answers.',
     note: 'The hands take turns, like a question and an answer.',
   },
   {
@@ -89,6 +104,8 @@ export const PIECES: Piece[] = [
     tempo: 88,
     rh: 'E4q:3 E4q F4q G4q | G4q F4q E4q D4q | C4q:1 C4q D4q E4q | E4q D4q D4h | E4q:3 E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4q C4q C4h',
     lh: 'C3w:5 | G3w:1 | C3w | G3w | C3w | G3w | C3w | G3h C3h',
+    players: 'C | G | Am | G | C | G | Am | G C',
+    sound: 'The low note rings underneath while the tune sings.',
     note: 'Your first piece with both hands. The left hand only has to arrive on the first beat and hold.',
   },
 
@@ -102,6 +119,8 @@ export const PIECES: Piece[] = [
     time: [4, 4],
     tempo: 100,
     rh: 'E4h:3 E4q D4q | C4h C4h | D4h D4q F4q | E4q D4q C4h | G4h:5 G4q F4q | E4h E4h | D4q C4q D4q E4q | C4w',
+    players: 'C | Am | G | C | C | Am | G | C',
+    sound: 'Plain and smooth, like someone telling a story.',
     note: 'Read the shape. Where does the line step, where does it skip, where does it repeat?',
   },
   {
@@ -113,6 +132,8 @@ export const PIECES: Piece[] = [
     time: [4, 4],
     tempo: 92,
     rh: 'C4q:1 F4q:4 E4q F4q | G4q:5 D4q:2 G4h | F4q E4q D4q E4q | F4w | C4q F4q E4q F4q | G4q D4q G4h | F4q E4q D4q E4q | F4w',
+    players: 'F | G7 | C7 | F | F | G7 | C7 | F',
+    sound: 'Tender and unhurried, each note joined to the next.',
     note: 'A song from 1861. It opens with a leap, from C up to F.',
   },
   {
@@ -125,6 +146,8 @@ export const PIECES: Piece[] = [
     tempo: 84,
     rh: 'C4q:1 D4q E4q F4q | G4h:5 F4h | E4q D4q E4q D4q | C4w',
     lh: 'C4q:1 B3q A3q G3q | F3h:5 G3h | A3q B3q A3q B3q | C4w',
+    tune: null,
+    sound: 'Two voices that begin on one key, move apart and meet again.',
     note: 'Both thumbs share middle C and the hands move apart like a mirror. The same fingers play at the same time.',
   },
 
@@ -140,6 +163,7 @@ export const PIECES: Piece[] = [
     rh: 'E4q:3 E4q F4q G4q | G4q F4q E4q D4q | C4q:1 C4q D4q E4q | E4q. D4e D4h | E4q:3 E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4q. C4e C4h | D4q:2 D4q E4q C4q | D4q E4e F4e E4q C4q | D4q E4e F4e E4q D4q | C4q D4q G4h:5 | E4q:3 E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | D4q. C4e C4h',
     lh: 'C3w:5 | G3w:1 | C3w | C3h G3h | C3w | G3w | C3w | G3h C3h | G3h C3h | G3h C3h | G3w | C3h G3h | C3w | G3w | C3w | G3h C3h',
     chords: 'C | G | C | C G | C | G | C | G C | G C | G C | G | C G | C | G | C | G C',
+    sound: 'Broad and sure, as a whole choir would sing it.',
     note: 'The real rhythm now, with the long note that leans into a short one at the end of each phrase.',
   },
   {
@@ -153,6 +177,7 @@ export const PIECES: Piece[] = [
     rh: 'E4q.:3 G4e:5 G4h | E4q.:3 D4e C4h | D4q.:2 E4e G4q. E4e | D4w | E4q.:3 G4e G4h | E4q. D4e C4h | D4q:2 E4q D4q. C4e | C4w',
     lh: 'C3w:5 | C3w | G3w:1 | G3w | C3w | F3w:2 | G3w:1 | C3w:5',
     chords: 'C | C | G | G | C | F | G | C',
+    sound: 'Slow and singing, with the long notes ringing to their very end.',
     note: 'Slow and singing. Let the long notes ring for their whole length.',
   },
   {
@@ -166,7 +191,8 @@ export const PIECES: Piece[] = [
     rh: 'E4q:3 E4q E4h | E4q E4q E4h | E4q G4q:5 C4q.:1 D4e | E4w | F4q:4 F4q F4q. F4e | F4q E4q E4q E4e E4e | E4q D4q D4q E4q | D4h G4h:5 | E4q:3 E4q E4h | E4q E4q E4h | E4q G4q C4q. D4e | E4w | F4q F4q F4q. F4e | F4q E4q E4q E4e E4e | G4q:5 G4q F4q D4q | C4w',
     lh: 'C3w:5 | C3w | C3w | C3w | F3w:2 | C3w:5 | G3w:1 | G3w | C3w:5 | C3w | C3w | C3w | F3w:2 | C3w:5 | G3w:1 | C3w:5',
     chords: 'C | C | C | C | F | C | G | G | C | C | C | C | F | C | G | C',
-    note: 'Keep the repeated notes light and even.',
+    sound: 'Light and bright, the short notes leaning into the long ones.',
+    note: 'Say the words as you play. The first two notes of "jingle bells" are light, and they lead into the third.',
   },
   {
     id: 'open-road',
@@ -178,6 +204,8 @@ export const PIECES: Piece[] = [
     tempo: 100,
     rh: 'G4q:1 A4q B4q C5q | D5h:5 B4h:3 | C5q:4 A4q B4q G4q | A4h:2 D5h:5 | G4q:1 A4q B4q C5q | D5h B4h | C5q B4q A4e B4e A4q | G4w',
     lh: 'G3w:5 | G3h D4h:1 | C4h:2 G3h:5 | D4w:1 | G3w | G3h D4h | C4h D4h | G3w',
+    players: 'G | G Bm | C G | D | G | G Bm | C D | G',
+    sound: 'Easy and open, walking and never running.',
     note: 'The same five finger shape, moved up to G. Nothing new for the fingers, only a new place.',
   },
 
@@ -200,6 +228,7 @@ export const PIECES: Piece[] = [
       [10, 13],
       [14, 17],
     ],
+    sound: 'Slow and warm, each phrase on one breath.',
     note: 'Three chords carry the whole song. The melody uses only five different notes.',
   },
   {
@@ -220,6 +249,7 @@ export const PIECES: Piece[] = [
       [10, 13],
       [14, 17],
     ],
+    sound: 'Rocking gently, and quiet enough to sleep to.',
     note: 'Rock gently, three beats to the measure. The right hand moves around more than before, so follow the finger numbers.',
   },
   {
@@ -238,6 +268,7 @@ export const PIECES: Piece[] = [
       [5, 8],
       [9, 13],
     ],
+    sound: 'The left hand walks round and round, and the tune floats over it.',
     note: 'The left hand repeats the same eight notes all the way through. Learn those first and the rest sits on top.',
   },
   {
@@ -256,6 +287,9 @@ export const PIECES: Piece[] = [
       [5, 8],
       [9, 12],
     ],
+    // The left hand already walks the bass. Strings under it would only be in the way.
+    players: false,
+    sound: 'Loose and a little sly, leaning into the small step in the middle.',
     note: 'Twelve measures, three chords. The little step from E flat to E is what makes it sound like the blues. The right hand shape moves with each chord.',
   },
 
@@ -278,6 +312,7 @@ export const PIECES: Piece[] = [
       [10, 13],
       [14, 17],
     ],
+    sound: 'Swaying and a little sad.',
     note: 'A minor, with its raised seventh note, G sharp, pulling back to A.',
   },
   {
@@ -296,6 +331,8 @@ export const PIECES: Piece[] = [
       [9, 12],
       [13, 16],
     ],
+    tune: null,
+    sound: 'Two voices in conversation, light as a dance.',
     note: 'From the notebook Bach kept for his wife. Two lines that talk to each other, so each hand has its own melody.',
   },
   {
@@ -308,11 +345,14 @@ export const PIECES: Piece[] = [
     tempo: 80,
     rh: 'C4e:1 E4e:3 G4e:5 E4e:3 C4e E4e G4e E4e | B3e:1 D4e:2 G4e:5 D4e:2 B3e D4e G4e D4e | C4e:1 E4e:2 A4e:5 E4e:2 C4e E4e A4e E4e | C4e:1 F4e:3 A4e:5 F4e:3 C4e F4e A4e F4e | C4e:1 E4e:3 G4e:5 E4e:3 C4e E4e G4e E4e | B3e:1 D4e:2 G4e:5 D4e:2 B3e D4e G4e D4e | C4e:1 E4e:2 A4e:5 E4e:2 C4e:1 F4e:3 A4e:5 F4e:3 | C4+E4+G4w:135',
     lh: 'C3w:1 | G2w:4 | A2w:3 | F2w:5 | C3w:1 | G2w:4 | A2h:3 F2h:5 | C3w:1',
+    pedal: 'w | w | w | w | w | w | h h | w',
     chords: 'C | G | Am | F | C | G | Am F | C',
     sections: [
       [1, 4],
       [5, 8],
     ],
+    tune: null,
+    sound: 'An even ripple, with each low note ringing on underneath.',
     note: 'One, five, six, four, with the right hand rippling through each chord. Keep the ripple even, and let each left hand note ring underneath it.',
   },
 
@@ -327,11 +367,14 @@ export const PIECES: Piece[] = [
     tempo: 60,
     rh: 're G4s:1 C5s:2 E5s:4 G4s C5s E5s re G4s C5s E5s G4s C5s E5s | re A4s:1 D5s:2 F5s:4 A4s D5s F5s re A4s D5s F5s A4s D5s F5s | re G4s:1 D5s:3 F5s:5 G4s D5s F5s re G4s D5s F5s G4s D5s F5s | re G4s:1 C5s:2 E5s:4 G4s C5s E5s re G4s C5s E5s G4s C5s E5s | G4+C5+E5w:135',
     lh: 'C4s:3 E4s:1 rq. C4s E4s rq. | C4s:3 D4s:2 rq. C4s D4s rq. | B3s:4 D4s:2 rq. B3s D4s rq. | C4s:3 E4s:1 rq. C4s E4s rq. | C3+C4w:51',
+    pedal: 'w',
     chords: 'C | Dm7 | G7 | C | C',
     sections: [
       [1, 2],
       [3, 5],
     ],
+    tune: null,
+    sound: 'An even ripple, each measure one chord slowly opening.',
     note: 'One chord per measure, opened out into a ripple. Think of each measure as a single hand shape.',
   },
   {
@@ -345,10 +388,14 @@ export const PIECES: Piece[] = [
     pickup: 0.5,
     rh: 'E5s:5 D#5s:4 | E5s:5 D#5s:4 E5s:5 B4s:2 D5s:4 C5s:3 | A4e:1 rs C4s:1 E4s:2 A4s:4 | B4e:5 rs E4s:1 G#4s:3 B4s:4 | C5e:5 rs E4s:1 E5s:5 D#5s:4 | E5s:5 D#5s:4 E5s:5 B4s:2 D5s:4 C5s:3 | A4e:1 rs C4s:1 E4s:2 A4s:4 | B4e:5 rs E4s:1 C5s:4 B4s:3 | A4q:2',
     lh: 're | rq. | A2s:5 E3s:2 A3s:1 rs re | E2s:5 E3s:1 G#3s:2 rs re | A2s:5 E3s:2 A3s:1 rs re | rq. | A2s:5 E3s:2 A3s:1 rs re | E2s:5 E3s:1 G#3s:2 rs re | A2s:5 E3s:2 A3e:1',
+    // Down where the hands spread a chord, and up where the tune turns on two neighbouring keys.
+    pedal: 're | rq. | q. | q. | q re | rq. | q. | q re | q',
     sections: [
       [1, 5],
       [6, 9],
     ],
+    tune: null,
+    sound: 'Light and a little restless, passed from hand to hand as one voice.',
     note: 'The famous opening. The two hands pass the line between them, so it should sound like one voice.',
   },
   {
@@ -362,11 +409,13 @@ export const PIECES: Piece[] = [
     rh: 'rh. | rh. | rh. | rh. | rq F#5q:3 A5q:5 | G5q:4 F#5q:3 C#5q:2 | B4q:1 C#5q:2 D5q:3 | A4h.:1 | F#4h.:1~ | F#4h.~ | F#4h.~ | F#4h.',
     lh: 'G2q:5 B3+D4+F#4h:421 | D2q:5 A3+C#4+F#4h:421 | G2q B3+D4+F#4h | D2q A3+C#4+F#4h | G2q B3+D4+F#4h | D2q A3+C#4+F#4h | G2q B3+D4+F#4h | D2q A3+C#4+F#4h | G2q:5 B3+D4h:42 | D2q:5 A3+C#4h:42 | G2q B3+D4h | D2q A3+C#4h',
     chords: 'Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7 | Gmaj7 | Dmaj7',
+    pedal: 'w',
     sections: [
       [1, 4],
       [5, 8],
       [9, 12],
     ],
+    sound: 'Slow, quiet and unhurried, with space around every note.',
     note: 'Slow, quiet and unhurried. The left hand leaps from a low note to a chord, so learn that leap until you can do it without looking. In the last four measures the right hand holds the F sharp that tops each chord.',
   },
 ];

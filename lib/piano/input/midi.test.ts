@@ -221,6 +221,87 @@ describe('MIDI packets that carry more than one message', () => {
   });
 });
 
+describe('keyboards of every kind', () => {
+  let heard: NoteInput[] = [];
+  let off: () => void = () => undefined;
+  const from = (port: string, ...bytes: number[]) => midi.handleBytes(new Uint8Array(bytes), performance.now(), port);
+  const downs = () => heard.filter((e) => e.type === 'on').map((e) => e.midi);
+  beforeEach(() => {
+    heard = [];
+    off = noteBus.subscribe((e) => heard.push(e));
+  });
+  afterEach(() => {
+    off();
+    midi.disconnect();
+  });
+
+  it('leaves out what a keyboard plays by itself: its drums, and its accompaniment once the keys are known', () => {
+    from('arranger', 0x99, 38, 100);
+    expect(downs()).toEqual([]);
+    from('arranger', 0x90, 60, 80);
+    // A bass on channel 11, a chord on 13, and the end of the style, which lets go of its own notes and not of the learner's.
+    from('arranger', 0x9a, 36, 90);
+    from('arranger', 0x9c, 64, 90);
+    from('arranger', 0xbc, 123, 0);
+    expect(downs()).toEqual([60]);
+    expect(heard).toHaveLength(1);
+    // The left side of a split keyboard comes on a lower channel of its own.
+    from('arranger', 0x92, 43, 80);
+    expect(downs()).toEqual([60, 43]);
+  });
+
+  it('hears every key of a keyboard that gives each a channel of its own, and its pedal', () => {
+    const keys = Array.from({ length: 24 }, (_, i) => 48 + i);
+    keys.forEach((key, i) => {
+      const c = 1 + ((i + 6) % 15);
+      from('own channels', 0xe0 | c, 0, 64, 0xb0 | c, 74, 64, 0xd0 | c, 0, 0x90 | c, key, 60 + i);
+      from('own channels', 0x80 | c, key, 0);
+    });
+    expect(downs()).toEqual(keys);
+    expect(heard.filter((e) => e.type === 'off')).toHaveLength(keys.length);
+    midi.pedalSeen = false;
+    from('own channels', 0xb0, 64, 127);
+    expect(midi.pedalSeen).toBe(true);
+    from('own channels', 0xb0, 64, 0);
+  });
+
+  it('hears a piano that was set to one of the upper channels', () => {
+    from('stage', 0x9b, 60, 80);
+    from('stage', 0x8b, 60, 0);
+    expect(heard.map((e) => e.type)).toEqual(['on', 'off']);
+  });
+
+  it('does not take its own notes for the learner’s when they are handed back', () => {
+    midi.send([0x90, 64, 80]);
+    from('thru', 0x90, 64, 80);
+    from('thru', 0x80, 64, 0);
+    expect(heard).toEqual([]);
+    // The learner's own key is heard, the same one too: no hand strikes at exactly that strength.
+    from('thru', 0x90, 64, 74);
+    from('thru', 0x90, 67, 80);
+    expect(downs()).toEqual([64, 67]);
+  });
+
+  it('notices a keyboard that does not feel how firmly it is played, and when its touch is switched on', () => {
+    const play = (keys: number[], strength: number) => keys.forEach((key) => from('small', 0x90, key, strength, 0x80, key, 0));
+    play([60, 62, 64, 65, 67, 65, 64], 100);
+    expect(midi.touchless).toBe(false);
+    play([60, 62, 64, 65, 67, 65, 64, 62], 101);
+    expect(midi.touchless).toBe(true);
+    play([60], 93);
+    expect(midi.touchless).toBe(false);
+  });
+
+  it('knows whether there is a pedal', () => {
+    midi.pedalSeen = false;
+    from('small', 0xb0, 67, 127);
+    expect(midi.pedalSeen).toBe(false);
+    from('small', 0xb0, 64, 127);
+    expect(midi.pedalSeen).toBe(true);
+    from('small', 0xb0, 64, 0);
+  });
+});
+
 describe('how firmly the learner plays', () => {
   it('is learned from their own keys, and leaves the keys that work as buttons out of it', () => {
     const before = midi.typicalTouch;
@@ -238,6 +319,14 @@ describe('how firmly the learner plays', () => {
       midi.handleBytes(new Uint8Array([0x80, 108, 0]), performance.now(), 'test');
     }
     expect(midi.typicalTouch).toBe(firm);
+    // Nor does the top key of a smaller keyboard, once it is known.
+    midi.buttons = [36, 96];
+    for (let i = 0; i < 20; i++) {
+      midi.handleBytes(new Uint8Array([0x90, 96, 127]), performance.now(), 'test');
+      midi.handleBytes(new Uint8Array([0x80, 96, 0]), performance.now(), 'test');
+    }
+    expect(midi.typicalTouch).toBe(firm);
+    midi.buttons = [21, 108];
     // Softer playing brings it down, gradually.
     for (let i = 0; i < 60; i++) {
       midi.handleBytes(new Uint8Array([0x90, 62, 50]), performance.now(), 'test');

@@ -8,7 +8,7 @@
 
 import type { Hand, TimeSig } from '../music/theory';
 import { measureBeats, pulseBeats } from '../music/theory';
-import type { Score } from '../music/score';
+import type { NoteEvent, Score } from '../music/score';
 import { piano } from './engine';
 import { instrument } from './instrument';
 
@@ -97,65 +97,92 @@ export class Transport {
   }
 }
 
+/** One click of the beat. */
+export interface Pulse {
+  /** Beats from the start of the music, below zero in the count in. */
+  beat: number;
+  /** Its number in the measure, counted aloud from one. */
+  number: number;
+  accent: boolean;
+}
+
 /**
- * For a score, the beat at which the measure holding a given beat begins.
- * Before the first full measure, bars are counted back from the pickup, so a
- * count in lines up with the music it leads into.
+ * The beats of a score from `fromBeat` on, measure by measure, each in its own
+ * meter. A measure cut short is counted as the part of a whole one that it is:
+ * a pickup is the end of a measure, and where one short measure follows
+ * another, as at a repeat that begins with a pickup, the second goes on
+ * counting where the first left off. Before the music, whole measures of its
+ * first meter are counted, back from the pickup.
  */
-export function measureStartFor(score: Score): (beat: number) => number {
-  const mLen = measureBeats(score.time);
-  return (beat: number): number => {
-    if (beat < score.pickup - 1e-9 || beat < 0) {
-      const first = score.pickup > 0 ? score.pickup - mLen : 0;
-      return first + Math.floor((beat - first) / mLen + 1e-9) * mLen;
+export function pulsesOf(score: Score, fromBeat: number, toBeat: number = score.totalBeats): Pulse[] {
+  const out: Pulse[] = [];
+  /** The pulses of one measure that starts at `start`, is `length` long and begins `into` beats into a whole one. */
+  const measure = (time: TimeSig, start: number, length: number, into: number) => {
+    const pulse = pulseBeats(time);
+    for (let k = Math.ceil(into / pulse - 1e-6); k * pulse < into + length - 1e-6; k++) {
+      const beat = start + k * pulse - into;
+      if (beat >= fromBeat - 1e-6 && beat < toBeat - 1e-6) out.push({ beat, number: k + 1, accent: k === 0 });
     }
-    let start = 0;
-    for (let i = 0; i < score.measureStarts.length; i++) {
-      if (score.measureStarts[i] <= beat + 1e-9) start = score.measureStarts[i];
-    }
-    return start;
   };
+  const first = measureBeats(score.time);
+  const lead = score.pickup > 0 ? first - score.pickup : 0;
+  if (fromBeat < 0) {
+    if (lead > 0) measure(score.time, -lead, lead, 0);
+    for (let end = -lead; end > fromBeat + 1e-6; end -= first) measure(score.time, end - first, first, 0);
+  }
+  let into = 0;
+  let before = { short: false, end: 0 };
+  score.measureStarts.forEach((start, i) => {
+    const { time } = score.signs[i];
+    const full = measureBeats(time);
+    const length = score.measureLengths[i];
+    if (i === 0) into = lead;
+    else into = before.short && length < full - 1e-6 && before.end + length <= full + 1e-6 ? before.end : 0;
+    measure(time, start, length, into);
+    before = { short: into + length < full - 1e-6, end: into + length };
+  });
+  return out.sort((a, b) => a.beat - b.beat);
 }
 
 /** Metronome clicks covering [fromBeat, toBeat), aligned to measures. */
-export function clickEvents(
-  time: TimeSig,
-  fromBeat: number,
-  toBeat: number,
-  measureStart: (beat: number) => number,
-  onPulse?: (beat: number, accent: boolean, when: number) => void,
-  audible = true,
-): TimedEvent[] {
-  const out: TimedEvent[] = [];
-  const pulse = pulseBeats(time);
-  const mLen = measureBeats(time);
-  // Walk pulse by pulse from the measure that contains fromBeat.
-  let b = measureStart(fromBeat);
-  while (b < toBeat - 1e-6) {
-    if (b >= fromBeat - 1e-6) {
-      const inMeasure = (((b - measureStart(b)) % mLen) + mLen) % mLen;
-      const accent = inMeasure < 1e-6;
-      const beat = b;
-      out.push({
-        beat,
-        run: (when) => {
-          if (audible) piano.click(when, accent);
-          onPulse?.(beat, accent, when);
-        },
-      });
-    }
-    b += pulse;
-  }
-  return out;
+export function clickEvents(score: Score, fromBeat: number, toBeat: number, onPulse?: (pulse: Pulse, when: number) => void, audible = true): TimedEvent[] {
+  return pulsesOf(score, fromBeat, toBeat).map((p) => ({
+    beat: p.beat,
+    run: (when) => {
+      if (audible) piano.click(when, p.accent);
+      onPulse?.(p, when);
+    },
+  }));
 }
 
 export interface PlaybackOptions {
   hands?: Hand[];
+  /** Only these of the hands' notes. */
+  only?: (note: NoteEvent) => boolean;
   velocity?: number;
   /** Called on the audio thread schedule, slightly ahead of the sound. */
   onNote?: (noteId: string, when: number, midi: number, seconds: number) => void;
   /** Make the melody hand slightly louder than the accompaniment. */
   voicing?: boolean;
+  /** A strength of its own for each note, 0 to 1, in place of the two above. */
+  strength?: (note: NoteEvent) => number;
+  /** The beat a note sounds until, as under the pedal, where that is not simply its written end. */
+  until?: (note: NoteEvent) => number;
+}
+
+/**
+ * The notes to strike. Where two lines or two hands are written on one key at
+ * one moment there is one key to press, and it is held for the longer of them.
+ */
+export function strikes(notes: NoteEvent[]): NoteEvent[] {
+  const byKey = new Map<string, NoteEvent>();
+  for (const n of notes) {
+    if (n.tied) continue;
+    const at = `${n.midi} ${Math.round(n.start * 960)}`;
+    const other = byKey.get(at);
+    if (!other || n.dur > other.dur + 1e-6) byKey.set(at, n);
+  }
+  return notes.filter((n) => byKey.get(`${n.midi} ${Math.round(n.start * 960)}`) === n);
 }
 
 /** Note events for a score, to be given to a Transport. */
@@ -163,16 +190,16 @@ export function scoreEvents(score: Score, secondsPerBeat: number, opts: Playback
   const hands = opts.hands ?? score.hands;
   const base = opts.velocity ?? 0.68;
   const both = hands.length > 1 && opts.voicing !== false;
-  return score.notes
-    .filter((n) => !n.tied && hands.includes(n.hand))
+  return strikes(score.notes.filter((n) => hands.includes(n.hand) && (opts.only === undefined || opts.only(n))))
     .map((n) => ({
       beat: n.start,
       run: (when: number) => {
-        // Hold notes for almost their full length, like a legato touch.
-        const seconds = Math.max(0.08, n.dur * secondsPerBeat * 0.96);
-        const v = both ? (n.hand === 'R' ? base + 0.06 : base - 0.12) : base;
+        // Hold notes for almost their full length, like a legato touch. Under the pedal they ring right up to its change.
+        const until = opts.until ? opts.until(n) - n.start : n.dur;
+        const seconds = Math.max(0.08, until > n.dur + 1e-3 ? until * secondsPerBeat - 0.02 : until * secondsPerBeat * 0.96);
+        const v = opts.strength ? opts.strength(n) : both ? (n.hand === 'R' ? base + 0.06 : base - 0.12) : base;
         instrument.play(n.midi, seconds, v, when);
-        opts.onNote?.(n.id, when, n.midi, seconds);
+        opts.onNote?.(n.id, when, n.midi, Math.max(0.08, n.dur * secondsPerBeat * 0.96));
       },
     }));
 }

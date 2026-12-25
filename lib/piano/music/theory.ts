@@ -72,6 +72,13 @@ export function midiName(m: number, preferFlats = false): string {
   return pitchName(midiToPitch(m, preferFlats));
 }
 
+const COUNTED = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
+
+/** Which one of its name a white key is, counted from the left end of a piano: "the third C from the left". */
+export function countedFromLeft(midi: number, lowKey: number): string {
+  return `the ${COUNTED[Math.max(0, Math.floor((midi - lowKey) / 12))]} ${midiLabel(midi)} from the left`;
+}
+
 export function midiLabel(m: number, preferFlats = false, withOctave = false): string {
   return pitchLabel(midiToPitch(m, preferFlats), withOctave);
 }
@@ -177,6 +184,10 @@ function buildKeys(): Record<string, KeyInfo> {
 }
 
 export const KEYS: Record<string, KeyInfo> = buildKeys();
+
+export function keyIsKnown(id: string): boolean {
+  return Object.prototype.hasOwnProperty.call(KEYS, id);
+}
 
 export function keyInfo(id: string): KeyInfo {
   const k = KEYS[id];
@@ -415,13 +426,13 @@ export function triadFingering(hand: Hand, inversion: number): number[] {
 // Rhythm
 // ---------------------------------------------------------------------------
 
-export type DurSym = 'w' | 'h' | 'q' | 'e' | 's';
+export type DurSym = 'w' | 'h' | 'q' | 'e' | 's' | 'z';
 
 /** Length in quarter note beats. */
-export const DUR_BEATS: Record<DurSym, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
+export const DUR_BEATS: Record<DurSym, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25, z: 0.125 };
 
 export const DUR_NAMES: Record<DurSym, string> = {
-  w: 'whole note', h: 'half note', q: 'quarter note', e: 'eighth note', s: 'sixteenth note',
+  w: 'whole note', h: 'half note', q: 'quarter note', e: 'eighth note', s: 'sixteenth note', z: 'thirty second note',
 };
 
 export type TimeSig = [number, number];

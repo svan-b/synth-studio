@@ -9,6 +9,7 @@ import { piano } from '../audio/engine';
 import { activeFlow, waitingGate, type FlowSession } from '../engine/flow';
 import { listener } from '../input/listen';
 import { midi } from '../input/midi';
+import type { NoteEvent } from '../music/score';
 
 export interface RobotOptions {
   /** Play a wrong key before every Nth step. 0 for none. */
@@ -19,8 +20,8 @@ export interface RobotOptions {
   offsetMs?: number;
   /** Skip every Nth note in tempo mode. 0 for none. */
   missEvery?: number;
-  /** Key velocity, 1 to 127. */
-  velocity?: number;
+  /** Key velocity, 1 to 127. A function gives each note its own. */
+  velocity?: number | ((note: NoteEvent) => number);
   /** Let every key go after this many milliseconds, however long its note. For playing that cuts long notes short. */
   staccatoMs?: number;
 }
@@ -60,17 +61,17 @@ export async function playCurrent(opts: RobotOptions = {}): Promise<string> {
   const found = await waitFor(running, 6000);
   const session: FlowSession | null = activeFlow.current;
   if (!found || !session) return 'no session';
-  const velocity = opts.velocity ?? 80;
+  const velocity = (n: NoteEvent): number => (typeof opts.velocity === 'function' ? opts.velocity(n) : (opts.velocity ?? 80));
 
   if (session.mode === 'wait') {
     const gap = opts.gapMs ?? 110;
     for (let i = 0; i < session.steps.length; i++) {
       if (session.phase !== 'playing') break;
       if (opts.wrongEvery && (i + 1) % opts.wrongEvery === 0) {
-        key(session.steps[i].notes[0].midi + 1, velocity);
+        key(session.steps[i].notes[0].midi + 1, velocity(session.steps[i].notes[0]));
         await new Promise((r) => setTimeout(r, gap));
       }
-      for (const n of session.steps[i].notes) key(n.midi, velocity, opts.staccatoMs ?? Math.max(70, gap * 0.8));
+      for (const n of session.steps[i].notes) key(n.midi, velocity(n), opts.staccatoMs ?? Math.max(70, gap * 0.8));
       await new Promise((r) => setTimeout(r, gap));
     }
   } else {
@@ -82,7 +83,7 @@ export async function playCurrent(opts: RobotOptions = {}): Promise<string> {
       const at = session.targetTime(n) + delay;
       // Like a careful player, hold each note for most of its written length.
       const hold = opts.staccatoMs ?? Math.max(70, n.dur * (60 / session.options.bpm) * 850);
-      setTimeout(() => key(n.midi, velocity, hold), Math.max(0, (at - piano.now()) * 1000));
+      setTimeout(() => key(n.midi, velocity(n), hold), Math.max(0, (at - piano.now()) * 1000));
     });
   }
   await waitFor(() => session.phase === 'done' || session.phase === 'stopped', 120000);
@@ -204,8 +205,11 @@ export async function playCurrentAloud(opts: SoundOptions = {}): Promise<string>
     });
     for (let i = 0; i < session.steps.length; i++) {
       if (session.phase !== 'playing') break;
-      for (const n of session.steps[i].notes) void sound(mix, n.midi, piano.now() + 0.03, 0.4, level);
-      await waitFor(() => reached > i || session.phase !== 'playing', 2500);
+      // Like a person, it plays again what was not taken.
+      for (let go = 0; go < 3 && reached <= i && session.phase === 'playing'; go++) {
+        for (const n of session.steps[i].notes) void sound(mix, n.midi, piano.now() + 0.03, 0.4, level);
+        await waitFor(() => reached > i || session.phase !== 'playing', 1500);
+      }
       await new Promise((r) => setTimeout(r, gap));
     }
     off();

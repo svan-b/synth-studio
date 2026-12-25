@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FlowSession, notAttempted, troubleSpots, type FlowEvent, type FlowResult } from './flow';
 import { emitNoteOff, emitNoteOn, recentNotes } from '../input/bus';
+import { input } from '../input/hub';
 import { parseScore, sliceScore } from '../music/score';
 import { piano } from '../audio/engine';
 
@@ -74,6 +75,56 @@ describe('flow, wait mode', () => {
     press(60);
     expect(b.phase).toBe('playing');
     b.stop();
+  });
+
+  it('believes a learner whose octave the microphone cannot hear, when they play the rest of it again', () => {
+    const score = parseScore({ rh: 'C4+G4+C5h D4h' });
+    const s = new FlowSession(score, { mode: 'wait', hands: ['R'], hintDelayMs: Infinity });
+    const { events, result } = run(s);
+    const step = () => events.filter((e) => e.type === 'step').length - 1;
+    const both = () => {
+      press(60, 'mic');
+      press(67, 'mic');
+    };
+    both();
+    vi.advanceTimersByTime(600);
+    expect(step()).toBe(0);
+    // Only one of the two again is not the chord again.
+    press(60, 'mic');
+    vi.advanceTimersByTime(600);
+    expect(step()).toBe(0);
+    both();
+    vi.advanceTimersByTime(200);
+    expect(step()).toBe(1);
+    expect(events.filter((e) => e.type === 'note').length).toBe(3);
+    press(62, 'mic');
+    vi.advanceTimersByTime(200);
+    expect(result()!.clean).toBe(true);
+  });
+
+  it('does not do so for a cable, which hears every key', () => {
+    const score = parseScore({ rh: 'C4+G4+C5h D4h' });
+    const s = new FlowSession(score, { mode: 'wait', hands: ['R'], hintDelayMs: Infinity });
+    const { events } = run(s);
+    for (let i = 0; i < 3; i++) {
+      press(60);
+      press(67);
+      vi.advanceTimersByTime(600);
+    }
+    expect(events.filter((e) => e.type === 'step').length).toBe(1);
+    s.stop();
+  });
+
+  it('does not wait for a key that a microphone cannot hear', () => {
+    const mode = vi.spyOn(input, 'mode', 'get').mockReturnValue('listen');
+    const score = parseScore({ rh: 'C4q D4q E4h', lh: 'C1q D2q E2h' });
+    const s = new FlowSession(score, { mode: 'wait', hands: ['R', 'L'], hintDelayMs: Infinity });
+    run(s);
+    expect(s.steps[0].notes.map((n) => n.midi)).toEqual([60]);
+    expect(s.steps[1].notes.map((n) => n.midi).sort()).toEqual([38, 62]);
+    mode.mockRestore();
+    const cable = new FlowSession(score, { mode: 'wait', hands: ['R', 'L'], hintDelayMs: Infinity });
+    expect(cable.steps[0].notes.length).toBe(2);
   });
 
   it('counts wrong notes, marks rescued notes, and shows a hint after two misses', () => {
@@ -461,6 +512,42 @@ describe('flow, wait mode', () => {
     expect(take.notes[3][2]).toBeCloseTo(2, 1);
   });
 
+  it('asks only for the notes that are the learner\'s, and keeps what the app played beside them', () => {
+    const score = parseScore({ rh: 'E4q G4q C5h', lh: 'C3h G3h', tempo: 120 });
+    const bass = new Set(score.notes.filter((n) => n.hand === 'L').map((n) => n.id));
+    const s = new FlowSession(score, { mode: 'wait', hands: ['R', 'L'], hintDelayMs: Infinity, only: bass, accompany: true });
+    const { result } = run(s);
+    expect(s.steps).toHaveLength(2);
+    // The app waits for the learner before its first note.
+    vi.advanceTimersByTime(2000);
+    press(48);
+    vi.advanceTimersByTime(1500);
+    release(48);
+    expect(result()).toBeNull();
+    press(55);
+    vi.advanceTimersByTime(3000);
+    const r = result()!;
+    expect(r.clean).toBe(true);
+    expect(r.totalNotes).toBe(2);
+    expect(r.take!.notes.map((n) => n[0])).toEqual([48, 55]);
+    expect(r.take!.with!.map((n) => n[0]).sort()).toEqual([64, 67, 72]);
+  });
+
+  it('gives a note the learner played for the app back to the music, not to the slips', () => {
+    // The tune is the app's here. A learner who plays along with it has done nothing wrong with their own part.
+    const score = parseScore({ rh: 'E4q G4q C5h', lh: 'C3h G3h', tempo: 120 });
+    const bass = new Set(score.notes.filter((n) => n.hand === 'L').map((n) => n.id));
+    const s = new FlowSession(score, { mode: 'wait', hands: ['R', 'L'], hintDelayMs: Infinity, only: bass, accompany: true });
+    const { result } = run(s);
+    press(48);
+    press(64);
+    vi.advanceTimersByTime(1500);
+    press(55);
+    vi.advanceTimersByTime(3000);
+    expect(result()!.missedNotes).toBe(0);
+    expect(result()!.totalNotes).toBe(2);
+  });
+
   it('keeps no take of playing heard through the microphone', () => {
     const score = parseScore({ rh: 'E4h D4h' });
     const s = new FlowSession(score, { mode: 'wait', hands: ['R'], hintDelayMs: Infinity });
@@ -554,6 +641,27 @@ describe('flow, tempo mode', () => {
     expect(Math.max(...errs) - Math.min(...errs)).toBeLessThan(8);
     expect(Math.abs(r.biasMs)).toBeLessThan(8);
     delay.mockRestore();
+  });
+
+  it('tells the microphone which notes were due when a strike was made, and no others', () => {
+    let due: ((time: number) => ReadonlySet<number> | null) | null = null;
+    const told = vi.spyOn(input, 'expectAt').mockImplementation((f) => (due = f));
+    vi.spyOn(piano, 'outputLatency').mockReturnValue(0.02);
+    // Triplets, 167 thousandths of a second apart.
+    const score = parseScore({ rh: 'C4et E4et G4et C5q rh', tempo: 120 });
+    const s = new FlowSession(score, { mode: 'tempo', hands: ['R'], bpm: 120 });
+    const t0 = performance.now() / 1000;
+    run(s);
+    const at = (beat: number, off = 0) => Array.from(due!(t0 + 0.25 + (beat + 4) * 0.5 + 0.02 + 0.07 + off) ?? []).sort();
+    expect(at(1 / 3)).toEqual([64]);
+    expect(at(2 / 3)).toEqual([67]);
+    // Half way between two of them it can be either.
+    expect(at(0.5)).toEqual([64, 67]);
+    // Long after the last note nothing is due.
+    expect(due!(t0 + 0.25 + 6.5 * 0.5)).toEqual(new Set());
+    s.stop();
+    told.mockRestore();
+    vi.restoreAllMocks();
   });
 
   it('stops a run that the learner begins to play during the count in', () => {

@@ -10,7 +10,7 @@ export const STAGE3: Lesson[] = [
     id: 'eighth-notes',
     stage: 3,
     title: 'Eighth notes',
-    summary: 'Two notes to a beat, and how to count them.',
+    summary: 'Two notes to a beat',
     minutes: 9,
     steps: [
       {
@@ -58,7 +58,7 @@ export const STAGE3: Lesson[] = [
     id: 'dotted-rhythm',
     stage: 3,
     title: 'The dotted quarter',
-    summary: 'A long note leaning into a short one.',
+    summary: 'A long note leaning into a short one',
     minutes: 9,
     pieces: ['largo'],
     steps: [
@@ -95,14 +95,14 @@ export const STAGE3: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to the first phrase.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'] },
       { kind: 'play', text: 'Right hand, first phrase.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'With the beat. Hold each long note for its whole length.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], mode: 'tempo', tempoPct: 90, hold: true },
+      { kind: 'play', text: 'With the beat. Hold each long note for its whole length.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], mode: 'tempo', tempoPct: 90, hold: true, players: true },
     ],
   },
   {
     id: 'how-to-practise',
     stage: 3,
     title: 'How to practise',
-    summary: 'What good practice looks like, shown on the whole Ode to Joy.',
+    summary: 'What works, shown on the Ode to Joy',
     minutes: 12,
     pieces: ['ode-to-joy'],
     steps: [
@@ -137,7 +137,7 @@ export const STAGE3: Lesson[] = [
         title: 'Twice in a row',
         text: 'You were just asked to get that right twice. Once can be luck. Twice in a row starts to be knowledge.\n\nNow the first phrase with both hands, then the coach takes over.',
       },
-      { kind: 'play', text: 'Both hands, first phrase.', music: { piece: 'ode-to-joy', from: 1, to: 4 }, hints: 'delay' },
+      { kind: 'play', text: 'Both hands, first phrase.', music: { piece: 'ode-to-joy', from: 1, to: 4 }, hints: 'delay', players: true },
       {
         kind: 'quiz',
         question: 'You keep stumbling at the same measure. What is the best thing to do?',
@@ -156,8 +156,8 @@ export const STAGE3: Lesson[] = [
     id: 'touch',
     stage: 3,
     title: 'Touch',
-    summary: 'Smooth and detached, soft and loud.',
-    minutes: 9,
+    summary: 'Smooth, detached, soft and loud',
+    minutes: 11,
     steps: [
       {
         kind: 'say',
@@ -196,14 +196,33 @@ export const STAGE3: Lesson[] = [
         title: 'Shape a phrase',
         text: 'Real music is rarely one loudness. A phrase usually grows a little toward its middle and relaxes at its end, the way a spoken sentence does.\n\nTry it on the melody by Dvořák.',
       },
-      { kind: 'play', text: 'Make it sing. Grow into the long notes and let the end of the phrase settle.', music: { piece: 'largo', from: 1, to: 4 }, hands: ['R'], hints: 'never' },
+      {
+        kind: 'play',
+        text: 'Make it sing. Begin softly, grow toward the middle, and let the end of the phrase settle.',
+        music: { piece: 'largo', from: 1, to: 4 },
+        hands: ['R'],
+        hints: 'never',
+        touch: 'shape',
+      },
+      {
+        kind: 'say',
+        title: 'Let the tune sit on top',
+        text: 'When both hands play, one of them usually has the tune. A listener should hear that hand first.\n\nLean the weight of your arm into the **right hand** and let the **left hand** barely press its keys, as if it were playing in the next room. It feels odd at first, so overdo it.',
+      },
+      {
+        kind: 'play',
+        text: 'You know these notes. Now make the right hand sing and keep the left hand light.',
+        music: { piece: 'ode-to-joy', from: 1, to: 4 },
+        hints: 'delay',
+        touch: 'balance',
+      },
     ],
   },
   {
     id: 'g-position',
     stage: 3,
     title: 'Moving to G',
-    summary: 'The same hand shape in a new place, and new notes to read.',
+    summary: 'The same hand shape, a new place',
     minutes: 10,
     pieces: ['open-road'],
     cards: ['read:T:69', 'read:T:71', 'read:T:72', 'read:T:74', 'read:B:62'],
@@ -236,14 +255,14 @@ export const STAGE3: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to **Open Road**.', music: { piece: 'open-road' } },
       { kind: 'play', text: 'The first half, both hands.', music: { piece: 'open-road', from: 1, to: 4 }, hints: 'delay' },
-      { kind: 'play', text: 'The second half.', music: { piece: 'open-road', from: 5, to: 8 }, hints: 'delay' },
+      { kind: 'play', text: 'The second half.', music: { piece: 'open-road', from: 5, to: 8 }, hints: 'delay', players: true },
     ],
   },
   {
     id: 'intervals',
     stage: 3,
     title: 'Intervals',
-    summary: 'Measuring the distance between notes, and playing two at once.',
+    summary: 'The distance between two notes',
     minutes: 11,
     pieces: ['jingle-bells'],
     steps: [
@@ -283,7 +302,7 @@ export const STAGE3: Lesson[] = [
       },
       { kind: 'listen', text: 'Listen to the first half.', music: { piece: 'jingle-bells', from: 1, to: 8 } },
       { kind: 'play', text: 'Right hand, measures one to four.', music: { piece: 'jingle-bells', from: 1, to: 4 }, hands: ['R'], hints: 'delay' },
-      { kind: 'play', text: 'Both hands, measures one to four.', music: { piece: 'jingle-bells', from: 1, to: 4 }, hints: 'delay' },
+      { kind: 'play', text: 'Both hands, measures one to four.', music: { piece: 'jingle-bells', from: 1, to: 4 }, hints: 'delay', players: true },
       {
         kind: 'quiz',
         question: 'What is the interval from C up to G?',

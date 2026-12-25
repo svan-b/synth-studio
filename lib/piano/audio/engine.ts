@@ -66,6 +66,7 @@ class PianoEngine {
   ctx: AnyAudioContext | null = null;
   private master: GainNode | null = null;
   private pianoBus: GainNode | null = null;
+  private comp: DynamicsCompressorNode | null = null;
   private clickBus: GainNode | null = null;
   private samples = new Map<number, Sample>();
   private voices: Voice[] = [];
@@ -73,6 +74,15 @@ class PianoEngine {
   private pedalDown = false;
   private pianoVolume = 0.9;
   private clickVolume = 0.6;
+
+  /** How far from concert pitch the app plays, in cents, so that it is in tune with the piano beside it. */
+  cents = 0;
+  /** The same as a factor for a frequency. */
+  bend = 1;
+  /** The app's own notes of the last moments, and when each began. A microphone hears them too. */
+  readonly sounded: Array<{ midi: number; at: number }> = [];
+  /** When it last clicked, each time. */
+  readonly clicked: number[] = [];
 
   readonly status = new Emitter<AudioStatus>();
   private current: AudioStatus = { state: 'idle', progress: 0, running: false };
@@ -91,10 +101,14 @@ class PianoEngine {
     return this.ctx ? this.ctx.currentTime : performance.now() / 1000;
   }
 
-  /** How long after scheduling a sound actually leaves the speaker. */
   /** Everything the app plays, just before the speakers. Development tools tap it. */
   get outlet(): AudioNode | null {
     return this.master;
+  }
+
+  /** Where other instruments join the piano, ahead of the limiter they share. */
+  get mix(): AudioNode | null {
+    return this.comp;
   }
 
   /**
@@ -120,26 +134,38 @@ class PianoEngine {
     this.deviceDelay = seconds !== null && Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds, 0.5) : null;
   }
 
-  /**
-   * Must be called from a user gesture (a tap). Creates and resumes the audio
-   * context, then starts loading samples.
-   */
-  async unlock(): Promise<void> {
+  /** Have the audio context made, whether or not it may sound yet. */
+  private open(): boolean {
     const Ctor = getContextCtor();
     if (!Ctor) {
       this.setStatus({ state: 'error' });
-      return;
+      return false;
     }
     if (!this.ctx) {
       this.ctx = new Ctor({ latencyHint: 'interactive' });
       this.buildGraph();
       this.ctx.onstatechange = () => this.setStatus({ running: this.isRunning() });
-    } else if (this.isRunning()) {
+    }
+    return true;
+  }
+
+  /** Fetch the samples before the first key is played, so that the first sound is already the piano. Nothing sounds until `unlock`. */
+  prepare(): Promise<void> {
+    return this.open() ? this.load() : Promise.resolve();
+  }
+
+  /**
+   * Must be called from a user gesture (a tap). Creates and resumes the audio
+   * context, then starts loading samples.
+   */
+  async unlock(): Promise<void> {
+    if (!this.open() || !this.ctx) return;
+    if (this.isRunning()) {
       // Already awake. Nothing to do but make sure the samples are on their way.
       void this.load();
       return;
     }
-    this.setSessionType('playback');
+    this.setSessionType(this.session);
     if (this.ctx.state !== 'running') {
       try {
         await this.ctx.resume();
@@ -179,6 +205,7 @@ class PianoEngine {
 
   /** iOS: choose whether audio should also record, and ignore the mute switch. */
   setSessionType(type: 'playback' | 'play-and-record'): void {
+    this.session = type;
     try {
       const nav = navigator as Navigator & { audioSession?: { type: string } };
       if (nav.audioSession) nav.audioSession.type = type;
@@ -186,6 +213,8 @@ class PianoEngine {
       /* not supported */
     }
   }
+
+  private session: 'playback' | 'play-and-record' = 'playback';
 
   private buildGraph(): void {
     const ctx = this.ctx!;
@@ -195,6 +224,7 @@ class PianoEngine {
     comp.ratio.value = 5;
     comp.attack.value = 0.004;
     comp.release.value = 0.22;
+    this.comp = comp;
     this.master = ctx.createGain();
     this.master.gain.value = 1;
     this.pianoBus = ctx.createGain();
@@ -205,6 +235,30 @@ class PianoEngine {
     comp.connect(this.master);
     this.clickBus.connect(this.master);
     this.master.connect(ctx.destination);
+  }
+
+  /** Play in tune with a piano that is this far from concert pitch. Notes already sounding are left as they are. */
+  tune(cents: number): void {
+    this.cents = cents;
+    this.bend = Math.pow(2, cents / 1200);
+  }
+
+  /** The same sound from both speakers. A microphone beside them can then be told exactly what they play. */
+  setMono(on: boolean): void {
+    if (!this.master) return;
+    this.master.channelCount = on ? 1 : 2;
+    this.master.channelCountMode = on ? 'explicit' : 'max';
+  }
+
+  /** Play everything softer by this many decibels, 0 or less, as when the app would drown the piano it plays along with. */
+  under(decibels: number): void {
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(Math.pow(10, Math.min(0, decibels) / 20), this.ctx.currentTime, 0.4);
+  }
+
+  /** Note down that the app plays this note from `at` on. */
+  mark(midi: number, at: number): void {
+    this.sounded.push({ midi, at });
+    if (this.sounded.length > 64) this.sounded.shift();
   }
 
   setPianoVolume(v: number): void {
@@ -274,10 +328,25 @@ class PianoEngine {
    * and defaults to now.
    */
   noteOn(midi: number, velocity = 0.7, when?: number): void {
+    this.strike(midi, velocity, when);
+  }
+
+  /** Put a key down, and get back the way to let that one sound go, however often the key is struck in between. */
+  press(midi: number, velocity = 0.7, when?: number): (when?: number) => void {
+    const voice = this.strike(midi, velocity, when);
+    return (at) => {
+      if (!voice || !this.ctx || voice.released) return;
+      if (this.pedalDown) voice.pedalHeld = true;
+      else this.releaseVoice(voice, Math.max(at ?? 0, this.ctx.currentTime));
+    };
+  }
+
+  private strike(midi: number, velocity: number, when?: number): Voice | null {
     const ctx = this.ctx;
-    if (!ctx || !this.pianoBus) return;
+    if (!ctx || !this.pianoBus) return null;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
     const v = clamp(velocity, 0.02, 1);
+    this.mark(midi, t);
 
     // Re-striking a key damps the previous strike of that key.
     for (const voice of this.voices) {
@@ -296,7 +365,7 @@ class PianoEngine {
     if (hit) {
       const src = ctx.createBufferSource();
       src.buffer = hit.sample.buffer;
-      src.playbackRate.value = Math.pow(2, (midi - hit.root) / 12);
+      src.playbackRate.value = Math.pow(2, (midi - hit.root) / 12) * this.bend;
       gain.gain.setValueAtTime(level, t);
       if (v < 0.55) {
         // Soft notes are mellower, so close a low pass filter as velocity drops.
@@ -316,7 +385,7 @@ class PianoEngine {
       // Simple fallback voice so the app is never silent.
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
-      osc.frequency.value = midiToFreq(midi);
+      osc.frequency.value = midiToFreq(midi) * this.bend;
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(level * 0.35, t + 0.008);
       gain.gain.setTargetAtTime(0.0001, t + 0.01, 0.9);
@@ -338,6 +407,7 @@ class PianoEngine {
         /* already gone */
       }
     };
+    return voice;
   }
 
   noteOff(midi: number, when?: number): void {
@@ -401,10 +471,13 @@ class PianoEngine {
     const ctx = this.ctx;
     if (!ctx || !this.clickBus) return;
     const t = Math.max(when ?? ctx.currentTime, ctx.currentTime);
+    this.clicked.push(t);
+    if (this.clicked.length > 16) this.clicked.shift();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(accent ? CLICK_HZ.accent : CLICK_HZ.beat, t);
+    // Between two keys of the piano it is played beside, wherever that piano stands.
+    osc.frequency.setValueAtTime((accent ? CLICK_HZ.accent : CLICK_HZ.beat) * this.bend, t);
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime((accent ? 0.75 : 0.5) * level, t + 0.002);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);

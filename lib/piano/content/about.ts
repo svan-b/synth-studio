@@ -14,7 +14,7 @@ export interface AboutSection {
 }
 
 /** The day the privacy policy was last changed. */
-export const PRIVACY_UPDATED = '25 November 2026';
+export const PRIVACY_UPDATED = '24 December 2026';
 
 export const PRIVACY_INTRO =
   'Keyward collects nothing about you. It has no accounts, no advertising, no analytics and no tracking, and the iPad app does not connect to the internet.';
@@ -23,17 +23,17 @@ export const PRIVACY: AboutSection[] = [
   {
     heading: 'What stays on your iPad',
     text:
-      'Your progress, your settings, and the recordings the app keeps of pieces you have learned are stored on your iPad, in the app’s own storage. A recording here is the keys you pressed and when, not sound.\n\nEach day you practise, the app also puts a dated copy of your progress in its folder in the Files app, keeping the last thirty, so you have backups you can see. If you back up your iPad with iCloud or a computer, those backups include this, as they do for any app.',
+      'Your progress, your settings, the recordings the app keeps of your playing, and the music you open from files of your own are stored on your iPad, in the app’s own storage. A recording here is the keys you pressed and when, not sound. A file is read on the iPad, and the app never sends it anywhere.\n\nEach day you practise, the app also puts a dated copy of your progress in its folder in the Files app, keeping the last thirty, so you have backups you can see. If you back up your iPad with iCloud or a computer, those backups include this, as they do for any app.',
   },
   {
     heading: 'The microphone',
     text:
-      'If you choose to have the app listen to your piano through the microphone, it uses the sound to work out which notes you play. The sound is worked on as it arrives, and it is never recorded, kept or sent anywhere. The iPad asks your permission first, and you can turn it off again in the iPad’s Settings.',
+      'If you choose to have the app listen to your piano through the microphone, it uses the sound to work out which notes you play. From then on it listens while the app is open, until you stop it in the app’s Settings or connect a piano another way. The sound is worked on as it arrives, and it is never recorded, kept or sent anywhere. What the app remembers is how your piano is tuned. The iPad asks your permission first, and you can take it back at any time in the iPad’s own Settings.',
   },
   {
     heading: 'Bluetooth and MIDI',
     text:
-      'Bluetooth is used only to connect to a piano that has Bluetooth MIDI. Over MIDI the app receives the keys and pedals you play, and sends notes to the piano when it plays you a demonstration. Nothing else passes between them.',
+      'Bluetooth is used only to connect to a piano that has Bluetooth MIDI. Over MIDI the app receives the keys and pedals you play, and sends notes to the piano when it plays for you or with you. Nothing else passes between them.',
   },
   {
     heading: 'When something leaves the app',
@@ -42,7 +42,7 @@ export const PRIVACY: AboutSection[] = [
   },
   {
     heading: 'Deleting your data',
-    text: 'Start over, in Settings, erases your progress. Deleting the app removes everything it stored, including its folder in the Files app.',
+    text: 'Start over, in Settings, erases your progress. Your settings stay, and so does music you opened yourself, which you can remove piece by piece. Deleting the app removes everything it stored, including its folder in the Files app.',
   },
   {
     heading: 'Children',

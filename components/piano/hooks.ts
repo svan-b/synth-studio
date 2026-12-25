@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { piano, type AudioStatus } from '@/lib/piano/audio/engine';
 import { instrument } from '@/lib/piano/audio/instrument';
-import { input, type InputMode, type RemoteAction } from '@/lib/piano/input/hub';
+import { jukebox } from '@/lib/piano/audio/jukebox';
+import { ownKeys } from '@/lib/piano/audio/keys';
+import { players } from '@/lib/piano/audio/players';
+import { setReach } from '@/lib/piano/content/catalog';
+import { endsOf } from '@/lib/piano/input/ends';
+import { FULL_PIANO, input, type InputMode, type RemoteAction } from '@/lib/piano/input/hub';
 import { listener, type ListenStatus } from '@/lib/piano/input/listen';
 import { midi, type MidiStatus } from '@/lib/piano/input/midi';
 import { usePiano } from '@/lib/piano/learn/store';
@@ -39,6 +44,33 @@ export function useSound(): SoundInfo | null {
   const [info, setInfo] = useState<SoundInfo | null>(null);
   useEffect(() => onSound(setInfo), []);
   return info;
+}
+
+/** The longest delay of the app's own sound, in seconds, at which the players can still seem to follow. */
+const FOLLOW_WITHIN = 0.13;
+
+/**
+ * Whether the strings and bass can play with the learner, where the app plays
+ * along at all. Following a learner without a beat needs sound without much
+ * delay, so over a Bluetooth speaker they only play where there is a beat to keep.
+ */
+export function playersCan(mode: 'listen' | 'wait' | 'tempo', along: boolean): boolean {
+  return along && (mode !== 'wait' || piano.outputLatency() < FOLLOW_WITHIN);
+}
+
+/**
+ * Whether the app may play while the learner does. Through a microphone it
+ * hears itself as well and takes that out again. Should it not manage to in
+ * some room, it can be told in Settings to keep quiet while it listens.
+ */
+export function playsAlong(): boolean {
+  return input.mode !== 'listen' || usePiano.getState().settings.alongByEar;
+}
+
+export function usePlaysAlong(): boolean {
+  const mode = useInputMode();
+  const byEar = usePiano((s) => s.settings.alongByEar);
+  return mode !== 'listen' || byEar;
 }
 
 /** How the learner is playing right now. */
@@ -133,9 +165,22 @@ export function useHints(): { top?: string; bottom?: string; onward?: string } {
   return {
     top: keys ? 'top key' : undefined,
     bottom: keys ? 'bottom key' : undefined,
-    // On a page with no music the right pedal goes on as well.
-    onward: keys && pedals ? 'top key or right pedal' : keys ? 'top key' : pedals ? 'right pedal' : undefined,
+    // On a page with no music the right pedal goes on as well. One way is enough to name on every page.
+    onward: keys ? 'top key' : pedals ? 'right pedal' : undefined,
   };
+}
+
+/** What the app is playing outside the practice room, by the name its button gave it, or null. It stops when the page that started it goes away. */
+export function useJukebox(): string | null {
+  const [now, setNow] = useState<string | null>(jukebox.now);
+  useEffect(() => {
+    const off = jukebox.changed.subscribe(setNow);
+    return () => {
+      off();
+      jukebox.stop();
+    };
+  }, []);
+  return now;
 }
 
 /** Keep the screen awake while practising. */
@@ -192,17 +237,76 @@ export function useTheme(): 'light' | 'dark' {
   return choice === 'auto' ? (systemDark ? 'dark' : 'light') : choice;
 }
 
+/** Hear the piano through the microphone, today and on the days to come. Call from a tap. */
+export async function startListening(): Promise<boolean> {
+  await piano.unlock();
+  const on = await listener.start();
+  if (on) usePiano.getState().setSettings({ byEar: true });
+  return on;
+}
+
+export function stopListening(): void {
+  listener.stop();
+  if (usePiano.getState().settings.byEar) usePiano.getState().setSettings({ byEar: false });
+}
+
+/**
+ * A learner whose piano is heard through the microphone is heard as soon as
+ * the app opens and may make a sound, and again when it comes back to the
+ * front or the microphone was taken away. A key that arrives over MIDI is the
+ * better ear, and takes over for good.
+ */
+export function useByEar(): void {
+  useEffect(
+    () =>
+      noteBus.subscribe((ev) => {
+        if (ev.source === 'midi' && ev.type === 'on' && listener.active) stopListening();
+      }),
+    [],
+  );
+  const byEar = usePiano((s) => s.settings.byEar === true && s.profile.onboarded);
+  useEffect(() => {
+    if (!byEar) return;
+    const look = (again: boolean) => {
+      const { state } = listener.getStatus();
+      const failed = state === 'denied' || (state === 'error' && !again);
+      if (document.visibilityState === 'visible' && piano.getStatus().running && !failed) void listener.revive();
+    };
+    const back = () => look(true);
+    look(true);
+    const timer = setInterval(() => look(false), 2000);
+    const offSound = piano.status.subscribe((s) => s.running && look(false));
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      clearInterval(timer);
+      offSound();
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [byEar]);
+}
+
 /** Push stored settings into the sound and input engines. */
 export function useApplySettings(): void {
   const settings = usePiano((s) => s.settings);
   useEffect(() => {
     piano.setPianoVolume(settings.pianoVolume);
     piano.setClickVolume(settings.clickVolume);
-    instrument.where = settings.demoChosen ? (settings.demoOnPiano ? 'piano' : 'ipad') : 'auto';
+    players.set(settings.players, settings.playersVolume);
+    // A keyboard with no sound of its own cannot play a demonstration either.
+    ownKeys.on = settings.keysOnIpad === true;
+    instrument.where = settings.keysOnIpad ? 'ipad' : settings.demoChosen ? (settings.demoOnPiano ? 'piano' : 'ipad') : 'auto';
     midi.rememberTouch(settings.touchLevel);
+    if (!listener.active) listener.known = settings.pianoTuning ?? null;
     input.remoteKeys = settings.remoteKeys;
     input.remotePedals = settings.remotePedals;
+    input.highKey = settings.highKey ?? FULL_PIANO.high;
+    input.lowKey = settings.lowKey ?? FULL_PIANO.low;
+    midi.buttons = [input.lowKey, input.highKey];
+    const { low, high } = endsOf(settings);
+    setReach(low, high);
   }, [settings]);
+
+  useEffect(() => input.ends.subscribe((ends) => usePiano.getState().setSettings(ends)), []);
 
   // How firmly the learner plays is kept from day to day, so the app's own playing matches from the first note.
   const setSettings = usePiano((s) => s.setSettings);
@@ -211,6 +315,9 @@ export function useApplySettings(): void {
       const now = midi.typicalTouch;
       const kept = usePiano.getState().settings.touchLevel ?? 0;
       if (now !== null && Math.abs(now - kept) > 0.03) setSettings({ touchLevel: Math.round(now * 100) / 100 });
+      // And so is how their piano is tuned, where it is heard through the microphone.
+      const tuning = listener.active ? listener.known : null;
+      if (tuning !== null && Math.abs(tuning - (usePiano.getState().settings.pianoTuning ?? Infinity)) > 3) setSettings({ pianoTuning: Math.round(tuning) });
     }, 20000);
     return () => clearInterval(t);
   }, [setSettings]);

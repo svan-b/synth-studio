@@ -8,6 +8,8 @@ import { newCard, review, type Outcome, type StoredCard } from './srs';
 import type { PieceState } from './coach';
 import { readBackup } from './backup';
 import type { Take } from '../engine/flow';
+import { MOST_OWN, setOwnPieces } from '../content/own';
+import type { Piece } from '../content/types';
 
 export type Experience = 'new' | 'some' | 'returning';
 export type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -33,17 +35,33 @@ export interface Settings {
   demoChosen?: boolean;
   /** How firmly the learner tends to play, 0 to 1, so that the app can play as loudly on their piano. */
   touchLevel?: number;
+  /** The keyboard has no sound of its own, so the iPad sounds its keys. */
+  keysOnIpad?: boolean;
   remoteKeys: boolean;
   remotePedals: boolean;
+  /** The two end keys of a piano with fewer than 88, as the learner pressed them. */
+  highKey?: number;
+  lowKey?: number;
   metronome: boolean;
   pianoVolume: number;
   clickVolume: number;
+  /** Strings and bass play with the learner, in music that has a part for them. */
+  players: boolean;
+  playersVolume: number;
   /** Extra input delay found by calibration, in milliseconds. */
   latencyMs: number;
   /** Show letter names under the notes while reading is new. */
   noteNames: boolean;
   /** Reconnect to MIDI on launch without asking again. Set once a piano has been connected by hand. */
   autoMidi: boolean;
+  /** The learner's piano is heard through the microphone, so the app listens as soon as it opens. */
+  byEar?: boolean;
+  /** The app plays along while it listens, and takes its own sound out of what it hears. */
+  alongByEar: boolean;
+  /** How far an acoustic piano is from concert pitch, in cents, as it was last heard. */
+  pianoTuning?: number;
+  /** How many keys the piano has that is heard, where it is a keyboard with fewer than 88. */
+  heardKeys?: number;
 }
 
 export interface LessonProgress {
@@ -102,7 +120,7 @@ export function carryOver(lessons: Record<string, LessonProgress>): Record<strin
 }
 
 export interface SessionPart {
-  kind: 'lesson' | 'piece' | 'drill';
+  kind: 'lesson' | 'piece' | 'drill' | 'choose';
   id: string;
   minutes: number;
   title: string;
@@ -135,6 +153,8 @@ interface State {
   days: Record<string, DayLog>;
   drills: Record<string, DrillState>;
   recordings: Record<string, PieceRecordings>;
+  /** Music the learner opened from files of their own, the newest first. */
+  own: Piece[];
   /** Day the daily session was last finished. */
   sessionDoneOn: string | null;
   /**
@@ -156,6 +176,11 @@ interface State {
   setPiece: (id: string, state: PieceState) => void;
   /** Keep a take of a learned piece. The first is kept for good, later ones replace each other. */
   keepRecording: (id: string, take: Take) => void;
+  /** Keep a piece the learner opened. False, with nothing changed, when there is no room for another. */
+  addOwn: (piece: Piece) => boolean;
+  renameOwn: (id: string, title: string) => void;
+  /** Take a piece of the learner's own away, with all that was kept about it. */
+  removeOwn: (id: string) => void;
   addCards: (ids: string[]) => void;
   /** Take review cards out again, where they have never been reviewed. */
   dropCards: (ids: string[]) => void;
@@ -181,9 +206,12 @@ const defaultSettings: Settings = {
   metronome: true,
   pianoVolume: 0.9,
   clickVolume: 0.6,
+  players: true,
+  playersVolume: 0.6,
   latencyMs: 0,
   noteNames: false,
   autoMidi: false,
+  alongByEar: true,
 };
 
 /**
@@ -250,6 +278,7 @@ export const usePiano = create<State>()(
       days: {},
       drills: {},
       recordings: {},
+      own: [],
       sessionDoneOn: null,
       session: null,
 
@@ -280,6 +309,32 @@ export const usePiano = create<State>()(
           const made: Recording = { on: dayKey(), take };
           const had = s.recordings[id];
           return { recordings: { ...s.recordings, [id]: had ? { first: had.first, latest: made } : { first: made } } };
+        }),
+      addOwn: (piece) => {
+        if (get().own.length >= MOST_OWN) return false;
+        set((s) => ({ own: [piece, ...s.own.filter((p) => p.id !== piece.id)] }));
+        return true;
+      },
+      renameOwn: (id, title) =>
+        set((s) => {
+          const name = title.trim();
+          return name ? { own: s.own.map((p) => (p.id === id ? { ...p, title: name } : p)) } : {};
+        }),
+      removeOwn: (id) =>
+        set((s) => {
+          const { [id]: _piece, ...pieces } = s.pieces;
+          const { [id]: _recording, ...recordings } = s.recordings;
+          const { [`piece:${id}`]: _card, ...cards } = s.cards;
+          const { song, ...profile } = s.profile;
+          return {
+            own: s.own.filter((p) => p.id !== id),
+            pieces,
+            recordings,
+            cards,
+            profile: song === id ? profile : s.profile,
+            // A session under way that has the piece in it is laid out again.
+            session: s.session?.blocks.some((b) => b.kind === 'piece' && b.id === id) ? null : s.session,
+          };
         }),
       addCards: (ids) =>
         set((s) => {
@@ -350,6 +405,7 @@ export const usePiano = create<State>()(
           days: s.days,
           drills: s.drills,
           recordings: s.recordings,
+          own: s.own,
           sessionDoneOn: s.sessionDoneOn,
           session: s.session,
         };
@@ -357,14 +413,28 @@ export const usePiano = create<State>()(
         const lessons = backup.course < COURSE ? carryOver(backup.lessons) : backup.lessons;
         set({
           profile: { ...defaultProfile, ...backup.profile },
-          // Settings that belong to this iPad and this piano stay as they are: the timing check, and how firmly the learner plays here.
-          settings: { ...defaultSettings, ...backup.settings, latencyMs: s.settings.latencyMs, touchLevel: s.settings.touchLevel, autoMidi: s.settings.autoMidi },
+          // Settings that belong to this iPad and this piano stay as they are: the timing check, how firmly the learner plays here,
+          // how the piano is heard, tuned and sounded, and its two end keys once they were found.
+          settings: {
+            ...defaultSettings,
+            ...backup.settings,
+            latencyMs: s.settings.latencyMs,
+            touchLevel: s.settings.touchLevel,
+            autoMidi: s.settings.autoMidi,
+            byEar: s.settings.byEar,
+            alongByEar: s.settings.alongByEar,
+            pianoTuning: s.settings.pianoTuning,
+            heardKeys: s.settings.heardKeys,
+            keysOnIpad: s.settings.keysOnIpad,
+            ...(s.settings.highKey || s.settings.lowKey ? { highKey: s.settings.highKey, lowKey: s.settings.lowKey } : {}),
+          },
           lessons,
           pieces: backup.pieces,
           cards: backup.cards,
           days: backup.days,
           drills: backup.drills,
           recordings: backup.recordings,
+          own: backup.own,
           sessionDoneOn: backup.sessionDoneOn,
           session: null,
         });
@@ -402,6 +472,11 @@ export const usePiano = create<State>()(
         if (version < COURSE) state.session = null;
         return state as State;
       },
+      // Settings added since the progress was last written start at their defaults, and are not left without a value.
+      merge: (kept, now) => {
+        const saved = (kept ?? {}) as Partial<State>;
+        return { ...now, ...saved, settings: { ...now.settings, ...(saved.settings ?? {}) } };
+      },
       storage: createJSONStorage(() => progressStorage),
       partialize: (s) => ({
         profile: s.profile,
@@ -412,12 +487,18 @@ export const usePiano = create<State>()(
         days: s.days,
         drills: s.drills,
         recordings: s.recordings,
+        own: s.own,
         sessionDoneOn: s.sessionDoneOn,
         session: s.session,
       }),
     },
   ),
 );
+
+// The catalog looks a piece up without knowing about the store, so it is told of the learner's own now and
+// whenever they change. This listens before any screen does, so no screen looks for a piece the catalog has not heard of.
+setOwnPieces(usePiano.getState().own);
+usePiano.subscribe((s) => setOwnPieces(s.own));
 
 /** Everything worth backing up, as text. */
 export function exportData(): string {
@@ -435,6 +516,7 @@ export function exportData(): string {
       days: s.days,
       drills: s.drills,
       recordings: s.recordings,
+      own: s.own,
       sessionDoneOn: s.sessionDoneOn,
     },
     null,

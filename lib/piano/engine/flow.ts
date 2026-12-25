@@ -11,9 +11,12 @@
  */
 
 import { piano } from '../audio/engine';
-import { Transport, clickEvents, measureStartFor, scoreEvents, type TimedEvent } from '../audio/transport';
+import { Partner, Touch, easyBeat, partnersNotes, partnersStrength, ringing } from '../audio/partner';
+import { Follower, playersEvents } from '../audio/players';
+import { Transport, clickEvents, scoreEvents, type TimedEvent } from '../audio/transport';
 import { noteBus, recentNotes, type NoteInput, type NoteSource } from '../input/bus';
-import { input, isRemoteKey } from '../input/hub';
+import { input } from '../input/hub';
+import { EAR } from '../input/listen';
 import { midi } from '../input/midi';
 import type { NoteEvent, Score, Step } from '../music/score';
 import { stepsFor } from '../music/score';
@@ -34,8 +37,22 @@ export interface FlowOptions {
   hintDelayMs?: number;
   /** Wait mode: wrong tries on one step before the key is shown. */
   hintAfterWrong?: number;
-  /** Tempo mode: the app plays the hands the learner is not playing. */
+  /** The notes the learner plays, by id, where that is not every note of their hands. */
+  only?: Set<string> | null;
+  /** The app plays what the learner is not playing, on the sound of the piano. With a beat it keeps it, and without one it follows them. */
   accompany?: boolean;
+  /** The hand with the tune, which is brought out above the rest when the app plays it. */
+  tune?: Hand | null;
+  /** The piece is played with the right pedal, and so the app lets its harmonies ring. */
+  pedal?: boolean;
+  /** How firmly each note goes in this piece, 0 to 1. The app plays its part by it, softer and louder with the learner. */
+  strength?: ((note: NoteEvent) => number) | null;
+  /**
+   * The strings and bass play with the learner, where the music has a part for
+   * them. With a beat they keep it. Without one they follow, and change chord
+   * as the learner gets there.
+   */
+  players?: boolean;
   /** Tempo mode: audible metronome. */
   metronome?: boolean;
   /** Extra seconds of input delay to subtract, per source, from calibration. */
@@ -79,6 +96,8 @@ export type FlowEvent =
   | { type: 'wrong'; midi: number; octave?: 'high' | 'low' }
   | { type: 'false-start' }
   | { type: 'hint'; index: number; notes: NoteEvent[]; shift: number }
+  /** A note of the app's own begins or ends, where it plays along without a beat. */
+  | { type: 'heard'; id: string; on: boolean }
   | { type: 'pulse'; beat: number; accent: boolean; countIn: boolean; number: number }
   | { type: 'done'; result: FlowResult };
 
@@ -98,6 +117,8 @@ export interface MeasureStat {
 export interface NoteOutcome {
   id: string;
   hand: Hand;
+  /** 2 for the lower line of a hand that has two. */
+  voice?: 2;
   /** Measure index in the full piece. */
   measure: number;
   /** Beats from the start of the passage. */
@@ -115,6 +136,8 @@ export interface NoteOutcome {
   errMs?: number;
   /** Tempo mode: share of the written length the key stayed down, when the input can tell. */
   held?: number;
+  /** How hard the key was struck, 0 to 1, when a connected piano reports it. */
+  vel?: number;
 }
 
 /** A key that was pressed where the music asked for something else. */
@@ -142,7 +165,12 @@ export interface Take {
   /** The right pedal: when, and 1 for down or 0 for up. */
   pedal: Array<[number, number]>;
   seconds: number;
+  /** The notes the app played with them, kept the same way, where it took a part of the music. */
+  with?: Array<[number, number, number, number]>;
 }
+
+/** The most of the app's own notes kept with a take. A take is saved on the iPad, and is there for one piece and not a concert. */
+const MOST_WITH = 3000;
 
 export interface FlowResult {
   mode: FlowMode;
@@ -198,6 +226,9 @@ export interface FlowResult {
 /** Typical delay between an action and the app hearing about it. */
 const DEFAULT_LATENCY: Record<NoteSource, number> = { touch: 0.045, midi: 0.008, mic: 0.07, keys: 0.02 };
 
+/** Notes a microphone reports this close together, in seconds, were struck together. */
+const TOGETHER = 0.08;
+
 /** The session now running, for development tools and tests. */
 export const activeFlow: { current: FlowSession | null } = { current: null };
 
@@ -229,9 +260,13 @@ export class FlowSession {
   private takeStart = 0;
   private takeNotes: Array<[number, number, number, number]> = [];
   private takePedal: Array<[number, number]> = [];
+  /** The app's own notes: the key, when it was struck by the clock, how long it lasted, and how firmly. */
+  private takeWith: Array<[number, number, number, number]> = [];
+  private withDown = new Map<string, number>();
   /** Keys that are down now, with their place in the take and when they went down. */
   private down = new Map<number, { at: number; index: number; noteId: string | null }>();
   private heldShare = new Map<string, number>();
+  private struck = new Map<string, number>();
   private outcome = new Map<string, 'ok' | 'off'>();
   private wrongPresses: WrongPress[] = [];
   private measureHints = new Map<number, number>();
@@ -256,10 +291,20 @@ export class FlowSession {
   private lastShownStep = -2;
   /** The step each wrong key was pressed on. */
   private wrongAt: number[] = [];
+  /** By ear: the notes of this step that were heard before and have now been struck again. */
+  private again: Array<{ id: string; time: number }> = [];
   /** Semitones the learner is playing above the written place, once that is known. */
   private shift = 0;
   private shiftSettled = false;
   private early = 0;
+  /** The players, following the learner. Null when they are not playing. */
+  private follower: Follower | null = null;
+  /** The app at the piano, playing what the learner does not. Null when it is not playing along. */
+  private partner: Partner | null = null;
+  /** How firmly the learner is playing, for the app to play as they do. */
+  private readonly touch = new Touch();
+  /** The learner has played their last note, and the music plays out. */
+  private ending = false;
 
   // tempo mode
   private matched = new Map<string, number>();
@@ -287,7 +332,12 @@ export class FlowSession {
       bpm: opts.bpm ?? score.tempo,
       hintDelayMs: opts.hintDelayMs ?? 3500,
       hintAfterWrong: opts.hintAfterWrong ?? 2,
+      only: opts.only ?? null,
       accompany: opts.accompany ?? false,
+      tune: opts.tune ?? null,
+      pedal: opts.pedal ?? false,
+      strength: opts.strength ?? null,
+      players: opts.players ?? false,
       metronome: opts.metronome ?? true,
       anyPitch: opts.anyPitch ?? false,
       anyOctave: opts.anyOctave ?? false,
@@ -297,7 +347,7 @@ export class FlowSession {
       countFirstHint: opts.countFirstHint ?? false,
       latency: { ...DEFAULT_LATENCY, ...(opts.latency ?? {}) },
     };
-    this.steps = stepsFor(score, this.options.hands);
+    this.steps = stepsFor(score, this.options.hands, input.mode === 'listen' ? withinEar(score, this.options.only) : this.options.only);
     this.notes = this.steps.flatMap((s) => s.notes);
     this.pitches = new Set(this.notes.map((n) => n.midi));
   }
@@ -325,6 +375,7 @@ export class FlowSession {
     this.startedAt = piano.now();
     this.soundDelay = piano.outputLatency();
     activeFlow.current = this;
+    input.playing(this.pitches);
     if (this.steps.length === 0) {
       this.finish();
       return;
@@ -336,6 +387,7 @@ export class FlowSession {
   /** Abandon the run without a result. */
   stop(): void {
     if (this.phase === 'done' || this.phase === 'stopped') return;
+    this.partner?.stop();
     this.cleanup();
     this.setPhase('stopped');
   }
@@ -371,6 +423,7 @@ export class FlowSession {
     this.timers.forEach((t) => clearTimeout(t));
     this.timers = [];
     input.expect(null);
+    input.playing(null);
   }
 
   private setPhase(phase: FlowPhase): void {
@@ -388,13 +441,15 @@ export class FlowSession {
   private onInput(ev: NoteInput): void {
     if (this.phase === 'countin' && ev.type === 'on') this.earlyKey(ev);
     if (this.phase !== 'playing') return;
+    this.partner?.key(ev.midi, ev.type === 'on');
     if (ev.type === 'off') {
       this.keyUp(ev);
       return;
     }
+    if (this.ending) return;
     if (ev.source === 'mic') this.byEar = true;
     // The top and bottom keys are buttons for the app, unless the music uses them.
-    if (ev.source === 'midi' && input.remoteKeys && isRemoteKey(ev.midi) && !this.pitches.has(ev.midi) && !this.options.anyPitch) return;
+    if (input.isButton(ev) && !this.options.anyPitch) return;
     if (this.options.mode === 'wait') this.waitInput(ev);
     else this.tempoInput(ev);
   }
@@ -410,9 +465,17 @@ export class FlowSession {
     this.keyUp({ ...ev, type: 'off' });
     const at = this.heardAt(ev);
     // Without a beat the take begins with its first key, however long the learner took to start.
-    if (this.options.mode === 'wait' && this.takeNotes.length === 0) this.takeStart = at;
+    if (this.options.mode === 'wait' && this.takeNotes.length === 0 && this.takeWith.length === 0) this.takeStart = at;
     this.takeNotes.push([ev.midi, round3(Math.max(0, at - this.takeStart)), 0, Math.round(ev.velocity * 100) / 100]);
     this.down.set(ev.midi, { at: ev.time, index: this.takeNotes.length - 1, noteId });
+  }
+
+  /** Keep a note the app plays, beside the learner's own. */
+  private keepWith(id: string, midiNote: number, when: number, seconds: number, velocity: number): void {
+    if (this.options.mode === 'wait' && this.takeNotes.length === 0 && this.takeWith.length === 0) this.takeStart = when;
+    if (this.takeWith.length >= MOST_WITH) return;
+    this.takeWith.push([midiNote, when, seconds, velocity]);
+    if (seconds === 0) this.withDown.set(id, this.takeWith.length - 1);
   }
 
   private keyUp(ev: NoteInput, atEnd = false): void {
@@ -440,6 +503,17 @@ export class FlowSession {
     this.velocityCount++;
   }
 
+  /** How firmly the run was played. A keyboard that sends every key alike says nothing about it. */
+  private meanVelocity(): number | null {
+    return this.velocityCount > 0 && !midi.touchless ? this.velocitySum / this.velocityCount : null;
+  }
+
+  /** Keep how hard a key was struck with the notes it played. Only a piano's own report is trusted for it. */
+  private strike(ev: NoteInput, notes: NoteEvent[]): void {
+    if (ev.source !== 'midi') return;
+    for (const n of notes) this.struck.set(n.id, Math.round(ev.velocity * 1000) / 1000);
+  }
+
   private addMeasureError(measure: number): void {
     const m = measure + this.score.measureOffset;
     this.measureErrors.set(m, (this.measureErrors.get(m) ?? 0) + 1);
@@ -450,6 +524,32 @@ export class FlowSession {
   private startWait(): void {
     this.setPhase('playing');
     this.stepIndex = 0;
+    if (this.options.players) {
+      const follower = new Follower(this.score);
+      if (follower.playing) this.follower = follower;
+    }
+    if (this.options.accompany) {
+      const mine = new Set(this.notes.map((n) => n.id));
+      const partner = new Partner(this.score, {
+        mine,
+        tune: this.options.tune,
+        pedal: this.options.pedal,
+        beatSeconds: easyBeat(this.score, mine),
+        strength: this.options.strength ?? undefined,
+        touch: this.touch,
+        onNote: (note, on, when, velocity) => {
+          if (on) this.keepWith(note.id, note.midi, when, 0, velocity);
+          else {
+            const kept = this.takeWith[this.withDown.get(note.id) ?? -1];
+            if (kept) kept[2] = Math.max(0.05, when - kept[1]);
+            this.withDown.delete(note.id);
+          }
+          this.events.emit({ type: 'heard', id: note.id, on });
+        },
+      });
+      if (partner.playing) this.partner = partner;
+    }
+    this.partner?.open();
     this.activateStep();
     this.catchUp();
   }
@@ -469,6 +569,7 @@ export class FlowSession {
   private activateStep(): void {
     const step = this.steps[this.stepIndex];
     this.pending = new Set(step.notes.map((n) => n.id));
+    this.again = [];
     this.stepWrong = 0;
     this.stepHinted = false;
     this.stepGuided = false;
@@ -479,7 +580,8 @@ export class FlowSession {
     this.hintTimer = null;
     if (this.stallTimer) clearTimeout(this.stallTimer);
     this.stallTimer = null;
-    const delay = this.options.hintDelayMs;
+    // While the app is still playing towards this note, nobody is late for it.
+    const delay = this.options.hintDelayMs > 0 ? this.options.hintDelayMs + (this.partner?.dueIn() ?? 0) * 1000 : 0;
     if (delay <= 0) this.revealHint();
     else if (Number.isFinite(delay)) this.hintTimer = setTimeout(() => this.revealHint(), delay);
   }
@@ -547,21 +649,22 @@ export class FlowSession {
     if (match) {
       this.noteVelocity(ev);
       this.keyDown(ev, match.id);
-      const rescued = this.stepWrong > 0 || (this.stepHinted && !this.stepGuided && this.options.hintDelayMs > 0);
+      this.strike(ev, step.notes.filter((n) => this.pending.has(n.id) && n.midi === match.midi));
+      const first = this.pending.size === step.notes.length;
+      // The players come in under the first right key of the step, and wait there with the learner.
+      this.follower?.reach(step.start);
+      if (first) this.partner?.reach(step.start, ev.source === 'midi' ? ev.velocity : null);
       // Two hands can be written on the same key at the same moment, as when both thumbs
       // share middle C. There is one key to press, and pressing it plays both notes.
-      for (const n of step.notes.filter((x) => this.pending.has(x.id) && x.midi === match.midi)) {
-        this.pending.delete(n.id);
-        this.outcome.set(n.id, rescued ? 'off' : 'ok');
-        // Where any octave will do, or the run is followed in another one, the key to light is the one that was pressed.
-        this.events.emit({ type: 'note', id: n.id, state: rescued ? 'warn' : 'ok', midi: this.options.anyOctave || this.shift !== 0 ? ev.midi : n.midi });
-      }
+      // Where any octave will do, or the run is followed in another one, the key to light is the one that was pressed.
+      for (const n of step.notes.filter((x) => this.pending.has(x.id) && x.midi === match.midi)) this.played(n, this.options.anyOctave || this.shift !== 0 ? ev.midi : n.midi);
       if (this.pending.size === 0) this.completeStep();
       return;
     }
     // Pressing a chord note again is harmless.
     if (step.notes.some((n) => this.fits(n, ev.midi))) {
       this.keyDown(ev, null);
+      if (ev.source === 'mic') this.struckAgain(ev);
       return;
     }
     // A microphone can report the previous note twice while it rings on.
@@ -587,8 +690,41 @@ export class FlowSession {
     this.stopIfEnough();
   }
 
+  /** A note of this step was played. */
+  private played(n: NoteEvent, key: number): void {
+    const rescued = this.stepWrong > 0 || (this.stepHinted && !this.stepGuided && this.options.hintDelayMs > 0);
+    this.pending.delete(n.id);
+    this.outcome.set(n.id, rescued ? 'off' : 'ok');
+    this.events.emit({ type: 'note', id: n.id, state: rescued ? 'warn' : 'ok', midi: key });
+  }
+
+  /**
+   * One note of a chord can stay hidden under the others however often it is
+   * played, as a soft octave does, and a microphone that waited for it would
+   * hold the music up for ever. So a learner who plays all the rest of a chord
+   * again is believed: on two notes or more at once, and on a single one after
+   * the keys were shown.
+   */
+  private struckAgain(ev: NoteInput): void {
+    const step = this.steps[this.stepIndex];
+    const had = step.notes.filter((n) => !this.pending.has(n.id));
+    for (const n of had) if (this.fits(n, ev.midi)) this.again.push({ id: n.id, time: ev.time });
+    const whole = had.every((n) => this.again.some((x) => x.id === n.id && Math.abs(x.time - ev.time) <= TOGETHER));
+    if (!whole || (had.length < 2 && !this.stepHinted)) return;
+    const at = this.stepIndex;
+    // The last of them may still be on its way.
+    this.timers.push(
+      setTimeout(() => {
+        if (this.phase !== 'playing' || this.stepIndex !== at || this.ending) return;
+        for (const n of step.notes) if (this.pending.has(n.id)) this.played(n, n.midi);
+        this.completeStep();
+      }, 120),
+    );
+  }
+
   private completeStep(): void {
     this.stepTimes.push(piano.now());
+    this.partner?.goOn();
     if (this.stepWrong === 0) {
       this.rightSteps++;
       this.rightNotes += this.steps[this.stepIndex].notes.length;
@@ -596,11 +732,21 @@ export class FlowSession {
       if (this.stepHinted && !this.stepGuided && this.options.hintDelayMs > 0) this.paused++;
     }
     this.stepIndex++;
-    if (this.stepIndex >= this.steps.length) {
-      this.finish();
-    } else {
+    if (this.stepIndex < this.steps.length) {
       this.activateStep();
+      return;
     }
+    const tail = this.partner?.tail() ?? 0;
+    if (tail === 0) {
+      this.finish();
+      return;
+    }
+    // The music has a little further to go, and the learner hears it out.
+    this.ending = true;
+    input.expect(null);
+    if (this.hintTimer) clearTimeout(this.hintTimer);
+    if (this.stallTimer) clearTimeout(this.stallTimer);
+    this.timers.push(setTimeout(() => this.finish(), tail * 1000));
   }
 
   // ----------------------------------------------------------------- tempo
@@ -623,40 +769,32 @@ export class FlowSession {
     // Count in one full measure, shortened by any pickup the music starts with.
     const countIn = score.pickup > 0 ? mLen - score.pickup + mLen : mLen;
     const fromBeat = -countIn;
-    const measureStart = measureStartFor(score);
 
-    let pulseNumber = 0;
-    let lastMeasure = NaN;
     const events: TimedEvent[] = clickEvents(
-      score.time,
+      score,
       fromBeat,
       score.totalBeats,
-      measureStart,
-      (beat, accent, when) => {
-        const ms = measureStart(beat);
-        if (ms !== lastMeasure) {
-          lastMeasure = ms;
-          pulseNumber = 0;
-        }
-        pulseNumber++;
-        const number = pulseNumber;
-        this.at(when, () => this.events.emit({ type: 'pulse', beat, accent, countIn: beat < -1e-6, number }));
-      },
+      ({ beat, accent, number }, when) => this.at(when, () => this.events.emit({ type: 'pulse', beat, accent, countIn: beat < -1e-6, number })),
       this.options.metronome,
     );
     // The count in is always audible, even with the metronome off.
-    if (!this.options.metronome) {
-      events.push(
-        ...clickEvents(score.time, fromBeat, 0, measureStart, undefined, true),
-      );
-    }
+    if (!this.options.metronome) events.push(...clickEvents(score, fromBeat, 0));
 
     if (this.options.accompany) {
-      const others = score.hands.filter((h) => !this.options.hands.includes(h));
-      if (others.length > 0) {
-        events.push(...scoreEvents(score, this.beatSeconds, { hands: others, velocity: 0.55, voicing: false }));
-      }
+      const mine = new Set(this.notes.map((n) => n.id));
+      const others = new Set(partnersNotes(score, mine).map((n) => n.id));
+      const written = this.options.strength ?? (this.options.tune ? partnersStrength(score, mine, this.options.tune) : () => 0.55);
+      const strength = (n: NoteEvent) => Math.min(0.95, written(n) * this.touch.swell);
+      const byId = new Map(score.notes.map((n) => [n.id, n]));
+      const onNote = (id: string, when: number, midiNote: number, seconds: number) => {
+        this.keepWith(id, midiNote, when, seconds, strength(byId.get(id)!));
+        this.at(when, () => this.events.emit({ type: 'heard', id, on: true }));
+        this.at(when + Math.max(0.1, seconds - 0.03), () => this.events.emit({ type: 'heard', id, on: false }));
+      };
+      if (others.size > 0) events.push(...scoreEvents(score, this.beatSeconds, { only: (n) => others.has(n.id), strength, onNote, until: this.options.pedal ? ringing(score, this.options.tune) : undefined }));
     }
+
+    if (this.options.players) events.push(...playersEvents(score, this.beatSeconds));
 
     this.steps.forEach((step, index) => {
       events.push({
@@ -669,6 +807,16 @@ export class FlowSession {
         beat: step.start - 0.35,
         run: (when) => this.at(when, () => input.expect(upcoming)),
       });
+    });
+    // A microphone makes a note out a tenth of a second after it was struck, and by then quick music has
+    // gone on. So it asks what was due at the moment of the strike, which is the nearest notes, any others about as
+    // near, or nothing at all.
+    input.expectAt((time) => {
+      const t = time - this.soundDelay - this.options.latency.mic;
+      const away = this.notes.map((n) => Math.abs(this.transport.timeOfBeat(n.start) - t));
+      const reach = Math.min(this.matchWindow + 0.03, Math.min(...away) + 0.15);
+      const due = this.notes.filter((_, i) => away[i] <= reach);
+      return new Set(due.map((n) => n.midi));
     });
     // Start listening a little before the first beat, so an early first note still counts.
     events.push({
@@ -694,7 +842,7 @@ export class FlowSession {
   private earlyKey(ev: NoteInput): void {
     // A microphone can take a sound in the room for a note, so it is not trusted for this.
     if (this.options.mode !== 'tempo' || this.options.anyPitch || ev.source === 'mic') return;
-    if (ev.source === 'midi' && input.remoteKeys && isRemoteKey(ev.midi) && !this.pitches.has(ev.midi)) return;
+    if (input.isButton(ev)) return;
     // The key that opened the gate may still be sounding. It is not part of this.
     if (piano.now() - this.startedAt < 0.5) return;
     this.early++;
@@ -733,12 +881,14 @@ export class FlowSession {
     this.keyDown(ev, best ? best.id : null);
     if (best) {
       this.noteVelocity(ev);
+      if (ev.source === 'midi') this.touch.heard(ev.velocity);
       const onTime = Math.abs(bestErr) <= this.onTimeWindow;
       // Both hands written on one key at one moment are one key press, and it plays them both.
       const twin = best;
       for (const n of this.notes) {
         if (n !== twin && (n.midi !== twin.midi || Math.abs(n.start - twin.start) > 1e-6 || this.matched.has(n.id) || this.missed.has(n.id))) continue;
         this.matched.set(n.id, bestErr);
+        this.strike(ev, [n]);
         this.events.emit({ type: 'note', id: n.id, state: onTime ? 'ok' : 'warn', midi: this.options.anyOctave ? ev.midi : n.midi });
       }
     } else {
@@ -784,6 +934,7 @@ export class FlowSession {
       this.keyUp({ type: 'off', midi: midiNote, velocity: 0, time: now, source: 'midi' }, true);
     }
     const result = this.buildResult();
+    this.follower?.finish();
     this.cleanup();
     this.setPhase('done');
     this.events.emit({ type: 'done', result });
@@ -819,7 +970,16 @@ export class FlowSession {
   private buildTake(seconds: number): Take | null {
     if (this.byEar || this.takeNotes.length === 0) return null;
     const tempo = this.options.mode === 'tempo';
+    const end = this.takeStart + seconds;
+    const others = this.takeWith.map(([key, when, long, velocity]): [number, number, number, number] => [
+      key,
+      round3(Math.max(0, when - this.takeStart)),
+      // One still sounding as the run ends is taken to have rung to the end of it.
+      round3(long > 0 ? long : Math.max(0.3, end - when)),
+      Math.round(velocity * 100) / 100,
+    ]);
     return {
+      ...(others.length > 0 ? { with: others } : {}),
       bpm: tempo ? this.options.bpm : 0,
       lead: tempo ? round3(Math.max(0, this.transport.timeOfBeat(0) - this.takeStart)) : 0,
       notes: this.takeNotes,
@@ -841,7 +1001,17 @@ export class FlowSession {
 
     // What became of each note.
     const detail: NoteOutcome[] = this.notes.map((n) => {
-      const base = { id: n.id, hand: n.hand, measure: n.measure + this.score.measureOffset, start: n.start, dur: n.dur, midi: n.midi };
+      const vel = this.struck.get(n.id);
+      const base = {
+        id: n.id,
+        hand: n.hand,
+        ...(n.voice === 2 ? { voice: 2 as const } : {}),
+        measure: n.measure + this.score.measureOffset,
+        start: n.start,
+        dur: n.dur,
+        midi: n.midi,
+        ...(vel === undefined ? {} : { vel }),
+      };
       if (wait) return { ...base, state: this.outcome.get(n.id) ?? ('missed' as const) };
       const err = this.matched.get(n.id);
       if (err === undefined) return { ...base, state: 'missed' as const };
@@ -901,7 +1071,7 @@ export class FlowSession {
         perMeasure,
         seconds,
         clean: this.wrong === 0 && this.hinted === 0 && !this.cutShort,
-        velocity: this.velocityCount > 0 ? this.velocitySum / this.velocityCount : null,
+        velocity: this.meanVelocity(),
         byEar: this.byEar,
         held: null,
         pace: hes.median !== null && hes.median > 0 ? 60 / this.score.tempo / hes.median : null,
@@ -935,13 +1105,20 @@ export class FlowSession {
       perMeasure,
       seconds,
       clean: accuracy >= 0.95 && this.missed.size === 0,
-      velocity: this.velocityCount > 0 ? this.velocitySum / this.velocityCount : null,
+      velocity: this.meanVelocity(),
       byEar: this.byEar,
       held,
       pace: null,
       ...shared,
     };
   }
+}
+
+/** The notes a microphone can make out. The music does not wait for the few keys at either end of the piano that it cannot. */
+function withinEar(score: Score, only: Set<string> | null): Set<string> | null {
+  const heard = score.notes.filter((n) => n.midi >= EAR.low && n.midi <= EAR.high);
+  if (heard.length === score.notes.length) return only;
+  return new Set(heard.filter((n) => only === null || only.has(n.id)).map((n) => n.id));
 }
 
 function round3(x: number): number {

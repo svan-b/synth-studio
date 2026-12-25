@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyResult,
+  backTask,
   cleanPass,
   defaultSections,
   diagnose,
+  eased,
+  firstDayBack,
+  gentleTask,
+  isAwaited,
+  isKept,
   newPieceState,
   nextTask,
   passes,
   pieceProgress,
-  planOutline,
+  standing,
   skipTrial,
   trialPending,
   type PieceInfo,
@@ -171,6 +177,44 @@ describe('practice coach', () => {
     expect(nextTask(info, state)!.scope).toEqual({ type: 'section', index: 0 });
   });
 
+  it('does not ask for a trouble spot in the same way for ever', () => {
+    const hand = (h: 'R' | 'L', n: number) => timed(new Array(n).fill(0), { hand: h });
+    const miss = result({ accuracy: 0.5, wrongNotes: 3, clean: false, detail: [...hand('R', 2), ...hand('L', 4)], wrong: [] });
+    let state: PieceState = { ...begun(), focus: { from: 2, to: 2, left: 2, hands: ['R', 'L'] } };
+    const said: string[] = [];
+    const tryIt = (r: FlowResult) => {
+      const out = applyResult(info, state, nextTask(info, state)!, r);
+      state = out.state;
+      said.push(out.verdict.message);
+      return out.verdict;
+    };
+    tryIt(miss);
+    tryIt(miss);
+    tryIt(miss);
+    // No sentence twice, and the third miss makes it smaller: the hand with more to play, by itself.
+    expect(new Set(said).size).toBe(3);
+    expect(said[2]).toBe('Let us make it smaller. The left hand alone.');
+    expect(state.focus).toMatchObject({ hands: ['L'], left: 2, misses: 0 });
+    expect(nextTask(info, state)!.title).toBe('Measure 3 on its own, left hand');
+    // That hand comes right, and the two are put together again where the spot came from.
+    const half = { ...state };
+    tryIt(result());
+    tryIt(result());
+    expect(said[said.length - 1]).toBe('The left hand has it now. Back to the phrase.');
+    expect(state.focus).toBeNull();
+    // Or it does not, and then it is left for another day.
+    state = half;
+    const one = result({ accuracy: 0.5, wrongNotes: 3, clean: false, detail: hand('L', 4) });
+    tryIt(one);
+    tryIt(one);
+    expect(tryIt(one).enough).toBe(true);
+    expect(state.focus).toBeNull();
+    // Slips in one hand decide which hand it is.
+    state = { ...begun(), focus: { from: 2, to: 2, left: 2, hands: ['R', 'L'], misses: 2 } };
+    tryIt({ ...miss, wrong: [{ measure: 2, midi: 62, expected: [60], hand: 'R' }] });
+    expect(state.focus).toMatchObject({ hands: ['R'] });
+  });
+
   it('steps the tempo down after two poor tries with the beat', () => {
     let state = begun();
     state.sections[0].rung = 5;
@@ -280,14 +324,68 @@ describe('practice coach', () => {
     expect(applyResult(info, lower, nextTask(info, lower)!, nearly).verdict.passed).toBe(true);
   });
 
+  it('knows a first day back, and which pieces are waiting to be heard again', () => {
+    expect(firstDayBack({ '2026-03-01': {}, '2026-03-02': {} }, '2026-03-08')).toBe(false);
+    expect(firstDayBack({ '2026-03-01': {}, '2026-03-02': {} }, '2026-03-09')).toBe(true);
+    // Still so later that day, with some practice done, and not on the day after.
+    expect(firstDayBack({ '2026-03-02': {}, '2026-03-09': {} }, '2026-03-09')).toBe(true);
+    expect(firstDayBack({ '2026-03-02': {}, '2026-03-09': {} }, '2026-03-10')).toBe(false);
+    expect(firstDayBack({}, '2026-03-09')).toBe(false);
+    const known = { ...begun(), lastOn: '2026-03-02' };
+    expect(isAwaited(known, '2026-03-09')).toBe(true);
+    expect(isAwaited({ ...known, lastOn: '2026-03-09' }, '2026-03-09')).toBe(false);
+    // One that was never played has a first play through coming, and nothing to be heard again.
+    expect(isAwaited(undefined, '2026-03-09')).toBe(false);
+    expect(isAwaited({ ...known, trial: 'pending' }, '2026-03-09')).toBe(false);
+  });
+
+  it('opens a first day back with the music as far as they had come, judges nothing, and goes on a step easier', () => {
+    const state: PieceState = { ...begun(), sections: [{ rung: 6, streak: 0, fails: 0 }, { rung: 4, streak: 1, fails: 1 }] };
+    const task = backTask(info, state);
+    expect(task).toMatchObject({ mode: 'wait', from: 0, to: 7, hands: ['R', 'L'], scope: { type: 'back' } });
+    // However it went.
+    const out = applyResult(info, state, task, result({ accuracy: 0.4, wrongNotes: 9, clean: false }), '2026-03-09');
+    expect(out.verdict).toMatchObject({ plain: true, learned: false });
+    expect(out.verdict.message).toBe('Good to hear it again. Now a little of it, a step easier than you left it.');
+    // The phrase they were at goes from a slow beat to no beat. The one that is theirs stays theirs.
+    expect(out.state.sections.map((s) => s.rung)).toEqual([6, 3]);
+    expect(nextTask(info, out.state)).toMatchObject({ mode: 'wait', scope: { type: 'section', index: 1 }, have: 0 });
+    // Before the second phrase was begun it is only the first that is played.
+    expect(backTask(info, { ...state, sections: [{ rung: 4, streak: 0, fails: 0 }, { rung: 0, streak: 0, fails: 0 }] })).toMatchObject({ from: 0, to: 3 });
+  });
+
+  it('eases the whole piece by one tempo, and never past its beginning', () => {
+    const secure = begun().sections.map((s) => ({ ...s, rung: 6 }));
+    const at = (wholeRung: number, more: Partial<PieceState> = {}): PieceState => ({ ...begun(), sections: secure, joined: 1, wholeRung, wholeStreak: 1, ...more });
+    expect(eased(info, at(2))).toMatchObject({ wholeRung: 1, wholeStreak: 0 });
+    expect(eased(info, at(0))).toMatchObject({ wholeRung: 0 });
+    // One that had slipped before they went away is won back from a tempo lower.
+    expect(nextTask(info, eased(info, at(2, { learned: true })))).toMatchObject({ tempoPct: 85 });
+    // A step for a hand they have already is not one to go back to.
+    const knows: PieceState = { ...begun(), sections: [{ rung: 3, streak: 0, fails: 0, knows: 'L' }, { rung: 0, streak: 0, fails: 0 }] };
+    expect(eased(info, knows).sections[0].rung).toBe(1);
+    expect(eased(info, begun()).sections[0].rung).toBe(0);
+  });
+
+  it('plays a learned piece a little slower on a first day back, and holds no slip against it', () => {
+    const state: PieceState = { ...begun(), learned: true, learnedOn: '2026-01-05', wholeRung: 3, joined: 1, lastOn: '2026-02-20' };
+    expect(backTask(info, state)).toMatchObject({ from: 0, to: 7, title: 'First, all of it in your own time' });
+    const heard = applyResult(info, state, backTask(info, state), result(), '2026-03-09');
+    expect(isKept(heard.state)).toBe(true);
+    const task = gentleTask(heard.state, nextTask(info, heard.state)!);
+    expect(task).toMatchObject({ mode: 'tempo', tempoPct: 85, scope: { type: 'whole' } });
+    const slip = applyResult(info, heard.state, task, result({ mode: 'tempo', accuracy: 0.6, clean: false }), '2026-03-09');
+    expect(isKept(slip.state)).toBe(true);
+    expect(slip.verdict.message).not.toMatch(/rusty/i);
+    // On any other day the same miss brings it back into practice.
+    expect(isKept(applyResult(info, heard.state, nextTask(info, heard.state)!, result({ mode: 'tempo', accuracy: 0.6, clean: false }), '2026-03-10').state)).toBe(false);
+  });
+
   it('keeps the day a piece was first learned when it goes rusty and comes back', () => {
     let state: PieceState = { ...begun(), learned: true, learnedOn: '2026-01-05', wholeRung: 3, joined: 1 };
     state.sections.forEach((s) => (s.rung = 6));
     state = applyResult(info, state, nextTask(info, state)!, result({ mode: 'tempo', accuracy: 0.6, clean: false }), '2026-03-01').state;
     expect(state.wholeRung).toBe(2);
-    // The plan shows the step it is being won back at, not a row of ticks.
-    const row = planOutline(info, state).find((r) => r.title === 'The whole piece')!;
-    expect(row.steps.map((x) => x.state)).toEqual(['done', 'done', 'now']);
     // One good pass brings it back. It was learned already, so it is not announced as learned again.
     const task = nextTask(info, state)!;
     expect(task.need).toBe(1);
@@ -409,9 +507,8 @@ describe('practice coach', () => {
     expect(seen).toEqual(['listen:L:85', 'wait:L:0', 'wait:L:0', 'tempo:L:60', 'tempo:L:60', 'tempo:L:80', 'tempo:L:80']);
     // The second phrase has both hands, and so the whole ladder.
     expect(nextTask(piece, state)!.scope).toEqual({ type: 'section', index: 1 });
-    const rows = planOutline(piece, begun(piece));
-    expect(rows[0].steps.map((x) => x.label)).toEqual(['Listen', 'The notes', 'Slow beat', 'Faster']);
-    expect(rows[1].steps.map((x) => x.label)).toEqual(['Listen', 'Right hand', 'Left hand', 'Together', 'Slow beat', 'Faster']);
+    const second = { ...state, sections: state.sections.map((x, i) => (i === 1 ? { ...x, rung: 1 } : x)) };
+    expect(nextTask(piece, second)!.hands).toEqual(['R']);
   });
 
   it('blames the hand that pressed the wrong keys when there is no beat', () => {
@@ -662,25 +759,32 @@ describe('practice coach', () => {
     });
   });
 
-  it('lays out the whole route to a learned piece', () => {
-    const fresh = newPieceState(info, '2026-01-01');
-    expect(planOutline(info, fresh)[0]).toEqual({ title: 'To begin', steps: [{ label: 'Play it through', state: 'now' }] });
+  it('says in a few words where a piece stands', () => {
+    expect(standing(info, undefined)).toBe('New to you');
     const state = begun();
-    state.sections[0].rung = 2;
-    const rows = planOutline(info, state);
-    expect(rows.map((r) => r.title)).toEqual(['Phrase 1', 'Phrase 2', 'Join the phrases', 'The whole piece']);
-    expect(rows[0].detail).toBe('Measures 1 to 4');
-    expect(rows[0].steps.map((s) => `${s.label}:${s.state}`)).toEqual([
-      'Listen:done',
-      'Right hand:done',
-      'Left hand:now',
-      'Together:todo',
-      'Slow beat:todo',
-      'Faster:todo',
-    ]);
-    expect(rows[3].steps.map((s) => s.label)).toEqual(['70 percent', '85 percent', 'Full tempo']);
+    expect(standing(info, state)).toBe('Under way');
+    state.sections[0].rung = 6;
+    expect(standing(info, state)).toBe('One of two phrases is yours');
+    state.sections[1].rung = 6;
+    expect(standing(info, state)).toBe('Every phrase is yours');
+    expect(standing(info, { ...state, learned: true })).toBe('Learned');
+    // Of a piece that is one phrase long there is nothing to count.
     const solo: PieceInfo = { id: 's', title: 'S', hands: ['R'], sections: [[0, 3]], measures: 4 };
-    expect(planOutline(solo, begun(solo)).map((r) => r.title)).toEqual(['The notes and the beat', 'The whole piece']);
+    expect(standing(solo, begun(solo))).toBe('Under way');
+  });
+
+  it('does not ask for a hand on its own that the learner has played through already', () => {
+    const state = begun();
+    state.sections[0] = { ...state.sections[0], rung: 1, knows: 'R' };
+    expect(nextTask(info, state)).toMatchObject({ mode: 'wait', hands: ['L'] });
+    // The other way about, the right hand leads straight to both.
+    const left = begun();
+    left.sections[0] = { ...left.sections[0], rung: 1, knows: 'L' };
+    const task = nextTask(info, left)!;
+    expect(task.hands).toEqual(['R']);
+    const out = applyResult(info, left, task, result({ mode: 'wait', ...good }));
+    expect(out.verdict.message).toMatch(/put the hands together/);
+    expect(nextTask(info, out.state)).toMatchObject({ mode: 'wait', hands: ['R', 'L'] });
   });
 
   it('splits a piece into phrases of four measures', () => {
@@ -755,9 +859,11 @@ describe('the path so far', () => {
       '2026-03-06 Finished stage 1, First sounds',
       '2026-03-06 Played with both hands at once',
       '2026-03-04 Learned Hot Cross Buns',
-      '2026-03-02 Played a first tune',
+      '2026-03-01 Played a first tune',
       '2026-03-01 Started with Keyward',
     ]);
+    const known = { 'hot-cross-buns': { ...pieces['hot-cross-buns'], music: { heart: '2026-03-04' } } };
+    expect(milestones('2026-03-01', {}, known).map((m) => m.title)).toEqual(['Played Hot Cross Buns by heart', 'Learned Hot Cross Buns', 'Started with Keyward']);
   });
 
   it('does not count lessons that were marked as known', () => {
@@ -834,7 +940,7 @@ import {
   SIGHT_LEVELS,
   TECH_LEVELS,
 } from './generators';
-import { currentPiece, introducedPieces, openDrills, pieceToEndOn, planDay, planSession, readsStaff, skippedPieces } from './planner';
+import { currentPiece, introducedPieces, openDrills, pieceToEndOn, planDay, planMinutes, planSession, readsStaff, skippedPieces } from './planner';
 import { startingLevel } from './placement';
 import { answerKeys, namedKey } from './answers';
 import { carryOver } from './store';
@@ -1017,7 +1123,25 @@ describe('daily plan', () => {
   const order = lessonOrder();
   const doneUpTo = (n: number) => Object.fromEntries(order.slice(0, n).map((id) => [id, { done: true, step: 0 }]));
 
-  it('gives a brand new learner the first two lessons, so the first day ends with a tune', () => {
+  it('ends the first day with a piece the learner chooses, where the app can play along', () => {
+    const now = new Date('2026-03-02T09:00:00');
+    for (const minutes of [10, 20, 30]) {
+      const day = planDay({ minutes, lessons: {}, pieces: {}, cards: {}, along: true, now });
+      expect(day.blocks.map((b) => `${b.kind}:${b.id}`)).toEqual([`lesson:${order[0]}`, 'choose:song']);
+      expect(planMinutes(day.blocks)).toBeLessThanOrEqual(minutes + 2);
+    }
+    // A song picked before the first lesson is that piece, and there is nothing left to choose.
+    const picked = planDay({ minutes: 20, lessons: {}, pieces: {}, cards: {}, along: true, song: 'moonlight-1', now });
+    expect(picked.blocks.map((b) => `${b.kind}:${b.id}`)).toEqual([`lesson:${order[0]}`, 'piece:moonlight-1']);
+    // It is asked on the first day only. The next day opens with what they chose, and the second lesson follows.
+    const lessons = { [order[0]]: { done: true, doneOn: '2026-03-02', step: 0 } };
+    const next = planDay({ minutes: 20, lessons, pieces: {}, cards: {}, days: { '2026-03-02': {} }, along: true, song: 'moonlight-1', now: new Date('2026-03-03T09:00:00') });
+    expect(next.blocks[0]).toMatchObject({ kind: 'piece', id: 'moonlight-1' });
+    expect(next.blocks[1]).toMatchObject({ kind: 'lesson', id: order[1] });
+    expect(next.blocks.some((b) => b.kind === 'choose')).toBe(false);
+  });
+
+  it('gives a brand new learner heard by microphone the first two lessons, so the first day ends with a tune', () => {
     const now = new Date('2026-03-02T09:00:00');
     const plan = planSession({ minutes: 20, lessons: {}, pieces: {}, cards: {}, now });
     expect(plan.map((b) => `${b.kind}:${b.id}`)).toEqual([`lesson:${order[0]}`, `lesson:${order[1]}`]);
@@ -1090,13 +1214,68 @@ describe('daily plan', () => {
     expect(plan[0]).toMatchObject({ id: order[2] });
   });
 
-  it('opens with note reading when notes are due, and fits the time', () => {
+  it('reads the notes that are due after there has been music, and before the other exercises', () => {
     const lessons = doneUpTo(8);
     const cards = { 'read:T:60': newCard(new Date('2026-03-01T09:00:00')) };
-    const plan = planSession({ minutes: 10, lessons, pieces: {}, cards, now: new Date('2026-03-02T09:00:00') });
-    expect(plan[0]).toMatchObject({ kind: 'drill', id: 'reading' });
-    expect(plan.reduce((a, b) => a + b.minutes, 0)).toBeLessThanOrEqual(12);
+    for (const minutes of [10, 20, 30]) {
+      const plan = planSession({ minutes, lessons, pieces: {}, cards, now: new Date('2026-03-02T09:00:00') });
+      expect(plan[0].kind).not.toBe('drill');
+      expect(plan.find((b) => b.kind === 'drill')).toMatchObject({ id: 'reading' });
+      expect(plan.reduce((a, b) => a + b.minutes, 0)).toBeLessThanOrEqual(minutes + 2);
+    }
     expect(readsStaff(lessons)).toBe(true);
+  });
+
+  it('opens with the song the learner chose, before the new lesson, and says so', () => {
+    const now = new Date('2026-03-02T09:00:00');
+    const lessons = doneUpTo(6);
+    for (const minutes of [20, 30]) {
+      const day = planDay({ minutes, lessons, pieces: {}, cards: {}, song: 'moonlight-1', now });
+      expect(day.blocks[0]).toMatchObject({ kind: 'piece', id: 'moonlight-1' });
+      expect(day.piece).toBe('moonlight-1');
+      expect(day.blocks.reduce((a, b) => a + b.minutes, 0)).toBeLessThanOrEqual(minutes + 2);
+    }
+    // Without one, the day is about the piece their lessons brought.
+    const plain = planDay({ minutes: 20, lessons, pieces: {}, cards: {}, now });
+    expect(plain.piece).toBe(currentPiece(lessons, {}));
+    // The very first day begins with three notes all the same, and by microphone the tune that follows from them.
+    const first = planDay({ minutes: 20, lessons: {}, pieces: {}, cards: {}, song: 'moonlight-1', now });
+    expect(first.blocks[0]).toMatchObject({ kind: 'lesson', id: order[0] });
+    expect(first.blocks[1]).toMatchObject({ kind: 'lesson', id: order[1] });
+  });
+
+  it('is one piece and nothing else on the first day back after a week away', () => {
+    const lessons = doneUpTo(6);
+    const pieces = {
+      'hot-cross-buns': { ...newPieceState(pieceInfo('hot-cross-buns'), '2026-03-01'), learned: true, lastOn: '2026-03-02' },
+      'ode-first': { ...newPieceState(pieceInfo('ode-first'), '2026-03-01'), lastOn: '2026-03-02' },
+    };
+    const back = (today: string, more = {}) =>
+      planDay({ minutes: 20, lessons, pieces, cards: {}, days: { '2026-03-01': {}, '2026-03-02': {} }, song: 'moonlight-1', now: new Date(`${today}T09:00:00`), ...more });
+    expect(back('2026-03-08').held).not.toBe('away');
+    const day = back('2026-03-09');
+    expect(day).toMatchObject({ held: 'away', piece: 'moonlight-1' });
+    expect(day.blocks).toMatchObject([{ kind: 'piece', id: 'moonlight-1' }]);
+    // Without a song of their own it is what they were playing last, and what is not learned yet before what is.
+    expect(back('2026-03-09', { song: undefined }).blocks).toMatchObject([{ kind: 'piece', id: 'ode-first' }]);
+    expect(back('2026-03-09', { song: undefined, pieces: { 'hot-cross-buns': pieces['hot-cross-buns'] } }).blocks).toMatchObject([{ id: 'hot-cross-buns', detail: expect.stringContaining('One you know') }]);
+    // A piece of their own that they have since taken away leaves nothing to come back to, and the day is as it always is.
+    const gone = planDay({ minutes: 20, lessons: {}, pieces: { 'own-gone': pieces['ode-first'] }, cards: {}, days: { '2026-03-01': {} }, now: new Date('2026-03-20T09:00:00') });
+    expect(gone.held).toBeNull();
+    expect(gone.blocks[0].kind).toBe('lesson');
+    // Whoever wants more once it is played has the day as it always is.
+    expect(back('2026-03-09', { again: true }).blocks.length).toBeGreaterThan(1);
+    // Someone who stopped after the first lesson has one tune. They get the second, which should have followed it.
+    expect(planDay({ minutes: 20, lessons: doneUpTo(1), pieces: {}, cards: {}, days: { '2026-03-01': {} }, now: new Date('2026-03-20T09:00:00') }).blocks[0].kind).toBe('lesson');
+  });
+
+  it('leaves the small first tunes for last once there is more to play', () => {
+    const kept = (lastOn: string) => ({ learned: true, wholeRung: 3, lastOn });
+    const piece = (id: string, lastOn: string) => ({ ...newPieceState(pieceInfo(id), '2026-02-01'), ...kept(lastOn) });
+    const pieces = { 'hot-cross-buns': piece('hot-cross-buns', '2026-02-02'), 'lightly-row': piece('lightly-row', '2026-03-01') };
+    // The tune was left alone for longer, and still the other piece ends the day.
+    expect(pieceToEndOn(pieces, '2026-03-10')).toBe('lightly-row');
+    expect(pieceToEndOn({ 'hot-cross-buns': pieces['hot-cross-buns'] }, '2026-03-10')).toBe('hot-cross-buns');
   });
 
   it('keeps to the minutes chosen at every point in the course', () => {
@@ -1289,7 +1468,7 @@ describe('sweep: what the logic review found', () => {
     expect(pieceDueForReview(pieces, {}, now)).toBe(rustyId);
     const plan = planSession({ minutes: 20, lessons: allDone(), pieces, cards: {}, now });
     const block = plan.find((b) => b.id === rustyId);
-    expect(block?.detail).toMatch(/slipped/);
+    expect(block?.detail).toMatch(/brings it back/);
     expect(pieceToEndOn(pieces, '2026-02-11')).not.toBe(rustyId);
   });
 
@@ -1410,6 +1589,18 @@ describe('sweep: what the logic review found', () => {
     expect(cleanPass(task, result({ mode: 'tempo', accuracy: 1, clean: true, wrongNotes: 0, onTime: 0.9 }))).toBe(true);
   });
 
+  it('gives a learned piece longer while there is still something to do with it', () => {
+    const lessons = Object.fromEntries(lessonOrder().map((id) => [id, { done: true, doneOn: '2026-02-01', step: 0 }]));
+    const learned = { ...newPieceState(pieceInfo('largo'), '2026-02-01'), learned: true, wholeRung: 3, trial: 'done' as const };
+    const cards = { 'piece:largo': { ...newCard(), due: '2026-03-02T08:00:00' } as StoredCard };
+    const block = (piece: typeof learned & { music?: Record<string, string> }) =>
+      planSession({ minutes: 30, lessons, pieces: { largo: piece }, cards, now: new Date('2026-03-02T09:00:00') }).find((b) => b.id === 'largo');
+    expect(block(learned)).toMatchObject({ minutes: 4, detail: 'Play it through, then make more music of it' });
+    expect(block({ ...learned, music: { heart: '2026-02-20' } })).toMatchObject({ minutes: 2, detail: 'Play it through to keep it in your fingers' });
+    // One that slipped is won back first.
+    expect(block({ ...learned, wholeRung: 2 })).toMatchObject({ minutes: 4, detail: 'A little work brings it back' });
+  });
+
   it('counts a review due later today as due this morning', () => {
     const card = { ...newCard(), due: '2026-03-02T09:20:00' } as StoredCard;
     const now = new Date('2026-03-02T09:00:00');
@@ -1443,7 +1634,7 @@ describe('sweep: what the logic review found', () => {
 import { dueReadingCards as dueReadingCardsFor } from './planner';
 import type { StoredCard } from './srs';
 
-import { currentSong, songChoices } from './planner';
+import { currentSong } from './planner';
 
 describe('the songbook', () => {
   const now = new Date('2026-03-10T09:00:00');
@@ -1461,15 +1652,6 @@ describe('the songbook', () => {
     expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1') })).toBe('moonlight-2');
     expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1'), 'moonlight-2': learned('moonlight-2') })).toBe('moonlight');
     expect(currentSong('moonlight-1', { 'moonlight-1': learned('moonlight-1'), 'moonlight-2': learned('moonlight-2'), moonlight: learned('moonlight') })).toBeNull();
-  });
-
-  it('offers three songs, one from each shelf before a second from any, with one already begun first', () => {
-    const lessons = upTo('hands-together');
-    const choices = songChoices(lessons, {});
-    expect(choices).toHaveLength(3);
-    expect(new Set(choices.map((e) => e.shelf)).size).toBe(3);
-    const begun = songChoices(lessons, { 'clair-de-lune': newPieceState(pieceInfo('clair-de-lune')) });
-    expect(begun[0].id).toBe('clair-de-lune');
   });
 
   it('gives the chosen song a place in the day, and never leaves it out two days running', () => {

@@ -25,6 +25,21 @@ function tone(midi: number, seconds: number, amp = 0.3): Float32Array {
   return out;
 }
 
+/** Two bowed strings on one note, a little apart and both swaying, as the app's own players sound. */
+function strings(midi: number, seconds: number, amp: number): Float32Array {
+  const out = new Float32Array(Math.floor(seconds * SR));
+  [-6, 7].forEach((cents, n) => {
+    const f0 = 440 * Math.pow(2, (midi - 69 + cents / 100) / 12);
+    let phase = n;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / SR;
+      phase += (2 * Math.PI * f0 * (1 + 0.004 * Math.sin(2 * Math.PI * (5 + n) * t))) / SR;
+      for (let h = 1; h <= 12 && h * f0 < 8000; h++) out[i] += (amp * Math.min(1, t / 0.1) * Math.sin(phase * h)) / h;
+    }
+  });
+  return out;
+}
+
 /** A tone that is let go, with the short fade a damper gives. */
 function played(midi: number, seconds: number, amp = 0.3): Float32Array {
   const out = tone(midi, seconds, amp);
@@ -124,6 +139,72 @@ describe('pitch tracker on synthetic tones', () => {
     expect(run(sig, [48]).some((d) => d.midi === 48)).toBe(false);
     const high = place([{ at: 0.5, data: tone(72, 0.6) }], 1.5);
     expect(run(high, [60]).some((d) => d.midi === 60)).toBe(false);
+  });
+
+  it('hears the notes of an electric piano, which are little more than one pure tone', () => {
+    const pure = (midi: number) => {
+      const f = 440 * Math.pow(2, (midi - 69) / 12);
+      return Float32Array.from({ length: 0.5 * SR }, (_, i) => {
+        const t = i / SR;
+        return 0.25 * Math.min(1, t / 0.003) * Math.exp(-t / 1.8) * (Math.sin(2 * Math.PI * f * t) + 0.2 * Math.sin(4 * Math.PI * f * t));
+      });
+    };
+    for (const midi of [50, 57, 60, 62]) {
+      const sig = place([{ at: 0.5, data: pure(midi) }], 1.3);
+      expect(run(sig, [midi]).map((d) => d.midi)).toEqual([midi]);
+      expect(run(sig, [midi + 1]).filter((d) => d.midi === midi + 1)).toEqual([]);
+    }
+  });
+
+  it('hears a key that is struck again five times a second, with the small noises of the action in between', () => {
+    const rnd = mulberry32(5);
+    const noise = () => Float32Array.from({ length: Math.round(0.04 * SR) }, (_, i) => 0.05 * (rnd() * 2 - 1) * Math.min(1, i / 60) * Math.exp(-i / (0.006 * SR)));
+    const strikes = [0, 1, 2, 3, 4, 5].map((i) => 0.5 + 0.2 * i);
+    const sig = place(
+      strikes.flatMap((at, i) => [
+        { at, data: played(67, 0.17, i % 2 ? 0.26 : 0.3) },
+        { at: at + 0.08, data: noise() },
+      ]),
+      2.4,
+    );
+    const heard = run(sig, [67]).filter((d) => d.midi === 67);
+    expect(heard).toHaveLength(strikes.length);
+    heard.forEach((d, i) => expect(Math.abs(d.time - strikes[i])).toBeLessThan(0.03));
+  });
+
+  it('does not take the knock of a high key for a low note', () => {
+    // As measured on a recording of a grand piano. Frequency, and level beside the note.
+    const parts = [[48, 0.32], [82, 0.14], [129, 0.13], [160, 0.09], [196, 0.13], [240, 0.07], [299, 0.18], [351, 0.045], [411, 0.05], [476, 0.056], [541, 0.056], [576, 0.045], [624, 0.035], [753, 0.056], [835, 0.05]];
+    const strikes = [0.5, 1, 1.5, 2];
+    for (const seed of [1, 2, 3]) {
+      const rnd = mulberry32(seed);
+      const phases = parts.map(() => rnd() * 2 * Math.PI);
+      const knock = Float32Array.from({ length: Math.round(0.5 * SR) }, (_, i) => {
+        const t = i / SR;
+        return 0.2 * Math.min(1, t / 0.003) * Math.exp(-t / 0.12) * parts.reduce((sum, [f, level], k) => sum + level * Math.sin(2 * Math.PI * f * t + phases[k]), 0);
+      });
+      const sig = place(strikes.flatMap((at) => [{ at, data: played(86, 0.45, 0.2) }, { at: at + 0.05, data: knock }]), 3);
+      expect(run(sig, [86]).map((d) => d.midi), `seed ${seed}`).toEqual(strikes.map(() => 86));
+    }
+  });
+
+  it('hears a soft key when it was due, under strings that never hold still, and none when nobody plays', () => {
+    const due = [0.8, 1.4, 2, 2.6, 3.2, 3.8];
+    const chord = [52, 57, 64].map((midi) => ({ at: 0.1, data: strings(midi, 4.4, 0.04) }));
+    const hear = (keys: Array<{ at: number; data: Float32Array }>) => {
+      const sig = place([...chord, ...keys], 4.6);
+      const rnd = mulberry32(5);
+      for (let i = 0; i < sig.length; i++) sig[i] += (rnd() - 0.5) * 0.004;
+      const tr = new PitchTracker(SR);
+      tr.expectedAt = (time) => new Set(due.some((t) => Math.abs(t - time) < 0.25) ? [61] : []);
+      const out: Detected[] = [];
+      for (let i = 0; i < sig.length; i += 1024) out.push(...tr.process(sig.subarray(i, Math.min(sig.length, i + 1024)), i / SR));
+      return out.filter((d) => d.midi === 61).map((d) => d.time);
+    };
+    const heard = hear(due.map((at) => ({ at, data: tone(61, 0.5, 0.05) })));
+    expect(heard).toHaveLength(due.length);
+    heard.forEach((time, i) => expect(Math.abs(time - due[i])).toBeLessThan(0.03));
+    expect(hear([])).toEqual([]);
   });
 
   it('follows a piano that is tuned flat', () => {

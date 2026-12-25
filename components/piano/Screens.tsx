@@ -1,16 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { TakePlayer } from '@/lib/piano/audio/replay';
-import { allPieces, allStages, coursePieces, getLesson, getPiece, lessonOrder, pieceInfo } from '@/lib/piano/content/catalog';
-import { NOT_USED, PRINCIPLES, TIPS, type Strength } from '@/lib/piano/content/method';
+import { jukebox } from '@/lib/piano/audio/jukebox';
+import { allPieces, allStages, coursePieces, entryOf, getLesson, getPiece, lessonOrder, pieceInfo } from '@/lib/piano/content/catalog';
+import { NOT_USED, PRINCIPLES, type Strength } from '@/lib/piano/content/method';
 import type { FlowResult } from '@/lib/piano/engine/flow';
-import { pieceProgress } from '@/lib/piano/learn/coach';
+import { inWords, standing } from '@/lib/piano/learn/coach';
 import { CHORD_LEVELS, EAR_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS, TECH_LEVELS } from '@/lib/piano/learn/generators';
 import { milestones } from '@/lib/piano/learn/milestones';
 import { markKnownThrough, undoKnown } from '@/lib/piano/learn/placement';
 import {
   DRILL_LESSON,
+  currentSong,
   dueReadingCards,
   introducedPieces,
   openDrills,
@@ -24,13 +25,15 @@ import { COURSE, daysThisWeek, exportData, totalMinutes, usePiano, type Recordin
 import { describeBackup, readBackup } from '@/lib/piano/learn/backup';
 import { isNative, shareFile } from '@/lib/piano/native/bridge';
 import { parseScore } from '@/lib/piano/music/score';
-import { addDays, dayKey, dayNumber, noonOf } from '@/lib/piano/util/emitter';
+import { dayKey, noonOf } from '@/lib/piano/util/emitter';
 import { CreditsText, PrivacyText } from './About';
-import ConnectionPanel, { ConnectionChip, ConnectionReport } from './Connection';
-import { useHints, useInputMode, useRemote, useSound, useToday } from './hooks';
+import ConnectionPanel, { ConnectionChip } from './Connection';
+import EndKeys from './EndKeys';
+import { useHints, useInputMode, useJukebox, usePlaysAlong, useRemote, useSound, useToday } from './hooks';
+import OpenMusic from './OpenMusic';
 import PlaySurface from './PlaySurface';
-import { Shelves, SongChoice, YourSong } from './Songbook';
-import { Button, Card, Icon, Pill, ProgressBar, Ring, Segmented, Sheet, Toggle } from './ui';
+import { PieceGrid, Shelves, YourSong } from './Songbook';
+import { Button, Card, Fold, Group, Icon, Mark, Pill, Row, Segmented, Sheet, Tile, Toggle } from './ui';
 
 export type View = 'today' | 'learn' | 'pieces' | 'train' | 'progress' | 'settings' | 'method';
 
@@ -51,12 +54,12 @@ export type Activity =
 
 function Page({ title, subtitle, right, children }: { title: string; subtitle?: string; right?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mc-scroll h-full">
+    <div className="mc-scroll mc-page h-full">
       <div className="mx-auto w-full max-w-5xl px-8 pb-16 pt-8">
         <div className="mb-7 flex items-end justify-between gap-4">
           <div>
-            <h1 className="font-mc-serif text-[2.6rem] leading-none">{title}</h1>
-            {subtitle && <p className="mt-2 text-[1.05rem] text-mc-muted">{subtitle}</p>}
+            <h1 className="font-mc-serif text-[3rem] leading-none">{title}</h1>
+            {subtitle && <p className="mt-2.5 text-[1.2rem] text-mc-muted">{subtitle}</p>}
           </div>
           {right}
         </div>
@@ -65,12 +68,6 @@ function Page({ title, subtitle, right, children }: { title: string; subtitle?: 
     </div>
   );
 }
-
-const BLOCK_ICON = {
-  lesson: <Icon.Learn size={20} />,
-  piece: <Icon.Pieces size={20} />,
-  drill: <Icon.Train size={20} />,
-};
 
 // ------------------------------------------------------------------ today
 
@@ -92,42 +89,28 @@ export function TodayScreen({
   const sessionDoneOn = usePiano((s) => s.sessionDoneOn);
   const saved = usePiano((s) => s.session);
   const drills = usePiano((s) => s.drills);
+  const recordings = usePiano((s) => s.recordings);
   const sound = useSound();
   const hints = useHints();
+  const now = useJukebox();
+  const mode = useInputMode();
+  const along = usePlaysAlong();
   // Kept current, so a page left open overnight shows the new day in the morning.
   const today = useToday();
   const doneToday = sessionDoneOn === today;
   const day = useMemo(
-    () => planDay({ minutes: profile.minutes, lessons, pieces, cards, days, drills, song: profile.song, again: doneToday, now: new Date() }),
+    () => planDay({ minutes: profile.minutes, lessons, pieces, cards, days, drills, song: profile.song, along, again: doneToday, now: new Date() }),
     // `today` is a dependency so that the plan is made again when the day turns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profile.minutes, profile.song, lessons, pieces, cards, days, drills, doneToday, today],
+    [profile.minutes, profile.song, lessons, pieces, cards, days, drills, along, doneToday, today],
   );
   const plan = day.blocks;
-  const minutesToday = Math.round((days[today]?.seconds ?? 0) / 60);
-  // Days of the last seven with practice in them. It is not a run that one missed day can break.
-  const week = daysThisWeek(days, today);
   const date = noonOf(today).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-  const tip = TIPS[dayNumber(today) % TIPS.length];
   const firstTime = Object.keys(lessons).length === 0 && Object.keys(days).length === 0;
   // The next lesson, for a learner who wants more than the day's plan holds, with the reason it is not in the plan.
   const upNext = day.upNext;
-  const offerLesson = upNext !== undefined && day.held !== null && !firstTime;
-  const lessonToday = Object.values(lessons).some((l) => l.done && !l.skipped && l.doneOn === today);
-  const word = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
-  const count = word(day.waiting.length);
-  // How many of them have to be learned before the next lesson comes of itself.
-  const toLearn = day.toLearn;
-  const whyHeld =
-    day.held === 'pieces'
-      ? `You have ${count} pieces still to learn, so today is for them, and what you were taught gets played. A new lesson comes once ${
-          toLearn === 1 ? 'one of them is' : `${word(toLearn)} of them are`
-        } learned${day.comesIn === null ? '' : day.comesIn === 1 ? ', or after one more day of practice at the latest' : `, or after ${word(day.comesIn)} more days of practice at the latest`}.`
-      : day.held === 'turn'
-        ? `With ${profile.minutes} minutes a day, lessons and pieces take the days in turn, and today is the piece's.`
-        : lessonToday
-          ? 'The course moves at one new lesson a day at most, because that is what holds best.'
-          : 'The session for today is done, and extra practice has nothing new in it.';
+  // Not on the first day back after a while, which is one piece and nothing else.
+  const offerLesson = upNext !== undefined && day.held !== null && day.held !== 'away' && !firstTime;
   // A session begun today is picked up where it stopped, with the parts it had then.
   const resume = useMemo(() => {
     if (!saved || saved.on !== today || doneToday) return null;
@@ -142,9 +125,10 @@ export function TodayScreen({
   const next: Block | undefined = parts[at];
   /** How far a lesson has got, when it was left part way. */
   const stepOf = (id: string) => (lessons[id]?.done && !lessons[id]?.skipped ? 0 : (lessons[id]?.step ?? 0));
+  const leftAt = (id: string) => `Left at step ${stepOf(id) + 1} of ${getLesson(id).steps.length}`;
   const partDetail = (b: Block) => {
     const step = b.kind === 'lesson' ? stepOf(b.id) : 0;
-    return step > 0 ? `Left at step ${step + 1} of ${getLesson(b.id).steps.length}. It opens there` : b.detail;
+    return step > 0 ? leftAt(b.id) : b.detail;
   };
   const begin = useCallback(() => {
     if (parts.length > 0) onStart({ kind: 'session', blocks: parts, from: at, skipped: resume?.skipped, base: resume?.base });
@@ -154,13 +138,13 @@ export function TodayScreen({
   useRemote({ primary: begin }, front && parts.length > 0 && !doneToday);
   // A session that was begun, or whose first part is a lesson left part way, is carried on, not started.
   const begun = at > 0 || (next?.kind === 'lesson' && stepOf(next.id) > 0);
-  // The first day keeps both of its lessons at every session length, so it can run over.
-  const runsLong = firstTime && planMinutes(plan) > profile.minutes + 2;
   const left = planMinutes(parts.slice(at));
   // Lessons opened from the course and left part way, which the day's parts would not lead back to.
   const halfway = lessonOrder().filter((id) => stepOf(id) > 0 && !parts.some((b) => b.kind === 'lesson' && b.id === id));
-  const alone = (b: Block) =>
-    onStart(b.kind === 'lesson' ? { kind: 'lesson', id: b.id } : b.kind === 'piece' ? { kind: 'piece', id: b.id, minutes: b.minutes } : { kind: 'drill', id: b.id });
+  const alone = (b: Block) => {
+    if (b.kind === 'choose') onGo('pieces');
+    else onStart(b.kind === 'lesson' ? { kind: 'lesson', id: b.id } : b.kind === 'piece' ? { kind: 'piece', id: b.id, minutes: b.minutes } : { kind: 'drill', id: b.id });
+  };
   /** A lesson of the day's parts that was finished some other way, as from the course. It is done all the same. */
   const doneElsewhere = (b: Block) => b.kind === 'lesson' && lessons[b.id]?.done === true && lessons[b.id]?.skipped !== true;
   /**
@@ -186,149 +170,164 @@ export function TodayScreen({
     alone(b);
   };
 
+  // What the day is about: the learner's own song, or the piece their lessons brought them. Without either, what comes first.
+  const main = parts.find((b) => b.kind === 'piece' && b.id === day.piece);
+  const over = doneToday || !next;
+  // What Begin opens is named large, and the list is of the rest, so that nothing is said twice.
+  const rest = parts.map((b, i) => ({ b, i })).filter(({ i }) => over || i !== at);
+  const text = over
+    ? 'Come back tomorrow'
+    : firstTime && parts.length > 1
+      ? `Three notes to begin with, then ${parts.some((b) => b.kind === 'lesson' && b !== next) ? 'a melody by Beethoven' : 'a piece you choose yourself'}`
+      : `${partDetail(next)}${rest.length > 0 ? '' : `. About ${next.minutes} minutes`}`;
+  // The last time they played it, to be heard before it begins, or once the day is done.
+  const heard = over ? main : next?.kind === 'piece' ? next : undefined;
+  const last = heard ? (recordings[heard.id]?.latest ?? recordings[heard.id]?.first) : undefined;
+  const song = profile.song && currentSong(profile.song, pieces) === null ? entryOf(profile.song) : undefined;
+  const chooses = currentSong(profile.song, pieces) === null && !parts.some((b) => b.kind === 'choose');
+
   return (
-    <Page title="Today" subtitle={date} right={<ConnectionChip onClick={() => onGo('settings')} />}>
+    // The piano is spoken of only while it is not connected.
+    <Page title={greeting()} subtitle={date} right={mode === 'midi' ? undefined : <ConnectionChip onClick={() => onGo('settings')} />}>
       {sound?.route === 'bluetooth' && (
-        <button onClick={() => onGo('settings')} className="mb-5 block w-full rounded-2xl border border-mc-hint/40 bg-mc-hint/10 px-5 py-3.5 text-left">
-          <span className="font-semibold text-mc-hint-ink">The iPad&apos;s sound is going over Bluetooth{sound.name ? ` to ${sound.name}` : ''}, which makes it late.</span>{' '}
-          <span className="text-mc-muted">The click will lag behind your hands. Settings says what to do.</span>
+        <button onClick={() => onGo('settings')} className="mb-5 flex w-full items-center gap-4 rounded-2xl bg-mc-hint/10 px-6 py-4 text-left text-[1.15rem] font-semibold leading-snug text-mc-hint-ink active:opacity-60">
+          <span className="flex-1">The iPad&apos;s sound goes over Bluetooth, so it comes late</span>
+          <Icon.Right size={22} className="shrink-0" />
         </button>
       )}
-      <div className="grid gap-6 landscape:grid-cols-[1fr_300px]">
-        <Card className="p-7">
-          {/* One thing to do, said large enough to read from the bench: what comes next, and the button that starts it. */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-[0.95rem] font-semibold uppercase tracking-widest text-mc-muted">
-                {doneToday
-                  ? 'Your session'
-                  : at > 0
-                    ? `Your session, part ${at + 1} of ${parts.length}`
-                    : firstTime
-                      ? `Your first session, about ${planMinutes(parts)} minutes`
-                      : `Your session, about ${planMinutes(parts)} minutes in ${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`}
-              </div>
-              <h2 className="mt-1 font-mc-serif text-[2.5rem] leading-tight">{doneToday || !next ? 'Today is done' : next.title}</h2>
-              <p className="mt-1.5 max-w-2xl text-[1.25rem] leading-snug text-mc-muted">
-                {doneToday || !next
-                  ? parts.length > 0
-                    ? 'Rest is part of learning. Come back tomorrow. If you want more today, this is extra practice with nothing new in it.'
-                    : 'Rest is part of learning. Come back tomorrow.'
-                  : at > 0
-                    ? `${partDetail(next).replace(/[.\s]+$/, '')}. About ${left} minutes are left.`
-                    : firstTime && parts.length > 1
-                      ? `By the end of it you will have played your first tune.${runsLong ? ` It is longer than your usual ${profile.minutes} minutes, today only, and you can stop after any part.` : ''}`
-                      : `${partDetail(next).replace(/[.\s]+$/, '')}.`}
-              </p>
-            </div>
-            {doneToday && (
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-mc-ok text-white">
-                <Icon.Check size={26} />
-              </span>
+      <div className={`grid items-start gap-5 ${firstTime ? '' : 'lg:grid-cols-[minmax(0,1fr)_20rem]'}`}>
+        {/* One thing to do, said large enough to read from the bench: the music the day is about, and the button that starts it. */}
+        <Card className="px-7 pb-6 pt-7">
+          <h2 className="font-mc-serif text-[2.8rem] leading-[1.1]">{over ? 'Today is done' : next.title}</h2>
+          <p className="mt-2 text-[1.3rem] leading-snug text-mc-muted">{text}</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            {parts.length > 0 && (
+              <Button
+                size="lg"
+                variant={doneToday ? 'soft' : 'primary'}
+                className="min-w-[16rem] flex-1"
+                onClick={begin}
+                icon={<Icon.Play size={22} />}
+                // The session starts from the piano: sit down, press the top key, play.
+                hint={doneToday ? undefined : hints.top}
+              >
+                {doneToday ? 'Practise some more' : begun ? 'Carry on' : 'Begin'}
+              </Button>
+            )}
+            {heard && last && (
+              <Button size="lg" variant="soft" onClick={() => jukebox.take(`last:${heard.id}`, last.take, heard.id)} icon={now ? <Icon.Stop size={20} /> : <Icon.Ear size={22} />}>
+                {now ? 'Stop' : doneToday ? 'Hear yourself' : 'Hear last time'}
+              </Button>
             )}
           </div>
-          {parts.length > 0 && (
-            <Button
-              size="lg"
-              variant={doneToday ? 'soft' : 'primary'}
-              className="mt-5 w-full"
-              onClick={begin}
-              icon={<Icon.Play size={22} />}
-              // The session starts from the piano: sit down, press the top key, play.
-              hint={doneToday ? undefined : hints.top}
-            >
-              {doneToday ? 'Practise some more' : begun ? 'Carry on' : firstTime ? 'Begin' : 'Start session'}
-            </Button>
+          {rest.length > 0 && (
+            <div className="mb-2.5 mt-7 flex items-baseline justify-between gap-4 text-[1.15rem] text-mc-muted">
+              <span>{over ? 'Extra practice' : at > 0 ? 'Also today' : 'Then'}</span>
+              <span>{at > 0 && !over ? `About ${count(left, 'minute', 'minutes')} left` : `About ${planMinutes(parts)} minutes in all`}</span>
+            </div>
           )}
-          <ol className="mt-6 space-y-2">
-            {parts.map((b, i) => {
-              const behind = !doneToday && i < at;
+          <ol className="space-y-2">
+            {rest.map(({ b, i }) => {
+              const behind = !over && i < at;
               // A part that was passed over is behind, and it is not done.
               const passed = behind && (resume?.skipped ?? []).includes(i);
-              const finished = (behind && !passed) || (!doneToday && doneElsewhere(b));
-              const isNext = !doneToday && i === at;
+              const finished = (behind && !passed) || (!over && doneElsewhere(b));
               return (
                 <li key={`${b.kind}-${b.id}-${i}`}>
-                  <button
+                  <Tile
+                    inside
+                    mark={<Mark tone={finished ? 'ok' : 'plain'}>{finished ? <Icon.Check size={24} /> : partIcon(b)}</Mark>}
+                    title={b.title}
+                    text={passed ? 'Passed over' : finished ? 'Done' : partDetail(b)}
+                    right={finished || passed ? undefined : `${b.minutes} min`}
+                    quiet={behind}
                     onClick={() => open(i)}
-                    aria-current={isNext ? 'step' : undefined}
-                    className={`flex w-full items-center gap-4 rounded-2xl px-4 py-3 text-left active:bg-mc-raised ${isNext ? 'bg-mc-bg ring-2 ring-inset ring-mc-ink/60' : 'bg-mc-bg'}`}
-                  >
-                    <span
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${finished ? 'bg-mc-ok text-white' : 'bg-mc-surface text-mc-muted'}`}
-                      aria-label={finished ? 'Done' : undefined}
-                    >
-                      {finished ? <Icon.Check size={22} /> : BLOCK_ICON[b.kind]}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate font-semibold ${behind ? 'text-mc-muted' : ''}`}>
-                        {i + 1}. {b.title}
-                      </span>
-                      <span className="block truncate text-[1.05rem] text-mc-muted">{finished ? 'Done' : passed ? 'Passed over. Tap to do it after all' : partDetail(b)}</span>
-                    </span>
-                    {!behind && <span className="shrink-0 text-[1.05rem] tabular-nums text-mc-muted">{b.minutes} min</span>}
-                  </button>
+                  />
                 </li>
               );
             })}
           </ol>
-          {halfway.slice(0, 2).map((id) => (
-            <div key={id} className="mt-3 flex items-center justify-between gap-4 rounded-2xl border border-mc-line px-4 py-3">
-              <div className="min-w-0">
-                <div className="truncate font-semibold">{getLesson(id).title}</div>
-                <div className="text-[1.05rem] leading-snug text-mc-muted">
-                  A lesson you left at step {stepOf(id) + 1} of {getLesson(id).steps.length}.
-                </div>
-              </div>
-              <Button variant="soft" className="shrink-0" onClick={() => onStart({ kind: 'lesson', id })}>
-                Carry on
-              </Button>
-            </div>
-          ))}
-          {offerLesson && upNext && (
-            <div className="mt-3 flex items-center justify-between gap-4 rounded-2xl border border-mc-line px-4 py-3">
-              <div className="min-w-0">
-                <div className="font-semibold">Want something new?</div>
-                <div className="text-[1.05rem] leading-snug text-mc-muted">
-                  {whyHeld} The next is <span className="text-mc-ink">{getLesson(upNext).title}</span>, and taking it now is your call.
-                </div>
-              </div>
-              <Button variant="soft" className="shrink-0" onClick={() => onStart({ kind: 'lesson', id: upNext })}>
-                Take it now
-              </Button>
-            </div>
-          )}
         </Card>
-
-        <div className="space-y-4">
-          <Card className="flex items-center gap-4 p-5">
-            <Ring value={Math.min(1, minutesToday / Math.max(1, profile.minutes))} size={64}>
-              {minutesToday}
-            </Ring>
-            <div>
-              <div className="font-semibold">
-                {minutesToday} of {profile.minutes} minutes
-              </div>
-              <div className="text-[1.05rem] text-mc-muted">practised today</div>
-            </div>
-          </Card>
-          <Card className="flex items-center gap-4 p-5">
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-mc-raised text-mc-hint">
-              <Icon.Flame size={30} />
-            </span>
-            <div>
-              <div className="font-semibold">{week === 0 ? 'A fresh week' : week === 1 ? 'One day this week' : `${week} of the last 7 days`}</div>
-              <div className="text-[1.05rem] text-mc-muted">{week === 0 ? 'It starts with today' : week >= 5 ? 'Short and regular wins' : 'A day missed costs nothing. Play today'}</div>
-            </div>
-          </Card>
-          {!firstTime && <SongChoice onOpen={(id) => onStart({ kind: 'piece', id })} onSeeAll={() => onGo('pieces')} />}
-          <Card className="p-5">
-            <div className="text-[0.9rem] font-semibold uppercase tracking-widest text-mc-muted">Practice tip</div>
-            <p className="mt-2 text-[1.1rem] leading-relaxed text-mc-muted">{tip}</p>
-          </Card>
-        </div>
+        {!firstTime && (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <Week today={today} />
+            {halfway.slice(0, 2).map((id) => (
+              <Tile key={id} mark={<Mark><Icon.Learn size={24} /></Mark>} title={getLesson(id).title} text={leftAt(id)} onClick={() => onStart({ kind: 'lesson', id })} />
+            ))}
+            {offerLesson && upNext && (
+              <Tile
+                mark={<Mark><Icon.Learn size={24} /></Mark>}
+                title={getLesson(upNext).title}
+                text={
+                  day.held === 'pieces'
+                    ? `Next lesson, after ${inWords(day.toLearn)} more ${day.toLearn === 1 ? 'piece' : 'pieces'}`
+                    : day.held === 'turn'
+                      ? 'Next lesson, on another day'
+                      : 'Next lesson, tomorrow or now'
+                }
+                onClick={() => onStart({ kind: 'lesson', id: upNext })}
+              />
+            )}
+            {chooses && (
+              <Tile
+                mark={<Mark><Icon.Pieces size={24} /></Mark>}
+                title={song ? `${song.title} is yours` : 'Choose a song'}
+                text={song ? 'What comes next?' : 'It opens every session'}
+                onClick={() => onGo('pieces')}
+              />
+            )}
+          </div>
+        )}
       </div>
     </Page>
+  );
+}
+
+function greeting(): string {
+  const hour = new Date().getHours();
+  return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening';
+}
+
+const DRILL_ICON: Record<DrillKind, (p: { size?: number }) => ReactNode> = {
+  reading: Icon.Eye,
+  ear: Icon.Ear,
+  rhythm: Icon.Pulse,
+  sight: Icon.Train,
+  technique: Icon.Steps,
+  chords: Icon.Chord,
+};
+
+function partIcon(b: Block): ReactNode {
+  const It = b.kind === 'lesson' ? Icon.Learn : b.kind === 'drill' ? DRILL_ICON[b.id] : Icon.Pieces;
+  return <It size={24} />;
+}
+
+/** The last seven days, and on which of them the learner played. It counts days, and never days in a row. */
+function Week({ today }: { today: string }) {
+  const days = usePiano((s) => s.days);
+  const noon = noonOf(today).getTime();
+  const seven = Array.from({ length: 7 }, (_, i) => new Date(noon - (6 - i) * 86400000));
+  const played = daysThisWeek(days, today);
+  return (
+    <Card className="px-5 py-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-[1.25rem] font-semibold">This week</h2>
+        {played > 0 && <span className="text-[1.1rem] text-mc-muted">{count(played, 'day', 'days')}</span>}
+      </div>
+      <ol className="mt-3 flex justify-between">
+        {seven.map((d) => {
+          const on = (days[dayKey(d)]?.seconds ?? 0) >= 60;
+          return (
+            <li key={d.getTime()} className="flex flex-col items-center gap-1" aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long' })}, ${on ? 'played' : 'not played'}`}>
+              <span className={`flex h-8 w-8 items-center justify-center rounded-full ${on ? 'bg-mc-ok text-mc-bg' : 'bg-mc-raised'}`}>{on && <Icon.Check size={17} />}</span>
+              <span className="text-[0.95rem] text-mc-muted" aria-hidden="true">
+                {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
   );
 }
 
@@ -337,109 +336,88 @@ export function TodayScreen({
 export function LearnScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const lessons = usePiano((s) => s.lessons);
   const [confirm, setConfirm] = useState<number | null>(null);
+  // The stage the learner is in is open. The others are their names, and open with a touch.
+  const [unfolded, setUnfolded] = useState<number[]>(() => {
+    const next = lessonOrder().find((id) => usePiano.getState().lessons[id]?.done !== true);
+    return allStages().filter((stage) => next !== undefined && stage.lessons.includes(next)).map((stage) => stage.id);
+  });
   const isDone = (id: string) => lessons[id]?.done === true;
   const isKnown = (id: string) => lessons[id]?.skipped === true;
   const order = lessonOrder();
   const nextId = order.find((id) => !isDone(id));
-  const first = allStages()[0];
 
-  // Open at the stage the learner has reached. A new learner is already there, at the top of the page.
+  // Open at the stage the learner has reached, unless all of it can be seen from the top of the page.
   const here = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (nextId && !first.lessons.includes(nextId)) here.current?.scrollIntoView({ block: 'start' });
+    const page = here.current?.closest('.mc-scroll');
+    if (here.current && page && here.current.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom) here.current.scrollIntoView({ block: 'start' });
     // Only when the page opens. It does not jump about while a stage is marked or unmarked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
-    <Page title="Learn" subtitle="The course, one short lesson at a time. Any lesson opens, and the next in order is marked.">
-      <div className="space-y-8">
+    <Page title="Learn">
+      <div className="-mt-2 divide-y divide-mc-line">
         {allStages().map((stage) => {
           const known = stage.lessons.filter(isKnown).length;
           const taken = stage.lessons.filter(isDone).length - known;
           const all = taken + known === stage.lessons.length;
+          const open = unfolded.includes(stage.id);
           return (
-            <section key={stage.id} ref={stage.lessons.includes(nextId ?? '') ? here : undefined} className="scroll-mt-4">
-              <div className="mb-3 flex items-end justify-between gap-4">
-                <div>
-                  <div className="text-[0.9rem] font-semibold uppercase tracking-widest text-mc-muted">Stage {stage.id}</div>
-                  <h2 className="font-mc-serif text-2xl">{stage.title}</h2>
-                  <p className="text-mc-muted">{stage.goal}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
+            <section key={stage.id} ref={stage.lessons.includes(nextId ?? '') ? here : undefined}>
+              <button
+                onClick={() => setUnfolded((was) => (was.includes(stage.id) ? was.filter((x) => x !== stage.id) : [...was, stage.id]))}
+                aria-expanded={open}
+                className="flex min-h-[6rem] w-full items-center gap-5 py-4 text-left active:opacity-60"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mc-serif text-[1.9rem] leading-tight">{stage.title}</span>
+                  <span className="mt-0.5 block text-[1.15rem] leading-snug text-mc-muted">{stage.goal}</span>
+                </span>
+                <span className={`shrink-0 text-[1.15rem] tabular-nums ${all && known === 0 ? 'font-semibold text-mc-ok-ink' : 'text-mc-muted'}`}>
+                  {known === stage.lessons.length ? 'Marked as known' : known > 0 ? `${taken} done, ${known} known` : `${taken} of ${stage.lessons.length}`}
+                </span>
+                <Icon.Down size={24} className={`shrink-0 text-mc-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+              </button>
+              {open && (
+                <div className="pb-6 pt-1">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {stage.lessons.map((id) => {
+                      const lesson = getLesson(id);
+                      const done = isDone(id);
+                      const skipped = isKnown(id);
+                      const isNext = id === nextId;
+                      const started = !done && (lessons[id]?.step ?? 0) > 0;
+                      // Nothing is locked. The course has an order, and the next lesson in it is marked, but any lesson opens.
+                      return (
+                        <Tile
+                          key={id}
+                          current={isNext}
+                          // A lesson taken is filled in. One only marked as known is outlined: it was passed over, not done.
+                          mark={<Mark tone={skipped ? 'line' : done ? 'ok' : isNext ? 'ink' : 'soft'}>{done && !skipped ? <Icon.Check size={24} /> : order.indexOf(id) + 1}</Mark>}
+                          title={lesson.title}
+                          text={lesson.summary}
+                          right={started ? 'Started' : skipped ? 'Known' : done ? undefined : `${lesson.minutes} min`}
+                          onClick={() => onStart({ kind: 'lesson', id })}
+                        />
+                      );
+                    })}
+                  </div>
                   {/* Marking a stage as known is a guess about oneself, so it can be taken back. */}
-                  {known > 0 ? (
-                    <Button variant="ghost" size="sm" onClick={() => undoKnown(stage.id)}>
-                      Undo marked as known
+                  {(known > 0 || !all) && (
+                    <Button variant="ghost" size="sm" className="-ml-3 mt-3" onClick={() => (known > 0 ? undoKnown(stage.id) : setConfirm(stage.id))}>
+                      {known > 0 ? 'Undo marked as known' : 'I know this already'}
                     </Button>
-                  ) : (
-                    !all && (
-                      <Button variant="ghost" size="sm" onClick={() => setConfirm(stage.id)}>
-                        I know this already
-                      </Button>
-                    )
                   )}
-                  <Pill tone={all && known === 0 ? 'ok' : 'muted'}>
-                    {known === stage.lessons.length ? 'Marked as known' : known > 0 ? `${taken} done, ${known} known` : `${taken} of ${stage.lessons.length}`}
-                  </Pill>
                 </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {stage.lessons.map((id) => {
-                  const lesson = getLesson(id);
-                  const done = isDone(id);
-                  const skipped = isKnown(id);
-                  const isNext = id === nextId;
-                  // Nothing is locked. The course has an order, and the next lesson in it is marked, but any lesson opens.
-                  return (
-                    <button
-                      key={id}
-                      onClick={() => onStart({ kind: 'lesson', id })}
-                      aria-current={isNext ? 'step' : undefined}
-                      className={`flex items-center gap-4 rounded-2xl border p-4 text-left transition-transform active:scale-[0.99] ${
-                        isNext ? 'border-mc-ink bg-mc-surface ring-1 ring-mc-ink' : 'border-mc-line bg-mc-surface'
-                      }`}
-                    >
-                      {/* A lesson taken is filled in. One only marked as known is outlined: it was passed over, not done. */}
-                      <span
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-semibold tabular-nums ${
-                          skipped
-                            ? 'border-2 border-mc-line text-mc-muted'
-                            : done
-                              ? 'bg-mc-ok text-white'
-                              : isNext
-                                ? 'bg-mc-ink text-mc-bg'
-                                : 'bg-mc-raised text-mc-muted'
-                        }`}
-                      >
-                        {done && !skipped ? <Icon.Check size={22} /> : order.indexOf(id) + 1}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2 font-semibold leading-snug">{lesson.title}</span>
-                        <span className="line-clamp-2 text-[1.05rem] text-mc-muted">{lesson.summary}</span>
-                      </span>
-                      {/* A lesson left part way through says so. */}
-                      {!done && (lessons[id]?.step ?? 0) > 0 ? (
-                        <Pill tone="accent">Started</Pill>
-                      ) : skipped ? (
-                        <Pill>Known</Pill>
-                      ) : isNext ? (
-                        <Pill tone="accent">Next</Pill>
-                      ) : (
-                        <span className="shrink-0 text-[1.05rem] tabular-nums text-mc-muted">{lesson.minutes} min</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              )}
             </section>
           );
         })}
       </div>
       <Sheet open={confirm !== null} onClose={() => setConfirm(null)} title="Skip ahead?">
-        <p className="text-[1.15rem] leading-relaxed text-mc-muted">
-          This marks every lesson up to the end of stage {confirm} as known, and adds its notes to your reading review. The lessons stay open, their
-          pieces stay on the Pieces page, and the mark can be undone here whenever you like.
+        <p className="text-[1.2rem] leading-snug text-mc-muted">
+          Every lesson up to the end of {allStages().find((x) => x.id === confirm)?.title ?? 'this stage'} is marked as known. They stay open to you, and you can undo it here.
         </p>
         <div className="mt-6 flex justify-end gap-3">
           <Button variant="soft" onClick={() => setConfirm(null)}>
@@ -464,71 +442,33 @@ export function LearnScreen({ onStart }: { onStart: (a: Activity) => void }) {
 export function PiecesScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const lessons = usePiano((s) => s.lessons);
   const states = usePiano((s) => s.pieces);
+  const now = useJukebox();
   const introduced = useMemo(() => introducedPieces(lessons, states), [lessons, states]);
   const passed = useMemo(() => skippedPieces(lessons, states), [lessons, states]);
-  const all = allPieces();
-  const course = coursePieces();
+  const course = coursePieces().map((p) => p.id);
   const open = (id: string) => onStart({ kind: 'piece', id });
-  type Group = { title: string; note: string; ids: string[] };
-  const practice: Group = { title: 'In practice', note: 'Pieces from your lessons that you are still learning.', ids: introduced.filter((id) => !states[id]?.learned) };
-  const rest: Group[] = [
-    { title: 'Learned', note: 'These come back for a play through now and then, so they stay with you.', ids: all.filter((p) => states[p.id]?.learned).map((p) => p.id) },
-    { title: 'From lessons you skipped', note: 'Easier pieces from the part of the course you marked as known. Open any you would like to play.', ids: passed.filter((id) => !states[id]?.learned) },
-    {
-      title: 'Ahead of you',
-      note: 'You can open any of these whenever you like. The lessons will bring them in order.',
-      ids: course.filter((p) => !introduced.includes(p.id) && !passed.includes(p.id) && !states[p.id]?.learned).map((p) => p.id),
-    },
+  const learned = (id: string) => states[id]?.learned === true;
+  const groups: Array<{ title: string; ids: string[] }> = [
+    { title: 'From your lessons', ids: introduced.filter((id) => !learned(id)) },
+    { title: 'Yours to play', ids: allPieces().map((p) => p.id).filter(learned) },
+    { title: 'From lessons you skipped', ids: passed.filter((id) => !learned(id)) },
+    { title: 'Coming in the lessons', ids: course.filter((id) => !introduced.includes(id) && !passed.includes(id) && !learned(id)) },
   ];
-  const section = (g: Group) => (
-    <section key={g.title}>
-      <h2 className="font-mc-serif text-2xl">{g.title}</h2>
-      <p className="mb-3 text-mc-muted">{g.note}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {g.ids.map((id) => {
-          const piece = all.find((p) => p.id === id)!;
-          const info = pieceInfo(id);
-          const progress = pieceProgress(info, states[id]);
-          return (
-            <button
-              key={id}
-              onClick={() => open(id)}
-              className="rounded-2xl border border-mc-line bg-mc-surface p-4 text-left transition-transform active:scale-[0.99]"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{piece.title}</div>
-                  <div className="truncate text-[1.05rem] text-mc-muted">{piece.composer ?? (piece.shelf ? 'Written for this course' : 'A study written for this course')}</div>
-                </div>
-                <Pill tone={states[id]?.learned ? 'ok' : 'muted'}>{states[id]?.learned ? 'Learned' : `Stage ${piece.stage}`}</Pill>
-              </div>
-              <div className="mt-3 flex items-center gap-3">
-                <ProgressBar value={progress} tone="ok" />
-                <span className="w-10 shrink-0 text-right text-[0.85rem] tabular-nums text-mc-muted">{Math.round(progress * 100)}%</span>
-              </div>
-              <div className="mt-2 text-[1rem] text-mc-muted">
-                {info.hands.length === 2 ? 'Both hands' : info.hands[0] === 'R' ? 'Right hand' : 'Left hand'}, {info.measures} measures
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
+  const [practice, ...rest] = groups;
+  const section = (g: { title: string; ids: string[] }) =>
+    g.ids.length > 0 && (
+      <section key={g.title}>
+        <h2 className="mb-3 font-mc-serif text-[1.75rem] leading-tight">{g.title}</h2>
+        <PieceGrid ids={g.ids} now={now} onOpen={open} />
+      </section>
+    );
   return (
-    <Page title="Pieces" subtitle="Everything you can play, and everything still to come.">
-      <div className="space-y-8">
-        <YourSong onOpen={open} />
-        {practice.ids.length > 0 && section(practice)}
-        <section>
-          <h2 className="font-mc-serif text-2xl">Songbook</h2>
-          <p className="mb-4 text-mc-muted">
-            Music you choose for yourself. Open one and it becomes your song, with a place in every session. Nothing here is locked. A song says which lessons it leans on, and
-            the choice is yours.
-          </p>
-          <Shelves onOpen={open} />
-        </section>
-        {rest.filter((g) => g.ids.length > 0).map(section)}
+    <Page title="Pieces" right={<OpenMusic onOpen={open} />}>
+      <div className="space-y-9">
+        <YourSong now={now} onOpen={open} />
+        {section(practice)}
+        <Shelves now={now} onOpen={open} />
+        {rest.map(section)}
       </div>
     </Page>
   );
@@ -543,68 +483,33 @@ export function TrainScreen({ onStart }: { onStart: (a: Activity) => void }) {
   const due = dueReadingCards(cards, new Date()).length;
   const known = Object.keys(cards).filter((id) => id.startsWith('read:')).length;
   const open = openDrills(lessons);
-  // What an exercise says under its name while the lesson that prepares it is still to come.
-  const waits = (kind: Exclude<DrillKind, 'reading'>, ready: string) => (open.includes(kind) ? ready : `Best after the lesson called ${getLesson(DRILL_LESSON[kind]).title}`);
-  const items: Array<{ id: DrillKind; title: string; text: string; meta: string; icon: ReactNode }> = [
+  // Its level, or the lesson that prepares it while that is still to come.
+  const drill = (id: Exclude<DrillKind, 'reading'>, title: string, text: string, levels: number) => ({
+    id,
+    title,
+    text: open.includes(id) ? text : `After the lesson ${getLesson(DRILL_LESSON[id]).title}`,
+    right: open.includes(id) ? `Level ${drills[id]?.level ?? 1} of ${levels}` : undefined,
+  });
+  const items: Array<{ id: DrillKind; title: string; text: string; right?: string }> = [
     {
       id: 'reading',
       title: 'Note reading',
-      text: 'A note appears on the staff and you play it. Notes you know well come back less often.',
-      meta: known === 0 ? 'Opens with the reading lessons' : due > 0 ? `${due} due now, ${known} notes in all` : `${known} notes, none due`,
-      icon: <Icon.Eye size={24} />,
+      text: known === 0 ? 'Opens with the reading lessons' : 'See a note and play it',
+      right: known === 0 ? undefined : due > 0 ? `${due} due` : count(known, 'note', 'notes'),
     },
-    {
-      id: 'ear',
-      title: 'Play by ear',
-      text: 'Hear a short pattern and play it back, with nothing to look at.',
-      meta: waits('ear', `Level ${drills.ear?.level ?? 1} of ${EAR_LEVELS}`),
-      icon: <Icon.Ear size={24} />,
-    },
-    {
-      id: 'rhythm',
-      title: 'Rhythm',
-      text: 'Tap written rhythms in time with the beat, on any key.',
-      meta: waits('rhythm', `Level ${drills.rhythm?.level ?? 1} of ${RHYTHM_LEVELS}`),
-      icon: <Icon.Pulse size={24} />,
-    },
-    {
-      id: 'sight',
-      title: 'Sight reading',
-      text: 'A new melody every time. Look it over, then play it once without stopping.',
-      meta: waits('sight', `Level ${drills.sight?.level ?? 1} of ${SIGHT_LEVELS}`),
-      icon: <Icon.Pieces size={24} />,
-    },
-    {
-      id: 'technique',
-      title: 'Scales and arpeggios',
-      text: 'A scale or an arpeggio, played with the beat. The app listens for an even run, every note the same length.',
-      meta: waits('technique', `Level ${drills.technique?.level ?? 1} of ${TECH_LEVELS}`),
-      icon: <Icon.Steps size={24} />,
-    },
-    {
-      id: 'chords',
-      title: 'Chords',
-      text: 'Chord symbols appear and you play them, whole or one note at a time, anywhere on the keyboard.',
-      meta: waits('chords', `Level ${drills.chords?.level ?? 1} of ${CHORD_LEVELS}`),
-      icon: <Icon.Chord size={24} />,
-    },
+    drill('ear', 'Play by ear', 'Play back what you hear', EAR_LEVELS),
+    drill('rhythm', 'Rhythm', 'Tap with the beat', RHYTHM_LEVELS),
+    drill('sight', 'Sight reading', 'A new melody every time', SIGHT_LEVELS),
+    drill('technique', 'Scales and arpeggios', 'Even runs, with the beat', TECH_LEVELS),
+    drill('chords', 'Chords', 'See a symbol, play it', CHORD_LEVELS),
   ];
   return (
-    <Page title="Train" subtitle="Short exercises for one skill at a time. The difficulty follows how you do.">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((it) => (
-          <button
-            key={it.id}
-            onClick={() => onStart({ kind: 'drill', id: it.id })}
-            // Cards in a row share a height. Their contents start from the top, so the icons and titles line up.
-            className="flex flex-col items-start rounded-2xl border border-mc-line bg-mc-surface p-6 text-left transition-transform active:scale-[0.99]"
-          >
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-mc-raised text-mc-ink">{it.icon}</span>
-            <div className="mt-4 font-mc-serif text-2xl">{it.title}</div>
-            <p className="mt-1 text-mc-muted">{it.text}</p>
-            <div className="mt-auto pt-4 text-[1.05rem] font-semibold text-mc-muted">{it.meta}</div>
-          </button>
-        ))}
+    <Page title="Train" subtitle="Short exercises, one skill at a time">
+      <div className="grid gap-3 landscape:grid-cols-2">
+        {items.map((it) => {
+          const It = DRILL_ICON[it.id];
+          return <Tile key={it.id} mark={<Mark><It size={24} /></Mark>} title={it.title} text={it.text} right={it.right} onClick={() => onStart({ kind: 'drill', id: it.id })} />;
+        })}
       </div>
     </Page>
   );
@@ -619,160 +524,106 @@ function dayText(day: string): string {
   return d.toLocaleDateString(undefined, sameYear ? { month: 'long', day: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
+/** So many of something, in words a person would use. */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function ProgressScreen() {
   const days = usePiano((s) => s.days);
   const lessons = usePiano((s) => s.lessons);
   const pieces = usePiano((s) => s.pieces);
   const cards = usePiano((s) => s.cards);
-  const profile = usePiano((s) => s.profile);
+  const startedOn = usePiano((s) => s.profile.startedOn);
   const recordings = usePiano((s) => s.recordings);
-  const path = useMemo(() => milestones(profile.startedOn, lessons, pieces), [profile.startedOn, lessons, pieces]);
+  const now = useJukebox();
+  const path = useMemo(() => milestones(startedOn, lessons, pieces), [startedOn, lessons, pieces]);
   const [allPath, setAllPath] = useState(false);
-  // One recording plays at a time. `hearing` names it.
-  const player = useRef<TakePlayer | null>(null);
-  const [hearing, setHearing] = useState<string | null>(null);
-  useEffect(() => () => player.current?.stop(), []);
-  const hear = (key: string, recording: Recording) => {
-    const p = (player.current ??= new TakePlayer());
-    p.stop();
-    if (hearing === key) {
-      setHearing(null);
-      return;
-    }
-    setHearing(key);
-    p.play(recording.take, { onDone: () => setHearing((now) => (now === key ? null : now)) });
-  };
-  const kept = allPieces().filter((p) => recordings[p.id]);
-  const total = lessonOrder().length;
+  // Everything of theirs that was kept, the latest first.
+  const music = useMemo(() => {
+    const lastHeard = (id: string) => recordings[id].latest?.on ?? recordings[id].first.on;
+    return allPieces()
+      .map((p) => p.id)
+      .filter((id) => recordings[id])
+      .sort((a, b) => lastHeard(b).localeCompare(lastHeard(a)));
+  }, [recordings]);
   const known = lessonOrder().filter((id) => lessons[id]?.skipped).length;
   const done = lessonOrder().filter((id) => lessons[id]?.done).length - known;
   const learned = Object.values(pieces).filter((p) => p.learned).length;
   const notes = Object.keys(cards).filter((id) => id.startsWith('read:')).length;
-  const last14 = useMemo(() => {
-    const out: Array<{ key: string; minutes: number; label: string }> = [];
-    const today = dayKey();
-    for (let i = 13; i >= 0; i--) {
-      const key = addDays(today, -i);
-      const d = noonOf(key);
-      out.push({ key, minutes: Math.round((days[key]?.seconds ?? 0) / 60), label: d.toLocaleDateString(undefined, { weekday: 'narrow' }) });
-    }
-    return out;
-  }, [days]);
-  const peak = Math.max(profile.minutes, ...last14.map((d) => d.minutes));
-  const stats: Array<[string, string]> = [
-    [`${daysThisWeek(days)}`, 'days played this week'],
-    [`${totalMinutes(days)}`, 'minutes in all'],
-    [`${done} of ${total}`, known > 0 ? `lessons done, and ${known} marked as known` : 'lessons done'],
-    [`${learned}`, learned === 1 ? 'piece learned' : 'pieces learned'],
-    [`${notes}`, 'notes you can read'],
+  const played = Object.values(days).filter((d) => d.seconds >= 60).length;
+  const minutes = totalMinutes(days);
+  const long = minutes >= 600;
+  const some: Array<[number, string, string]> = [
+    [played, 'day played', 'days played'],
+    [long ? Math.round(minutes / 60) : minutes, long ? 'hour in all' : 'minute in all', long ? 'hours in all' : 'minutes in all'],
+    [learned, 'piece learned', 'pieces learned'],
+    [notes, 'note you can read', 'notes you can read'],
+    [done, 'lesson done', 'lessons done'],
   ];
+  // Only what there is. A nought says nothing that a learner needs to hear.
+  const sums = some.filter(([n]) => n > 0).slice(0, 4);
   return (
-    <Page title="Progress" subtitle="What you have built so far.">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 landscape:sm:grid-cols-5">
-        {stats.map(([value, label]) => (
-          <Card key={label} className="p-5">
-            <div className="whitespace-nowrap font-mc-serif text-3xl">{value}</div>
-            <div className="mt-1 text-[1.05rem] text-mc-muted">{label}</div>
-          </Card>
-        ))}
-      </div>
-      <Card className="mt-6 p-6">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-mc-serif text-2xl">The last two weeks</h2>
-          <span className="text-[1.05rem] text-mc-muted">minutes a day, goal {profile.minutes}</span>
-        </div>
-        <div className="mt-5 flex h-40 items-end gap-2">
-          {last14.map((d) => (
-            <div key={d.key} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-              <div
-                className={`w-full rounded-t-md ${d.minutes >= profile.minutes ? 'bg-mc-ok' : d.minutes > 0 ? 'bg-mc-ok/45' : 'bg-mc-line'}`}
-                style={{ height: `${Math.max(3, (d.minutes / peak) * 100)}%` }}
-                title={`${d.minutes} minutes`}
-              />
-              <span className="text-[0.9rem] text-mc-muted">{d.label}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
-      <div className="mt-6 grid gap-6 landscape:grid-cols-2">
-        <Card className="p-6">
-          <h2 className="font-mc-serif text-2xl">Your path so far</h2>
-          <ol className="mt-4">
-            {(allPath ? path : path.slice(0, 6)).map((m, i, shown) => (
-              <li key={`${m.on}-${m.title}`} className="flex gap-4">
-                <div className="flex flex-col items-center">
-                  <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${m.kind === 'start' ? 'bg-mc-line' : 'bg-mc-ok'}`} />
-                  {i < shown.length - 1 && <span className="w-px flex-1 bg-mc-line" />}
-                </div>
-                <div className="pb-4">
-                  <div className="font-semibold leading-snug">{m.title}</div>
-                  <div className="text-[1.05rem] text-mc-muted">{dayText(m.on)}</div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {path.length > 6 && (
-            <Button variant="ghost" size="sm" className="-ml-4" onClick={() => setAllPath((v) => !v)}>
-              {allPath ? 'Show less' : `Show all ${path.length}`}
-            </Button>
-          )}
-        </Card>
-        <Card className="p-6">
-          <h2 className="font-mc-serif text-2xl">Your recordings</h2>
-          {kept.length === 0 ? (
-            <p className="mt-3 text-[1.1rem] leading-relaxed text-mc-muted">
-              When you learn a piece, your own playing of it is kept here. Later play throughs are kept beside the first, so you can hear how far you have come.
-            </p>
-          ) : (
-            <ul className="mt-3 divide-y divide-mc-line">
-              {kept.map((p) => {
-                const r = recordings[p.id];
-                const takes: Array<[string, string, Recording]> = [[`${p.id}:first`, r.latest ? 'First' : 'Recorded', r.first]];
-                if (r.latest) takes.push([`${p.id}:latest`, 'Latest', r.latest]);
-                return (
-                  <li key={p.id} className="py-3">
-                    <div className="font-semibold">{getPiece(p.id).title}</div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {takes.map(([key, label, recording]) => (
-                        <button
-                          key={key}
-                          onClick={() => hear(key, recording)}
-                          className={`flex h-11 items-center gap-2 rounded-full px-4 text-[1.1rem] font-semibold active:scale-[0.97] ${
-                            hearing === key ? 'bg-mc-ink text-mc-bg' : 'bg-mc-raised text-mc-ink'
-                          }`}
-                        >
-                          {hearing === key ? <Icon.Close size={16} /> : <Icon.Play size={15} />}
-                          <span>
-                            {label}, {dayText(recording.on)}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Card>
-      </div>
-      <div className="mt-6 space-y-4">
-        {allStages().map((stage) => {
-          const skipped = stage.lessons.filter((id) => lessons[id]?.skipped).length;
-          const n = stage.lessons.filter((id) => lessons[id]?.done).length - skipped;
-          return (
-            <div key={stage.id} className="flex items-center gap-4">
-              <div className="w-48 shrink-0">
-                <div className="text-[0.9rem] font-semibold uppercase tracking-widest text-mc-muted">Stage {stage.id}</div>
-                <div className="font-semibold">{stage.title}</div>
+    <Page title="Progress">
+      <div className="space-y-9">
+        {sums.length > 0 && (
+          <dl className="flex flex-wrap gap-3">
+            {sums.map(([n, one, many]) => (
+              <div key={many} className="flex min-w-[10rem] flex-1 flex-col-reverse justify-end rounded-2xl border border-mc-line bg-mc-surface px-6 py-5">
+                <dt className="mt-1 text-[1.1rem] text-mc-muted">{n === 1 ? one : many}</dt>
+                <dd className="font-mc-serif text-[2.6rem] leading-none tabular-nums">{n}</dd>
               </div>
-              {/* A stage marked as known is not shown as done: the bar is for lessons taken. */}
-              <ProgressBar value={n / stage.lessons.length} tone="ok" />
-              <span className="w-40 shrink-0 text-right text-[1.05rem] tabular-nums text-mc-muted">
-                {skipped === stage.lessons.length ? 'Marked as known' : skipped > 0 ? `${n} done, ${skipped} known` : `${n} of ${stage.lessons.length}`}
-              </span>
-            </div>
-          );
-        })}
+            ))}
+          </dl>
+        )}
+        <section>
+          <h2 className="mb-3 font-mc-serif text-[1.75rem] leading-tight">Your playing</h2>
+          <Card className="divide-y divide-mc-line px-6">
+            {music.length === 0 && <p className="py-5 text-[1.2rem] leading-snug text-mc-muted">The first time you play a piece to the end, it is kept here. The latest stands beside it, so you can hear the difference.</p>}
+            {music.map((id) => {
+              const r = recordings[id];
+              const takes: Array<[string, string, Recording]> = [[`${id}:first`, r.latest ? 'First' : 'Hear it', r.first]];
+              if (r.latest) takes.push([`${id}:latest`, 'Latest', r.latest]);
+              return (
+                <div key={id} className="flex min-h-[5.25rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
+                  <div className="min-w-0">
+                    <div className="text-[1.25rem] font-semibold leading-snug">{getPiece(id).title}</div>
+                    <div className="mt-0.5 text-[1.1rem] text-mc-muted">{takes.map(([, , recording]) => dayText(recording.on)).filter((d, i, all) => all.indexOf(d) === i).join(' and ')}</div>
+                  </div>
+                  <div className="flex gap-2">
+                    {takes.map(([key, label, recording]) => (
+                      <button
+                        key={key}
+                        onClick={() => jukebox.take(key, recording.take, id)}
+                        aria-label={`${label}, ${dayText(recording.on)}`}
+                        className={`flex h-12 items-center gap-2 rounded-full px-5 text-[1.1rem] font-semibold active:scale-[0.97] ${now === key ? 'bg-mc-ink text-mc-bg' : 'bg-mc-raised text-mc-ink'}`}
+                      >
+                        {now === key ? <Icon.Stop size={17} /> : <Icon.Play size={17} />}
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </Card>
+        </section>
+        <section>
+          <h2 className="mb-3 font-mc-serif text-[1.75rem] leading-tight">Your path</h2>
+          <Card className="px-6 py-4">
+            <ol>
+              {(allPath ? path : path.slice(0, 6)).map((m) => (
+                <li key={`${m.on}-${m.title}`} className="flex items-baseline gap-5 py-2">
+                  <span className="w-36 shrink-0 text-[1.1rem] text-mc-muted">{dayText(m.on)}</span>
+                  <span className="text-[1.2rem] leading-snug">{m.title}</span>
+                </li>
+              ))}
+            </ol>
+            {path.length > 6 && (
+              <Button variant="ghost" size="sm" className="-ml-3 mt-1" onClick={() => setAllPath((v) => !v)}>
+                {allPath ? 'Show less' : `Show all ${path.length}`}
+              </Button>
+            )}
+          </Card>
+        </section>
       </div>
     </Page>
   );
@@ -780,16 +631,9 @@ export function ProgressScreen() {
 
 // --------------------------------------------------------------- settings
 
-function Row({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-6 py-4">
-      <div className="min-w-0">
-        <div className="font-semibold">{title}</div>
-        {text && <div className="text-[1.1rem] text-mc-muted">{text}</div>}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
-  );
+/** How loud something is. */
+function Volume({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return <input type="range" aria-label={label} className="mc-range w-44 landscape:w-56" min={0} max={1} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} />;
 }
 
 function TimingCheck({ onDone }: { onDone: (biasMs: number | null) => void }) {
@@ -831,6 +675,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
   const [restored, setRestored] = useState(false);
   const undoImport = usePiano((s) => s.undoImport);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [ends, setEnds] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState<boolean | 'failed'>(false);
 
@@ -868,80 +713,25 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
 
   return (
     <Page title="Settings">
-      <section>
-        <h2 className="mb-3 font-mc-serif text-2xl">Your piano</h2>
-        <ConnectionPanel />
-        <div className="mt-4">
-          <ConnectionReport />
-        </div>
-      </section>
+      <div className="space-y-9">
+        <section>
+          <h2 className="mb-3 font-mc-serif text-[1.75rem] leading-tight">Your piano</h2>
+          <ConnectionPanel />
+        </section>
 
-      <section className="mt-9">
-        <h2 className="font-mc-serif text-2xl">Hands on the keys</h2>
-        <p className="text-mc-muted">Run the app from the piano, so you do not have to reach for the screen.</p>
-        <Card className="mt-3 divide-y divide-mc-line px-5">
-          <Row title="Top and bottom keys as buttons" text="The top key of the piano means go on. The bottom key means again, or back on a page of words.">
-            <Toggle value={settings.remoteKeys} onChange={(v) => setSettings({ remoteKeys: v })} label="Top and bottom keys as buttons" />
-          </Row>
-          <Row
-            title="Pedals as buttons"
-            text="The middle pedal means go on and the left pedal means again. On a page with no music, the right pedal means go on too. While music is on the stand it stays a pedal."
-          >
-            <Toggle value={settings.remotePedals} onChange={(v) => setSettings({ remotePedals: v })} label="Pedals as buttons" />
-          </Row>
-        </Card>
-      </section>
-
-      <section className="mt-9">
-        <h2 className="font-mc-serif text-2xl">Sound and timing</h2>
-        <Card className="mt-3 divide-y divide-mc-line px-5">
-          <Row title="Metronome click" text="The count in is always played.">
-            <Toggle value={settings.metronome} onChange={(v) => setSettings({ metronome: v })} label="Metronome click" />
-          </Row>
-          <Row title="Click volume">
-            <input type="range" className="mc-range w-56" min={0} max={1} step={0.05} value={settings.clickVolume} onChange={(e) => setSettings({ clickVolume: Number(e.target.value) })} />
-          </Row>
-          <Row title="Piano volume" text="The sampled piano inside the app.">
-            <input type="range" className="mc-range w-56" min={0} max={1} step={0.05} value={settings.pianoVolume} onChange={(e) => setSettings({ pianoVolume: Number(e.target.value) })} />
-          </Row>
-          <Row
-            title="Timing check"
-            text={
-              timingNote ??
-              (settings.latencyMs === 0
-                ? 'If the app says you are late when you are not, run this once. It matters most with Bluetooth sound.'
-                : `Adjusted by ${Math.round(settings.latencyMs)} milliseconds.`)
-            }
-          >
-            <div className="flex gap-2">
-              {settings.latencyMs !== 0 && (
-                <Button variant="ghost" size="sm" onClick={() => setSettings({ latencyMs: 0 })}>
-                  Clear
-                </Button>
-              )}
-              <Button variant="soft" size="sm" onClick={() => setTiming(true)}>
-                Run
-              </Button>
-            </div>
-          </Row>
-        </Card>
-      </section>
-
-      <section className="mt-9">
-        <h2 className="font-mc-serif text-2xl">Practice</h2>
-        <Card className="mt-3 divide-y divide-mc-line px-5">
-          <Row title="Daily session" text="How long you want to practise on a normal day.">
+        <Group title="General">
+          <Row title="Daily session" text="Minutes on a normal day">
             <Segmented
               value={profile.minutes}
               onChange={(v) => setProfile({ minutes: v })}
               options={[
-                { value: 10, label: '10 min' },
-                { value: 20, label: '20 min' },
-                { value: 30, label: '30 min' },
+                { value: 10, label: '10' },
+                { value: 20, label: '20' },
+                { value: 30, label: '30' },
               ]}
             />
           </Row>
-          <Row title="Appearance">
+          <Row title="Light or dark">
             <Segmented
               value={settings.theme}
               onChange={(v) => setSettings({ theme: v })}
@@ -952,64 +742,79 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
               ]}
             />
           </Row>
-        </Card>
-      </section>
+        </Group>
 
-      <section className="mt-9">
-        <h2 className="font-mc-serif text-2xl">Your data</h2>
-        <p className="text-mc-muted">
-          {native
-            ? 'Progress is kept on this iPad, and a dated copy is put in the Files app under Keyward each day you practise. Save a backup to carry it to another device.'
-            : 'Progress is kept in this browser on this device. Save a backup now and then, and use it to move to another browser or device.'}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-3">
-          <Button
-            variant="soft"
+        <Group title="Sound">
+          <Row title="Piano" text="The app's own piano">
+            <Volume label="Piano volume" value={settings.pianoVolume} onChange={(v) => setSettings({ pianoVolume: v })} />
+          </Row>
+          <Row title="Metronome" text="The count in is always played">
+            <Volume label="Click volume" value={settings.clickVolume} onChange={(v) => setSettings({ clickVolume: v })} />
+            <Toggle value={settings.metronome} onChange={(v) => setSettings({ metronome: v })} label="Metronome" />
+          </Row>
+          <Row title="Strings" text="They join in where a piece has a part for them">
+            {settings.players && <Volume label="Strings volume" value={settings.playersVolume} onChange={(v) => setSettings({ playersVolume: v })} />}
+            <Toggle value={settings.players} onChange={(v) => setSettings({ players: v })} label="Strings" />
+          </Row>
+          <Row
+            title="Timing check"
+            text={timingNote ?? (settings.latencyMs === 0 ? 'If the app says you are late when you are not' : `Adjusted by ${Math.round(settings.latencyMs)} milliseconds`)}
+          >
+            {settings.latencyMs !== 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setSettings({ latencyMs: 0 })}>
+                Clear
+              </Button>
+            )}
+            <Button variant="soft" size="sm" onClick={() => setTiming(true)}>
+              Run
+            </Button>
+          </Row>
+        </Group>
+
+        {/* A piano that is heard through the microphone has no buttons to offer. */}
+        {mode !== 'listen' && (
+          <Group title="Buttons on the piano">
+            <Row title="Top and bottom keys" text="The top key goes on. The bottom key goes again, or back.">
+              {mode === 'midi' && (
+                <Button variant="soft" size="sm" onClick={() => setEnds(true)}>
+                  Find them
+                </Button>
+              )}
+              <Toggle value={settings.remoteKeys} onChange={(v) => setSettings({ remoteKeys: v })} label="Top and bottom keys as buttons" />
+            </Row>
+            <Row title="Pedals" text="The middle one goes on. The left one goes again.">
+              <Toggle value={settings.remotePedals} onChange={(v) => setSettings({ remotePedals: v })} label="Pedals as buttons" />
+            </Row>
+          </Group>
+        )}
+
+        <Group title="Your progress">
+          <Row
+            title="Save a backup"
+            text={native ? 'A copy also goes to the Files app each day you practise' : 'Your progress is kept in this browser and nowhere else'}
             onClick={() => {
               setCopied(false);
               setSaving(true);
             }}
-          >
-            Save a backup
-          </Button>
-          <Button
-            variant="soft"
+          />
+          <Row
+            title="Restore from a backup"
             onClick={() => {
               setBackupNote(null);
               setChecked(null);
               setRestored(false);
               setBackup(true);
             }}
-          >
-            Restore from a backup
-          </Button>
-          <Button variant="danger" onClick={() => setConfirmReset(true)}>
-            Start over
-          </Button>
-        </div>
-      </section>
+          />
+          <Row title="Start over" text="Erases your progress and keeps your settings" tone="bad" onClick={() => setConfirmReset(true)} />
+        </Group>
 
-      <section className="mt-9">
-        <h2 className="font-mc-serif text-2xl">About</h2>
-        <Card className="mt-3 p-5 text-[1.1rem] leading-relaxed text-mc-muted">
-          <p>
-            Keyward teaches piano the way studies of learning suggest it should be taught. Every choice, and how strong the evidence for it is, is set
-            out on the method page.
-          </p>
-          <Button variant="soft" size="sm" className="mt-3" onClick={() => onGo('method')}>
-            Read the method
-          </Button>
-          <p className="mt-4">Keyward collects nothing about you, and the work of others it contains is credited here.</p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            <Button variant="soft" size="sm" onClick={() => setAbout('privacy')}>
-              Privacy
-            </Button>
-            <Button variant="soft" size="sm" onClick={() => setAbout('credits')}>
-              Acknowledgements
-            </Button>
-          </div>
-        </Card>
-      </section>
+        <Group title="About">
+          <Row title="How Keyward teaches" text="Each choice, and how good the evidence for it is" onClick={() => onGo('method')} />
+          <Row title="Privacy" text="Keyward collects nothing about you" onClick={() => setAbout('privacy')} />
+          <Row title="Acknowledgements" onClick={() => setAbout('credits')} />
+        </Group>
+      </div>
 
       <Sheet open={about === 'privacy'} onClose={() => setAbout(null)} title="Privacy" wide>
         <PrivacyText />
@@ -1019,7 +824,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
       </Sheet>
 
       <Sheet open={timing} onClose={() => setTiming(false)} title="Timing check" wide>
-        <p className="mb-2 text-mc-muted">Play any key to begin. After the count in, play a key exactly with each click, eight times, as you normally would.</p>
+        <p className="mb-2 text-[1.2rem] leading-snug text-mc-muted">After the count in, play any key with each click, eight times.</p>
         {timing && (
           <TimingCheck
             onDone={(bias) => {
@@ -1037,47 +842,44 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
       </Sheet>
 
       <Sheet open={saving} onClose={() => setSaving(false)} title="Save a backup">
-        <p className="mb-4 text-mc-muted">
-          Save your progress as a file, or copy it and paste it somewhere safe such as a note. Either can be restored later, here or on another
-          device.
-        </p>
+        <p className="mb-6 text-[1.2rem] leading-snug text-mc-muted">Keep it somewhere safe. It brings your progress back, here or on another device.</p>
         <div className="flex flex-wrap gap-3">
           <Button onClick={download}>Save as a file</Button>
           <Button variant="soft" onClick={() => void copyBackup()}>
-            {copied === true ? 'Copied' : 'Copy to the clipboard'}
+            {copied === true ? 'Copied' : 'Copy it'}
           </Button>
         </div>
-        {copied === 'failed' && <p className="mt-3 text-[1.05rem] text-mc-muted">Copying is not allowed here. Select the text below and copy it by hand.</p>}
-        {saving && (
-          <textarea
-            readOnly
-            className="mc-selectable mt-4 h-32 w-full rounded-2xl border border-mc-line bg-mc-bg p-3 font-mono text-[0.85rem] text-mc-muted"
-            value={exportData()}
-            onFocus={(e) => e.currentTarget.select()}
-          />
+        {copied === 'failed' && (
+          <>
+            <p className="mt-4 text-[1.1rem] leading-snug text-mc-muted">Copying is not allowed here. Select the text below and copy it by hand.</p>
+            <textarea
+              readOnly
+              className="mc-selectable mt-3 h-32 w-full rounded-2xl border border-mc-line bg-mc-bg p-3 font-mono text-[0.85rem] text-mc-muted"
+              value={exportData()}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </>
         )}
       </Sheet>
 
       <Sheet open={backup} onClose={() => setBackup(false)} title="Restore from a backup">
-        <p className="mb-3 text-mc-muted">Choose your backup file, or paste its contents below. This replaces the progress {native ? 'on this iPad' : 'in this browser'}.</p>
-        <label className="mb-3 inline-flex h-11 cursor-pointer items-center rounded-full bg-mc-raised px-5 font-semibold active:scale-[0.97]">
+        <p className="mb-4 text-[1.2rem] leading-snug text-mc-muted">It replaces the progress {native ? 'on this iPad' : 'in this browser'}. Choose the file, or paste what you copied.</p>
+        <label className="mb-4 inline-flex min-h-[3.5rem] cursor-pointer items-center rounded-full bg-mc-raised px-6 text-[1.15rem] font-semibold active:scale-[0.97]">
           Choose a file
           <input type="file" accept=".json,application/json,text/plain" className="sr-only" onChange={(e) => void restoreFile(e.target.files?.[0])} />
         </label>
         <textarea
-          className="mc-selectable h-40 w-full rounded-2xl border border-mc-line bg-mc-bg p-3 font-mono text-[0.85rem] text-mc-ink"
+          className="mc-selectable h-24 w-full rounded-2xl border border-mc-line bg-mc-bg p-3 font-mono text-[0.85rem] text-mc-ink"
           value={paste}
           onChange={(e) => {
             setPaste(e.target.value);
             setChecked(null);
           }}
-          placeholder="Paste the contents of your backup file"
+          placeholder="Or paste it here"
         />
-        {backupNote && <p className="mt-2 text-[1.05rem] text-mc-muted">{backupNote}</p>}
+        {backupNote && <p className="mt-3 text-[1.2rem] leading-snug text-mc-muted">{backupNote}</p>}
         {checked && (
-          <p className="mt-2 text-[1.05rem] text-mc-ink">
-            This backup holds {checked}. It replaces the progress {native ? 'on this iPad' : 'in this browser'}.
-          </p>
+          <p className="mt-3 text-[1.2rem] leading-snug text-mc-ink">This backup holds {checked}.</p>
         )}
         <div className="mt-4 flex justify-end gap-3">
           {restored ? (
@@ -1112,7 +914,7 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
                   const ok = importData(paste);
                   setChecked(null);
                   setRestored(ok);
-                  setBackupNote(ok ? 'Restored. If it was the wrong backup, Undo puts back what was here.' : 'That does not look like a Keyward backup. Nothing was changed.');
+                  setBackupNote(ok ? 'Restored. If it was the wrong one, it can be undone.' : 'That does not look like a Keyward backup. Nothing was changed.');
                   if (ok) setPaste('');
                 }}
               >
@@ -1123,8 +925,15 @@ export function SettingsScreen({ onGo }: { onGo: (v: View) => void }) {
         </div>
       </Sheet>
 
+      <Sheet open={ends} onClose={() => setEnds(false)} title="The two ends of your piano">
+        <EndKeys onDone={(ms) => setTimeout(() => setEnds(false), ms + 300)} last="The top key goes on, and the bottom key goes again or back." />
+      </Sheet>
+
       <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="Start over?">
-        <p className="text-[1.05rem] leading-relaxed text-mc-muted">This erases all lessons, pieces and review history {native ? 'on this iPad' : 'in this browser'}. Your settings are kept. It cannot be undone, so save a backup first if you might want it back.</p>
+        <p className="text-[1.2rem] leading-snug text-mc-muted">
+          This erases your lessons, pieces and reviews {native ? 'on this iPad' : 'in this browser'}. Your settings and your own music stay. It cannot be undone, so
+          save a backup first if you may want it back.
+        </p>
         <div className="mt-6 flex justify-end gap-3">
           <Button variant="soft" onClick={() => setConfirmReset(false)}>
             Cancel
@@ -1155,40 +964,33 @@ const STRENGTH: Record<Strength, { label: string; tone: 'ok' | 'accent' | 'hint'
 export function MethodScreen({ onGo }: { onGo: (v: View) => void }) {
   return (
     <Page
-      title="The method"
-      subtitle="How this app teaches, and how sure anyone can be that each choice is right."
+      title="How Keyward teaches"
+      subtitle="Each idea was checked against the studies, and is marked with how far they go"
       right={
         <Button variant="soft" size="sm" onClick={() => onGo('settings')} icon={<Icon.Left size={16} />}>
           Back
         </Button>
       }
     >
-      <p className="max-w-3xl text-[1.1rem] leading-relaxed text-mc-muted">
-        Much advice about practising is folklore. Before building this, each idea was checked against the studies behind it. Some held up well. Some
-        turned out weaker than their reputation, and a few were dropped. Each one below is marked with how far the evidence goes.
-      </p>
-      <div className="mt-7 space-y-4">
+      <Card className="divide-y divide-mc-line px-6">
         {PRINCIPLES.map((p) => (
-          <Card key={p.title} className="p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-mc-serif text-2xl">{p.title}</h2>
-              <Pill tone={STRENGTH[p.strength].tone}>{STRENGTH[p.strength].label}</Pill>
+          <Fold key={p.title} title={p.title} right={<Pill tone={STRENGTH[p.strength].tone}>{STRENGTH[p.strength].label}</Pill>}>
+            <div className="max-w-3xl space-y-3 text-[1.2rem] leading-relaxed">
+              <p className="text-mc-ink">{p.what}</p>
+              <p className="text-mc-muted">{p.evidence}</p>
+              <p className="mc-selectable text-[0.95rem] text-mc-muted">{p.sources.join('. ')}.</p>
             </div>
-            <p className="mt-2 text-[1.05rem] leading-relaxed text-mc-ink">{p.what}</p>
-            <p className="mt-2 text-[1.1rem] leading-relaxed text-mc-muted">{p.evidence}</p>
-            <p className="mc-selectable mt-3 text-[0.9rem] leading-relaxed text-mc-muted">{p.sources.join('. ')}.</p>
-          </Card>
+          </Fold>
         ))}
-      </div>
-      <h2 className="mt-10 font-mc-serif text-3xl">Left out on purpose</h2>
-      <div className="mt-4 space-y-3">
+      </Card>
+      <h2 className="mb-3 mt-9 font-mc-serif text-[1.75rem] leading-tight">Left out on purpose</h2>
+      <Card className="divide-y divide-mc-line px-6">
         {NOT_USED.map((n) => (
-          <Card key={n.title} className="p-6">
-            <h3 className="font-semibold">{n.title}</h3>
-            <p className="mt-1 text-[1.1rem] leading-relaxed text-mc-muted">{n.why}</p>
-          </Card>
+          <Fold key={n.title} title={n.title}>
+            <p className="max-w-3xl text-[1.2rem] leading-relaxed text-mc-muted">{n.why}</p>
+          </Fold>
         ))}
-      </div>
+      </Card>
     </Page>
   );
 }

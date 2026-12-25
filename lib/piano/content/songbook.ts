@@ -12,8 +12,8 @@ import type { Piece, Shelf } from './types';
  */
 
 export const SHELVES: Array<{ id: Shelf; title: string; note: string }> = [
-  { id: 'moments', title: 'In one sitting', note: 'Famous moments, short enough to learn today.' },
   { id: 'classics', title: 'The famous ones', note: 'Pieces nearly everyone knows by ear, set out so that a learner can play them.' },
+  { id: 'moments', title: 'In one sitting', note: 'Famous moments, short enough to learn today.' },
   { id: 'songs', title: 'Old songs the charts borrowed', note: 'Traditional songs that rock and folk records made famous.' },
   { id: 'today', title: 'In the sound of today', note: 'Written for this course, in the styles of film music, pop and the blues.' },
   { id: 'winter', title: 'For the winter', note: 'Music for the dark end of the year.' },
@@ -55,14 +55,37 @@ function course(id: string): Piece {
 // Left as written, except: the short melody note that follows a dotted note is played with the last note of
 // its triplet, where Beethoven has it a moment after. In measure 8 the thumb's A is left out under the
 // melody's B, which would need a hand that spans a ninth. Part two ends on the B minor it arrives at.
+// The right hand has two lines, as in the original: the tune, and the triplets under it. Where the tune's E
+// in measure 9 is also in the triplet, it is held until the triplet strikes it again.
 
-const MOON_1_RH =
-  'G#3et:1 C#4et:2 E4et:3 G#3et C#4et E4et G#3et C#4et E4et G#3et C#4et E4et | G#3et C#4et E4et G#3et C#4et E4et G#3et C#4et E4et G#3et C#4et E4et | A3et:1 C#4et:2 E4et:3 A3et C#4et E4et A3et:1 D4et:2 F#4et:4 A3et D4et F#4et | G#3et:1 B#3et:2 F#4et:5 G#3et:1 C#4et:2 E4et:4 G#3et:1 C#4et:2 D#4et:3 F#3et:1 B#3et:2 D#4et:4 | E3et:1 G#3et:2 C#4et:4 G#3et:1 C#4et:2 E4et:3 G#3et C#4et E4et G#3+G#4et:15 C#4et:2 E4+G#4et:35 | G#3+G#4et:15 D#4et:2 F#4et:3 G#3et D#4et F#4et G#3et D#4et F#4et G#3+G#4et:15 D#4et:2 F#4+G#4et:35 | G#3+G#4et:15 C#4et:2 E4et:3 G#3et C#4et E4et A3+A4et:15 C#4et:2 F#4et:4 A3et C#4et F#4et | G#3+G#4et:15 B3et:2 E4et:3 G#3et B3et E4et A3+F#4et:14 B3et:2 D#4et:3 B4et:5 B3et:1 D#4et:3 | G#3+E4et:13 B3et:2 E4et:3 G#3et:1 B3et E4et G#3et B3et E4et G#3et B3et E4et';
+const MOON_1_RH = 'xw | xw | xw | xw | xh. G#4qt:5 G#4et | G#4h.:5 G#4qt G#4et | G#4h:5 A4h:5 | G#4h:5 F#4q:4 B4q:5 | E4qt:3 xet xh.';
+const MOON_1_RH2 = [
+  'G#3et:1 C#4et:2 E4et:3 G#3et C#4et E4et G#3et C#4et E4et G#3et C#4et E4et',
+  'G#3et C#4et E4et G#3et C#4et E4et G#3et C#4et E4et G#3et C#4et E4et',
+  'A3et:1 C#4et:2 E4et:3 A3et C#4et E4et A3et:1 D4et:2 F#4et:4 A3et D4et F#4et',
+  'G#3et:1 B#3et:2 F#4et:5 G#3et:1 C#4et:2 E4et:4 G#3et:1 C#4et:2 D#4et:3 F#3et:1 B#3et:2 D#4et:4',
+  'E3et:1 G#3et:2 C#4et:4 G#3et:1 C#4et:2 E4et:3 G#3et C#4et E4et G#3et C#4et E4et',
+  'G#3et:1 D#4et:2 F#4et:3 G#3et D#4et F#4et G#3et D#4et F#4et G#3et D#4et F#4et',
+  'G#3et:1 C#4et:2 E4et:3 G#3et C#4et E4et A3et:1 C#4et:2 F#4et:4 A3et C#4et F#4et',
+  'G#3et:1 B3et:2 E4et:3 G#3et B3et E4et A3et:1 B3et:2 D#4et:3 xet B3et:1 D#4et:3',
+  'G#3et:1 B3et:2 E4et G#3et:1 B3et:2 E4et:3 G#3et B3et E4et G#3et B3et E4et',
+].join(' | ');
 const MOON_1_LH = 'C#2+C#3w:51 | B1+B2w | A1+A2h F#1+F#2h | G#1+G#2h G#1+G#2h | C#2+G#2+C#3w:521 | B#1+G#2+B#2w:521 | C#2+C#3h:51 F#1+F#2h | B1+B2h B1+B2h | E2+E3w';
 
-const MOON_2_RH =
-  'G3et:1 B3et:2 E4et:3 G3et B3et E4et G3et B3et E4et G3+G4et:15 B3et:2 E4+G4et:35 | G3+G4et:15 B3et:2 F4et:3 G3et B3et F4et G3et B3et F4et G3+G4et:15 B3et:2 F4+G4et:35 | G3+G4et:15 C4et:2 E4et:3 G3et:1 B3et:2 E4et:3 G3et:1 C#4et:2 E4et:3 F#3+F#4et:15 C#4et:2 E4et:3 | F#3+F#4et:15 B3et:2 D4et:3 F#3et B3et D4et G3+G4et:15 B3et:2 C#4et:3 E3+E4et:15 B3et:2 C#4et:3 | F#3+F#4et:15 B3et:2 D4et:3 F#3et B3et D4et F#3+F#4et:15 A#3et:2 C#4et:3 F#3et A#3et C#4et | B3et:1 D4et:2 F#4et:4 B3et D4et F#4et B3+D4+F#4h:124';
+const MOON_2_RH = 'xh. G4qt:5 G4et | G4h.:5 G4qt G4et | G4h.:5 F#4q:5 | F#4h:5 G4q:5 E4q:5 | F#4h:5 F#4h | xh B3+D4+F#4h:124';
+const MOON_2_RH2 = [
+  'G3et:1 B3et:2 E4et:3 G3et B3et E4et G3et B3et E4et G3et B3et E4et',
+  'G3et:1 B3et:2 F4et:3 G3et B3et F4et G3et B3et F4et G3et B3et F4et',
+  'G3et:1 C4et:2 E4et:3 G3et:1 B3et:2 E4et:3 G3et:1 C#4et:2 E4et:3 F#3et:1 C#4et:2 E4et:3',
+  'F#3et:1 B3et:2 D4et:3 F#3et B3et D4et G3et:1 B3et:2 C#4et:3 E3et:1 B3et:2 C#4et:3',
+  'F#3et:1 B3et:2 D4et:3 F#3et B3et D4et F#3et:1 A#3et:2 C#4et:3 F#3et A#3et C#4et',
+  'B3et:1 D4et:2 F#4et:4 B3et D4et F#4et xh',
+].join(' | ');
 const MOON_2_LH = 'E2+E3w:51 | D2+D3w | C2+C3q B1+B2q A#1+A#2h | B1+B2h:51 E2q:2 G2q:1 | F#2h:2 F#1+F#2h:51 | B1+B2w:51';
+
+// Changed with the harmony, and with every step of the bass.
+const MOON_1_PEDAL = 'w | w | h h | q q q q | w | w | h h | h h | w';
+const MOON_2_PEDAL = 'w | w | q q q q | h q q | h h | w';
 
 const MOON_NEEDS = ['minor-keys', 'pedal', 'broken-chords'];
 
@@ -75,6 +98,9 @@ const ELISE_2_RH =
   'A4e:1 rs B4s:2 C5s:3 D5s:4 | E5e.:5 G4s:1 F5s:5 E5s:4 | D5e.:4 F4s:1 E5s:5 D5s:4 | C5e.:3 E4s:1 D5s:4 C5s:3 | B4e:2 rs E4s:1 E5s:5 E4s:1 | E5s:5 E5s:1 E6s:5 D#5s:4 E5s:5 D#5s:4 | E5s:5 D#5s:4 E5s:5 D#5s:4 E5s:5 D#5s:4 | E5s:5 D#5s:4 E5s:5 B4s:2 D5s:4 C5s:3 | A4e:1 rs C4s:1 E4s:2 A4s:4 | B4e:5 rs E4s:1 G#4s:3 B4s:4 | C5e:5 rs E4s:1 E5s:5 D#5s:4 | E5s:5 D#5s:4 E5s:5 B4s:2 D5s:4 C5s:3 | A4e:1 rs C4s:1 E4s:2 A4s:4 | B4e:5 rs E4s:1 C5s:4 B4s:3 | A4q:2 re';
 const ELISE_2_LH =
   'A2s:5 E3s:2 A3s:1 rs re | C3s:5 G3s:2 C4s:1 rs re | G2s:5 G3s:2 B3s:1 rs re | A2s:5 E3s:2 A3s:1 rs re | E2s:5 E3s:2 E4s:1 rs re | rq. | rq. | rq. | A2s:5 E3s:2 A3s:1 rs re | E2s:5 E3s:1 G#3s:2 rs re | A2s:5 E3s:2 A3s:1 rs re | rq. | A2s:5 E3s:2 A3s:1 rs re | E2s:5 E3s:1 G#3s:2 rs re | A2s:5 E3s:2 A3e:1 re';
+
+// Down where the hands spread a chord, and up where the tune turns on two neighbouring keys.
+const ELISE_2_PEDAL = 'e. re. | q re | q re | q re | q. | rq. | rq. | rq. | q. | q. | q re | rq. | q. | q re | q re';
 
 // ------------------------------------------------------- Chopin, Prelude in E minor
 // Op. 28 No. 4, complete. The two grace notes and the turn are left out. Nothing else is changed.
@@ -116,6 +142,11 @@ const CHOPIN_LH_B = [
   'Bb2+C3+G3h:541 rh',
   'B1+B2h:51 B1+F#2+B2h:521',
 ].join(' | ');
+// Changed with every change in the left hand's chords, and let up where the right hand is alone.
+const CHOPIN_PEDAL_A = 'rq | w | h h | h q q | h q q | h h | h h | w | h h | q h. | q q h | h h';
+const CHOPIN_PEDAL_12 = 'q rq rh';
+const CHOPIN_PEDAL_B = 'w | h h | q q h | q q q q | h e q. | q q q q | h h | h q q | h q q | q q h | h rh | h h';
+
 const CHOPIN_NEEDS = ['minor-keys', 'pedal', 'accidentals'];
 
 // ------------------------------------------------------------- Clair de lune
@@ -381,10 +412,12 @@ export const BOOK: Piece[] = [
     tempo: 100,
     rh: FIFTH_RH,
     lh: FIFTH_LH,
+    tune: null,
     sections: [[1, 5]],
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
     blurb: 'Four notes nearly everyone knows. Both hands play the same thing, and it takes one sitting to learn.',
+    sound: 'Three short knocks and a long one, as if someone were at the door.',
     note: 'Three short notes and a long one, then the same again a step lower. Both hands play the same notes an octave apart, as the whole orchestra does. Hold the long notes for as long as you dare.',
   },
   {
@@ -397,10 +430,12 @@ export const BOOK: Piece[] = [
     tempo: 108,
     rh: NACHT_RH,
     lh: NACHT_LH,
+    tune: null,
     sections: [[1, 4]],
     shelf: 'moments',
     needs: ['hands-together', 'eighth-notes'],
     blurb: 'One of the brightest openings in music, four measures long. The hands move together, so it is easier than it sounds.',
+    sound: 'Bright and crisp as a fanfare, with the silences left empty.',
     note: 'Both hands play the same notes an octave apart. The first two measures climb the chord of G and the next two answer on the chord of D. Keep it crisp and leave the rests empty.',
   },
   {
@@ -413,6 +448,7 @@ export const BOOK: Piece[] = [
     tempo: 60,
     rh: TOCCATA_RH,
     lh: TOCCATA_LH,
+    tune: null,
     sections: [
       [1, 3],
       [4, 5],
@@ -420,6 +456,7 @@ export const BOOK: Piece[] = [
     shelf: 'moments',
     needs: ['sixteenths', 'accidentals', 'minor-keys'],
     blurb: 'Ten of the most dramatic seconds written for a keyboard. One falling flourish, three times, and a chord that shakes the room.',
+    sound: 'Grand and free. Hold the first note, then let the run tumble.',
     note: 'The same flourish comes three times, each an octave lower, with both hands playing it together. Hold the first note, let the run tumble, and wait before the next. Then one low D, a dark chord built over it with the right pedal down, and the sun comes out on D major.',
   },
   {
@@ -431,17 +468,20 @@ export const BOOK: Piece[] = [
     time: [4, 4],
     tempo: 54,
     rh: MOON_1_RH,
+    rh2: MOON_1_RH2,
     lh: MOON_1_LH,
+    pedal: MOON_1_PEDAL,
+    // The second phrase runs on to measure 9, where the A of the tune falls to the G sharp it has been leaning on.
     sections: [
       [1, 4],
-      [5, 7],
-      [8, 9],
+      [5, 9],
     ],
     shelf: 'classics',
     needs: MOON_NEEDS,
     work: { id: 'moonlight', title: 'Moonlight Sonata', part: 1 },
     blurb: 'Three notes, over and over, with a slow bass under them. It sounds far harder than it is.',
-    note: 'Three even notes to every beat, as quiet as you can make them, with the right pedal down. From measure 5 the little finger sings the tune on top. In Beethoven\'s score the short note of the tune comes a moment after the third note of its group. Here they are played together, which is how most people first learn it.',
+    sound: 'Very quiet, the three notes even and the bass ringing on.',
+    note: 'Three even notes to every beat, as quiet as you can make them, and a fresh pedal whenever the harmony changes. From measure 5 the little finger sings the tune on top. Two things are simpler here than in Beethoven\'s score. He counts two slow beats to a measure, and this counts four. And his short note in the tune comes a moment after the third note of its group, while here they are played together.',
   },
   {
     id: 'moonlight-2',
@@ -452,7 +492,9 @@ export const BOOK: Piece[] = [
     time: [4, 4],
     tempo: 54,
     rh: MOON_2_RH,
+    rh2: MOON_2_RH2,
     lh: MOON_2_LH,
+    pedal: MOON_2_PEDAL,
     sections: [
       [1, 3],
       [4, 6],
@@ -461,6 +503,7 @@ export const BOOK: Piece[] = [
     needs: MOON_NEEDS,
     work: { id: 'moonlight', title: 'Moonlight Sonata', part: 2 },
     blurb: 'The tune starts again, a shade darker, and walks down into B minor.',
+    sound: 'Still quiet and a shade darker, with the bass walking down.',
     note: 'The same three notes to a beat. Watch the bass in measure 3, which steps down C, B, A sharp. This arrangement stops where the music settles in B minor.',
   },
   {
@@ -472,18 +515,20 @@ export const BOOK: Piece[] = [
     time: [4, 4],
     tempo: 54,
     rh: join(MOON_1_RH, MOON_2_RH),
+    rh2: join(MOON_1_RH2, MOON_2_RH2),
     lh: join(MOON_1_LH, MOON_2_LH),
+    pedal: join(MOON_1_PEDAL, MOON_2_PEDAL),
     sections: [
       [1, 4],
-      [5, 7],
-      [8, 9],
+      [5, 9],
       [10, 12],
       [13, 15],
     ],
     shelf: 'classics',
     needs: MOON_NEEDS,
-    work: { id: 'moonlight', title: 'Moonlight Sonata', part: 'whole' },
+    work: { id: 'moonlight', title: 'Moonlight Sonata', part: 'whole', label: 'First page' },
     blurb: 'Both phrases, from the first note to the end of the page.',
+    sound: 'One long, quiet line. The bass rings and the three notes never hurry.',
     note: 'Fifteen measures without a stop. Keep the three notes even and let the bass ring.',
   },
   {
@@ -496,6 +541,8 @@ export const BOOK: Piece[] = [
     tempo: 66,
     rh: ELISE_2_RH,
     lh: ELISE_2_LH,
+    pedal: ELISE_2_PEDAL,
+    tune: null,
     sections: [
       [1, 4],
       [5, 8],
@@ -505,6 +552,7 @@ export const BOOK: Piece[] = [
     needs: ['minor-keys', 'sixteenths'],
     work: { id: 'fur-elise', title: 'Für Elise', part: 2 },
     blurb: 'Four bright measures in C major, a climb up the E keys, and the tune you know comes home.',
+    sound: 'The middle opens out and sings, and then the whisper comes back.',
     note: 'It carries on from where the opening stops. The last seven measures are the opening again, so they are already yours.',
   },
   {
@@ -519,6 +567,8 @@ export const BOOK: Piece[] = [
     // It opens on a pickup, so its last measure is that much short.
     rh: join(bars(ELISE.rh!, 1, 8), bars(ELISE_2_RH, 1, 14), 'A4q:2'),
     lh: join(bars(ELISE.lh!, 1, 8), bars(ELISE_2_LH, 1, 14), 'A2s:5 E3s:2 A3e:1'),
+    pedal: join(bars(ELISE.pedal!, 1, 8), bars(ELISE_2_PEDAL, 1, 14), 'q'),
+    tune: null,
     sections: [
       [1, 5],
       [6, 8],
@@ -530,6 +580,7 @@ export const BOOK: Piece[] = [
     needs: ['minor-keys', 'sixteenths'],
     work: { id: 'fur-elise', title: 'Für Elise', part: 'whole' },
     blurb: 'The part of Für Elise that everyone knows, complete.',
+    sound: 'Soft and a little restless, as if it were asking something.',
     note: 'The opening, the middle, and the opening again, played straight through.',
   },
   {
@@ -542,6 +593,8 @@ export const BOOK: Piece[] = [
     tempo: 66,
     rh: CLAIR_RH,
     lh: CLAIR_LH,
+    // Changed with each chord. In the last measure the low D flat rings under the hand that leaves it.
+    pedal: 'w | w | w | w | h. q. | h. q. | h. q. | h. e. e. | w',
     sections: [
       [1, 4],
       [5, 9],
@@ -549,7 +602,8 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['keys', 'pedal', 'dotted-rhythm'],
     blurb: 'Nine measures of moonlight. Five flats on the page, but the hands hardly move.',
-    note: 'Three slow beats to a measure, each one three eighth notes long. Both hands play high up to begin with, the left hand in the treble too. Keep the right pedal down through each measure and let everything blur a little. In measure 3 two notes share the time of three, so they come a little slower than the notes around them.',
+    sound: 'Quiet and unhurried, with a soft haze of pedal under the tune.',
+    note: 'Three slow beats to a measure, each one three eighth notes long. Both hands play high up to begin with, the left hand in the treble too. For four measures one long pedal carries each measure. From measure 5 change it with every new chord, so that the tune stays clear. In measure 3 two notes share the time of three, so they come a little slower than the notes around them.',
   },
   {
     id: 'entertainer',
@@ -571,6 +625,7 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['sixteenths', 'accidentals', 'smooth-chords'],
     blurb: 'The ragtime tune everybody can whistle. The left hand keeps time like a clock while the right hand lands between its ticks.',
+    sound: 'Easy and never fast, with the tune leaning in just before the beat.',
     note: 'The tune keeps arriving a little early, before the beat, and that is the whole charm of ragtime. Learn the left hand until it runs by itself: low note, chord, low note, chord. Joplin wrote on the music that it is never to be played fast.',
   },
   {
@@ -584,6 +639,7 @@ export const BOOK: Piece[] = [
     pickup: 1,
     rh: join(CHOPIN_RH_A, CHOPIN_12_RH_END),
     lh: join(CHOPIN_LH_A, CHOPIN_12_LH),
+    pedal: join(CHOPIN_PEDAL_A, CHOPIN_PEDAL_12),
     sections: [
       [1, 5],
       [6, 9],
@@ -593,6 +649,7 @@ export const BOOK: Piece[] = [
     needs: CHOPIN_NEEDS,
     work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 1 },
     blurb: 'A tune of two notes over chords that sink a step at a time. Slow, simple and unforgettable.',
+    sound: 'One long sigh, over chords that hardly breathe.',
     note: 'The right hand has almost nothing to do, so listen to the left: one finger moves down a key at a time and the whole colour changes. Keep the chords very quiet under the tune.',
   },
   {
@@ -606,6 +663,7 @@ export const BOOK: Piece[] = [
     pickup: 1,
     rh: join('D5et:5 C5et:4 B4et:3', CHOPIN_RH_B, 'E3+G3+B3+E4h.:1235'),
     lh: join('rq', CHOPIN_LH_B, 'E1+E2h.:51'),
+    pedal: join('rq', CHOPIN_PEDAL_B, 'w'),
     sections: [
       [1, 5],
       [6, 9],
@@ -615,6 +673,7 @@ export const BOOK: Piece[] = [
     needs: CHOPIN_NEEDS,
     work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 2 },
     blurb: 'The opening comes back, swells to the one loud moment in the piece, and dies away to three last chords.',
+    sound: 'It gathers to a storm, and then it fades to almost nothing.',
     note: 'Measures 4 to 6 are the storm. Take them slowly: the left hand leaps to wide chords. Then everything fades, and the last three chords are as soft as the piano will go.',
   },
   {
@@ -628,6 +687,7 @@ export const BOOK: Piece[] = [
     pickup: 1,
     rh: join(CHOPIN_RH_A, CHOPIN_12_RH, CHOPIN_RH_B, 'E3+G3+B3+E4h.:1235'),
     lh: join(CHOPIN_LH_A, CHOPIN_12_LH, CHOPIN_LH_B, 'E1+E2h.:51'),
+    pedal: join(CHOPIN_PEDAL_A, CHOPIN_PEDAL_12, CHOPIN_PEDAL_B, 'w'),
     sections: [
       [1, 5],
       [6, 9],
@@ -638,8 +698,9 @@ export const BOOK: Piece[] = [
     ],
     shelf: 'classics',
     needs: CHOPIN_NEEDS,
-    work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 'whole' },
+    work: { id: 'chopin-prelude', title: 'Prelude in E minor', part: 'whole', label: 'Whole' },
     blurb: 'All twenty five measures. A whole piece by Chopin, start to finish.',
+    sound: 'A single breath, in and out, with the chords very quiet underneath.',
     note: 'Two minutes of music with one long line through it. Think of it as a single breath in and out.',
   },
   {
@@ -661,6 +722,7 @@ export const BOOK: Piece[] = [
     needs: TURCA_NEEDS,
     work: { id: 'turca', title: 'Rondo alla Turca', part: 1 },
     blurb: 'The Turkish March. Eight measures that run up the keyboard like a drum roll.',
+    sound: 'Light on its feet, with the left hand like a small drum.',
     note: 'The four quick notes that open it keep coming back, each time a little higher. Learn them as one gesture of the hand, not as four notes. The left hand is a drum: low note, then the same small chord three times.',
   },
   {
@@ -684,6 +746,7 @@ export const BOOK: Piece[] = [
     needs: TURCA_NEEDS,
     work: { id: 'turca', title: 'Rondo alla Turca', part: 2 },
     blurb: 'Eight sunny measures in thirds, then the opening returns and this time it finishes.',
+    sound: 'Light and neat, two fingers moving as one.',
     note: 'The thirds are two fingers moving as one. Keep the hand loose and let the arm carry it. The return is the opening again for three measures, so most of it is already yours.',
   },
   {
@@ -709,6 +772,7 @@ export const BOOK: Piece[] = [
     needs: TURCA_NEEDS,
     work: { id: 'turca', title: 'Rondo alla Turca', part: 'whole' },
     blurb: 'Twenty four measures of Mozart at his most playful, from the first note to the close in A minor.',
+    sound: 'It wants to dance, so keep it light.',
     note: 'Play it through without stopping. It wants to dance, so keep it light, and save speed for when every note is sure.',
   },
   {
@@ -729,6 +793,7 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['sixteenths', 'major-scale', 'broken-chords'],
     blurb: 'The sonata Mozart wrote for learners. A tune a child could sing, then scales that pour down the keys like water.',
+    sound: 'Clear and even, like someone in a very good mood.',
     note: 'Four measures of tune over a rocking left hand, then four measures of scales, each one a step lower than the last. The scales all use one fingering, so learn the first and you have all four. It stops where Mozart turns the corner into a new key, which is why the last chord sounds like a question.',
   },
   {
@@ -751,6 +816,7 @@ export const BOOK: Piece[] = [
     shelf: 'classics',
     needs: ['minor-keys', 'accidentals', 'eighth-notes'],
     blurb: 'One sneaking tune, played again and again, higher each time. Once it is in your fingers you will want to play it faster.',
+    sound: 'On tiptoe, short and dry and quiet, as if not to be caught.',
     note: 'Play every note short and dry, on tiptoe. The tune is four measures long and the whole piece is that tune, first low, then an octave up, then in a new key. Grieg has it speed up until it falls over. Learn it slowly first, then see how fast you can take it and keep it clean.',
   },
   {
@@ -763,6 +829,8 @@ export const BOOK: Piece[] = [
     tempo: 126,
     rh: BELLS_RH,
     lh: BELLS_LH,
+    // The bells ring on the same four notes throughout. The line that moves is under them.
+    tune: null,
     sections: [
       [1, 8],
       [9, 16],
@@ -775,6 +843,7 @@ export const BOOK: Piece[] = [
     shelf: 'winter',
     needs: ['minor-keys', 'eighth-notes', 'accidentals'],
     blurb: 'Four notes that ring round and round like bells, while the music under them keeps changing.',
+    sound: 'Four small bells that never stop, clear and even.',
     note: 'This is Shchedryk, a Ukrainian New Year song for choir. Your right hand is the top voice and your left hand is everyone else. The four bell notes never change for sixteen measures, so the work is all in the left hand, which steps down slowly under them. At measure 21 the bells pass to the left hand and the right hand takes the tune.',
   },
   {
@@ -796,6 +865,7 @@ export const BOOK: Piece[] = [
     shelf: 'today',
     needs: ['broken-chords', 'pedal', 'dotted-rhythm'],
     blurb: 'Four chords that turn like a wheel and a tune that falls over them. The sound of a film score, with very few notes.',
+    sound: 'Calm and open, each chord ringing until the next.',
     note: 'The left hand plays one shape on four chords: bottom, middle, top, middle. Hold the right pedal down through each measure and lift it as the chord changes. In the second half the tune climbs an octave, and then it comes home.',
   },
   {
@@ -808,6 +878,8 @@ export const BOOK: Piece[] = [
     rh: BOOGIE_RH,
     lh: BOOGIE_LH,
     chords: 'C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | C',
+    players: false,
+    tune: null,
     sections: [
       [1, 4],
       [5, 8],
@@ -816,6 +888,7 @@ export const BOOK: Piece[] = [
     shelf: 'today',
     needs: ['blues', 'seventh-chords', 'eighth-notes'],
     blurb: 'A rolling bass that never stops, and two notes in the right hand that say the whole chord. This is where rock and roll piano came from.',
+    sound: 'Loose and steady, rolling along like a train.',
     note: 'Learn the left hand first, on its own, until it rolls without you thinking. It is the same eight notes moved to three places. The right hand plays only two notes of each chord, and to change chord they slide down one key or up two. Play it round and round.',
   },
   {
@@ -839,6 +912,7 @@ export const BOOK: Piece[] = [
     shelf: 'winter',
     needs: ['dotted-rhythm', 'g-position'],
     blurb: 'The song the whole world sings at midnight on New Year. Five notes make almost all of it.',
+    sound: 'Warm and unhurried, like a room full of people singing.',
     note: 'The tune moves in a long note and a short one, over and over. The left hand holds two notes under each measure. The second half is the first half again with a different beginning.',
   },
   {
@@ -860,6 +934,7 @@ export const BOOK: Piece[] = [
     shelf: 'winter',
     needs: ['dotted-rhythm', 'triads'],
     blurb: 'Three chords and a tune that rocks like a cradle. Play it for someone in December.',
+    sound: 'Soft from the first note to the last, like rocking a cradle.',
     note: 'Count three to every measure. The left hand holds two notes while the right hand sings, and it only ever plays three shapes. Keep it soft all the way through.',
   },
 ];

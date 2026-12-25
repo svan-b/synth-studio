@@ -1,3 +1,4 @@
+import type { Clef, ScoreChange } from '../music/score';
 import type { Hand, TimeSig } from '../music/theory';
 
 export interface Piece {
@@ -13,9 +14,35 @@ export interface Piece {
   pickup?: number;
   rh?: string;
   lh?: string;
+  /** The lower line of a hand that has two. */
+  rh2?: string;
+  lh2?: string;
+  clefs?: Partial<Record<Hand, Clef>>;
+  /** New keys, meters, clefs and short measures on the way. */
+  changes?: ScoreChange[];
   chords?: string;
+  /**
+   * The harmony for the strings and bass that accompany the learner, one entry per measure as in
+   * `chords`. It is heard and never shown, so an early tune can have it long before chord symbols are
+   * taught. Left out, the players take `chords`. False where the music is meant to be played alone.
+   */
+  players?: string | false;
+  /**
+   * How the right pedal is changed when the app plays the piece, one entry per measure as in the notes:
+   * "h h" changes it twice, `w` holds it for the whole measure. It is heard and never shown. A piece that
+   * has none and leans on the pedal lesson is pedalled by its chords.
+   */
+  pedal?: string;
+  /**
+   * The hand that has the tune, for a piece where the other hand accompanies it. Left out, that is the
+   * right hand of a piece for two hands. Null where neither hand gives way: two lines that talk to each
+   * other, both hands on the same notes, or a pattern with no tune in it.
+   */
+  tune?: Hand | null;
   /** Phrases as 1 based measure numbers, inclusive. Defaults to groups of four measures. */
   sections?: Array<[number, number]>;
+  /** How it should sound, in one line. It stands over the music while it is heard and played. */
+  sound?: string;
   /** What to listen for, one or two sentences. */
   note?: string;
   /** Short piece written for the course, as opposed to repertoire. */
@@ -30,11 +57,20 @@ export interface Piece {
   /** One line for the songbook: why it is worth the work, and what makes it easier than it sounds. */
   blurb?: string;
   /** A longer work learned in parts: its name, and where this piece sits in it. `whole` is the parts joined. */
-  work?: { id: string; title: string; part: number | 'whole' };
+  work?: { id: string; title: string; part: number | 'whole'; label?: string };
+  /** Opened by the learner from a file of their own. */
+  own?: OwnMark;
+}
+
+export interface OwnMark {
+  /** The day it was opened. */
+  on: string;
+  /** What is simpler here than in the file, in plain sentences. */
+  said: string[];
 }
 
 /** The shelves of the songbook, in the order they are shown. */
-export type Shelf = 'moments' | 'classics' | 'songs' | 'today' | 'winter';
+export type Shelf = 'moments' | 'classics' | 'songs' | 'today' | 'winter' | 'own';
 
 export interface MusicInline {
   rh?: string;
@@ -76,7 +112,7 @@ export type Step =
       /** The learner plays on this page, so the pedal is left to be a pedal. */
       playing?: boolean;
     }
-  | { kind: 'listen'; text: string; music: Music; display?: Display; hands?: Hand[] }
+  | { kind: 'listen'; text: string; music: Music; display?: Display; hands?: Hand[]; players?: true }
   | {
       kind: 'play';
       text: string;
@@ -93,16 +129,33 @@ export type Step =
       names?: boolean;
       /** Accept any key, for rhythm work. */
       anyKey?: boolean;
-      /** Ask for a soft or a loud touch, checked when the piano reports how hard keys are struck. */
-      touch?: 'soft' | 'loud';
+      /**
+       * Ask for a touch, checked when the piano reports how hard keys are struck: soft, loud, a phrase
+       * that grows and settles, or a right hand tune that stands out from the left hand.
+       */
+      touch?: 'soft' | 'loud' | 'shape' | 'balance';
       /** Ask for long notes to be held for their length, checked when the input reports keys coming up. */
       hold?: boolean;
       /** Ask for the right pedal to be used and changed, checked when the piano reports its pedal. */
       pedal?: boolean;
+      /** The strings and bass play with the learner here. Words given are shown in place of `text` when they will be heard. */
+      players?: true | string;
       why?: string;
     }
   | { kind: 'echo'; text: string; motifs: string[]; key?: string; hand?: Hand; why?: string }
-  | { kind: 'find'; text: string; pitchClasses: number[]; count: number; low?: number; high?: number; labels?: 'none' | 'c' | 'all' }
+  | {
+      kind: 'find';
+      text: string;
+      pitchClasses: number[];
+      count: number;
+      low?: number;
+      high?: number;
+      labels?: 'none' | 'c' | 'all';
+      /** One of the keys asked for, lit in the picture so that the first is shown and the others are found. */
+      show?: number;
+      /** Only this very key will do, such as middle C. `{where}` in the text says where it lies on the learner's own piano. */
+      key?: number;
+    }
   | { kind: 'quiz'; question: string; choices: string[]; answer: number; explain?: string; figure?: Figure };
 
 export interface Lesson {
