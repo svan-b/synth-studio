@@ -101,17 +101,17 @@ export function piecesFor(line: string | string[], has: (name: string) => boolea
       add(whole, PAUSE.part);
       continue;
     }
-    let first = true;
-    for (const sentence of sentencesOf(whole)) {
-      const pause = first ? PAUSE.part : PAUSE.sentence;
-      first = false;
-      if (has(clipName(sentence))) {
-        add(sentence, pause);
-        continue;
+    const sentences = sentencesOf(whole);
+    for (let i = 0; i < sentences.length; i++) {
+      const pause = i === 0 ? PAUSE.part : PAUSE.sentence;
+      let clauses = has(clipName(sentences[i])) ? [sentences[i]] : clausesSaid(sentences[i], has);
+      // A full stop may only follow an initial, as in The John B. Sails, and end nothing.
+      if (!clauses && /(^|\s)[A-Z]\.$/.test(sentences[i]) && i + 1 < sentences.length) {
+        clauses = clausesSaid(`${sentences[i]} ${sentences[i + 1]}`, has);
+        i++;
       }
-      const clauses = clausesSaid(sentence, has);
       if (!clauses) return null;
-      clauses.forEach((c, i) => add(c, i === 0 ? pause : PAUSE.clause));
+      clauses.forEach((c, k) => add(c, k === 0 ? pause : PAUSE.clause));
     }
   }
   return out;

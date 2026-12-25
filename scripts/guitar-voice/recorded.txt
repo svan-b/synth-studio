@@ -6,7 +6,6 @@
 00b1327e Hold E minor.
 00d82862 That is plenty for today.
 00f8c55f Check that finger 3 is at fret 2 on the D string.
-00fbc829 Nearly every note in time.
 0123bf74 The open strings first. Thumb, G, B, G, B, G, round and round until your hand forgets about it.
 012777eb D to [A](/ˈA/).
 013842df That change takes you about 13 seconds now.
@@ -28,7 +27,6 @@
 029da2c0 From F major seven to D,
 02b3ee41 Lift your ring finger off, and put it down on the thinnest string at the third fret. Strum the same four strings as before. That is G. From E minor to G is the same finger, hopping across.
 02badcca Turn It Down, Grandpa.
-02c10ae3 Every strum a little behind the beat.
 02dfab7e Land on D sus two.
 02fbdb6e Just add the third.
 02feac4e G major seven.
@@ -94,7 +92,6 @@
 099fb7aa It was D, major.
 09a84dcc Evening Song.
 09c5a9d1 That is your voice.
-09f3cada Most of the strums well in time.
 0a4e2d08 It will settle as you play the song.
 0a61e9ab That sounded like D five.
 0afc2add Your turn. They keep the beat and play the tune, and you are the guitar. Strum E minor on every beat, and if you miss one, catch the next.
@@ -116,7 +113,9 @@
 0cdaa69f Nobody can press this hard for a whole song. Press as you strum, and let go as soon as the chord has sounded. The arm does more of it than the thumb, so let the elbow hang and draw it back a little. When the hand is tired, stop. It grows stronger overnight, not in the last ten minutes.
 0cedc4d6 C sharp major seven.
 0d06ca5a Once more like that, and the song is yours.
+0d09294a Some of the notes, a little ahead of the beat.
 0d0a60ef measure 28.
+0d1c7249 Most of the notes, well in time.
 0d35df2a Shuffle in [A](/ˈA/).
 0d3aec2f Yes, the low E string.
 0d5366f1 For D seven,
@@ -126,6 +125,8 @@
 0dbaf044 26 changes.
 0dc1549e That holds,
 0e1cea8a [A](/ˈA/) flat minor.
+0e1d1298 Every note, well in time.
+0e2c9096 A few of the strums, a little behind the beat.
 0e4bbc25 The Rising Sun broken chords, round the whole sequence.
 0e6e96ce B minor to [A](/ˈA/).
 0ea30c5b The full F lays the first finger across all six strings, with the E shape above it. It takes most people a few weeks. The small F does the job while your hand grows into it.
@@ -153,6 +154,7 @@
 10b6a50b And between [A](/ˈA/) minor and E seven.
 10b7cd92 Silent Night.
 10d1f6e6 Let it slide down 4 frets, and the others follow.
+10fc448d Every strum, well in time.
 11009af8 Your strumming hand swings down and up all the time, like the pendulum of a clock. Down on each beat, up in between. Even when a pattern leaves a strum out, the hand keeps swinging and just misses the strings. That is the whole secret of steady strumming.
 110a673b measure 24.
 11299c29 Side Street.
@@ -183,7 +185,6 @@
 143eb027 D to D sus four.
 14500fb0 Capo at fret 2.
 14584370 Michael, Row the Boat Ashore (tune).
-145b4924 Some of the notes a little behind the beat.
 14a803d7 Pick each string of E seven on its own. The D string now rings open.
 14ce3414 E minor to F.
 14d81bf6 First, where are you starting from?
@@ -204,6 +205,7 @@
 162a66ea Only the second moves.
 16357950 The small B minor is there too,
 163b2746 Your set.
+163e8721 A few of the notes, well in time.
 1698f305 Say the name of the song out loud. Then count yourself in.
 16b2b34a It has gone a little rusty, and it will come back.
 16c93631 B major seven.
@@ -241,9 +243,9 @@
 195acccc Two notes and a lot of noise
 19b8e34e Now at full speed, to see how it feels.
 19c9f49f The D string did not ring clearly.
-19cabe6b Every strum well in time.
 1a0359cd From D sus four to D,
 1a05b4d6 Slow Blues Lick.
+1a3b6e08 Nearly every strum, a little ahead of the beat.
 1a501922 Capo at fret 4.
 1a797e57 Move them together, two strings over, toward the thin strings.
 1a7c5b2d Hold B flat.
@@ -344,7 +346,6 @@
 239c2fb4 Say it twice, then answer
 23aa92a6 The two that never move
 23ac774f From D seven to E seven,
-23df228a Most of the strums in time.
 23e07542 19 changes.
 240a7578 Now with changes. A bar of [A](/ˈA/), a bar of D, four down strums each. Change on the first beat, and keep the hand going through it.
 2412fe1b Hold D sus two.
@@ -368,7 +369,6 @@
 25cab652 Nothing's Biting. The verse hardly leaves D, and yet it never stands still.
 260b9a41 G to E minor seven. This time the first finger stays as well.
 26176708 Check that finger 1 is at fret 2 on the [A](/ˈA/) string.
-264a00d2 A few of the strums in time.
 2674c424 Let it slide up one fret.
 269d6865 G flat minor seven.
 26c789cc From D seven to C,
@@ -444,7 +444,6 @@
 2d1018b5 First, play it through.
 2d7c2265 The open D string did not ring.
 2d7ed4c9 the notes.
-2d9cedcd Some of the strums a little uneven.
 2da76c15 the whole hand slides up three frets, and nothing else changes.
 2dac231b measure 4.
 2db2acb0 It will, a little, as it does for everyone who has ever stood on a stage. Nobody hears a wrong chord that comes in time. What people do notice is the music stopping. So keep the hand going, leave the slip where it fell, and catch the next chord. And do not make a face. It is the face that gives it away.
@@ -486,6 +485,7 @@
 30f9502e to B minor seven.
 310a80d7 On to the next line.
 310c8494 to G minor.
+311c856e Nearly every strum, a little behind the beat.
 3129ddec Play it once in your own time, to finish.
 31482624 It only crosses two strings, and the others come off.
 315f555d One finger makes it major
@@ -532,9 +532,9 @@
 359e304b Check that finger 4 is at fret 7 on the D string.
 35def72e C grows
 35e055c1 A good place to stop.
+35f0f2df Most of the notes, a little ahead of the beat.
 35f6de52 Start to finish at an easy pace.
 3606a1cc Tune up.
-3641d55a Nearly every strum well in time.
 3666ba0c Chords that shimmer
 368d130b Hold F sharp minor.
 36aa4d09 From E seven to D minor,
@@ -552,6 +552,7 @@
 37bb92ca your third finger stays where it is.
 37c43a8b to E.
 37d6c5e4 Ode to Joy, on the two top strings. Follow the tab as it plays.
+37def412 Most of the strums, well in time.
 381467a9 14 changes.
 385f0f3f Check that finger 1 is at fret 3 on the [A](/ˈA/) string.
 386afdf4 Join lines 10 and 11.
@@ -580,6 +581,7 @@
 3bc440d7 to [A](/ˈA/).
 3c00793c [A](/ˈA/) five.
 3c3df55b In six eight time, two slow swaying strums a bar.
+3c5a3a2f No clean changes were heard.
 3c7dde02 20 changes.
 3cc4426a to B.
 3cd7bca2 That sounded like E five.
@@ -603,7 +605,6 @@
 3efec16f 27 changes.
 3f1055f8 First the notes, in your own time.
 3f2f3ad7 your third finger stays on the B string.
-3f442169 Most of the notes a little ahead of the beat.
 3f4db1c7 The small E seven is there too,
 3f4e2785 54 changes.
 3f5a5c0c For C minor,
@@ -658,6 +659,7 @@
 4484bb2f [A](/ˈA/) to [A](/ˈA/) minor.
 44a91b49 Nothing's Biting.
 44aa21ef Only the third moves.
+44d0be8a A few of the strums, a little uneven.
 44d5e1e7 Welcome to [Fretward](/fɹˈɛtwəɹd/).
 4501e880 Put the capo at fret 4.
 4509c98a From [A](/ˈA/), the little finger goes on the B string at the third fret for [A](/ˈA/) sus four. For [A](/ˈA/) sus two, lift the finger off the B string and let it ring open.
@@ -711,7 +713,6 @@
 4b015999 Just the [bass](/bˈAs/), one note to a bar, in your own time. Hear the tune in your head as you go.
 4b01f1f2 Put the capo at fret 2.
 4b0ddec9 From E minor to D seven,
-4b2fdf2e Every note a little ahead of the beat.
 4b434921 That is a clean B minor.
 4b652184 Thumb and fingers
 4b8d15b8 Darker and more thoughtful. That was E minor.
@@ -722,7 +723,6 @@
 4c01f385 Put the capo at fret 3.
 4c0d4331 to B flat minor seven.
 4c239504 That sounded like D minor.
-4c4aa312 A few of the strums a little uneven.
 4c6315ab Check that finger 1 is at fret 7 on the [A](/ˈA/) string.
 4c638f2a Check the low E string.
 4ca9ce53 Land on F.
@@ -776,6 +776,7 @@
 5101fb64 Put the capo at fret 8.
 5109a619 The tune is yours, and the band plays the chords under it.
 51166a13 From C to [A](/ˈA/) seven,
+511cd8d5 Most of the notes, a little behind the beat.
 518832e6 Join lines 3 and 4.
 5196347b A short part,
 519f7079 Your turn to write
@@ -862,13 +863,11 @@
 5a6c3a99 From D sus four to C add nine,
 5a76df5b Listen first, and follow the chords with your eyes.
 5ad91e59 A power chord has only two different notes in it, so it is neither happy nor sad. It is just strong. You play three thick strings and leave the rest alone. E five and [A](/ˈA/) five are the bottom of the E and [A](/ˈA/) you know. D five is one string further over.
-5ae75481 Nearly every note a little ahead of the beat.
 5b0635f4 Play these, reading the tab. The note to play lights up.
 5b3daf78 First Snow.
 5b4b60e2 around measure 19.
 5b82d3a0 From E five to [A](/ˈA/) five,
 5b8ec4d6 One finger makes a chord
-5bc4c8fc Some of the notes in time.
 5bd4e322 One step back, then up again.
 5c191187 Down, down, down up, down up.
 5c23d33f your first finger stays on the G string.
@@ -940,6 +939,7 @@
 62f508e3 your first and little fingers stay where they are.
 62fbbe7b From [A](/ˈA/) minor to E,
 63367dd8 Five songs, one after another.
+633869b2 Nearly every strum, a little uneven.
 63433766 Your third moves over to the D string.
 63435cb3 Up and down once, in your own time.
 634b6d7a around measure 11.
@@ -954,7 +954,6 @@
 63fbc00e From [A](/ˈA/) minor to F,
 63fe47b9 On to the next pattern.
 640748d8 It will be there tomorrow, and a night of sleep helps it along.
-642a89b4 Some of the notes a little uneven.
 643f8d55 One, four, five and home, in your own time. Full marks for finding the place. The strings can ring better tomorrow.
 644b6f0d around measure 10.
 64714061 43 changes.
@@ -988,6 +987,7 @@
 674b6b3d Change between G and C, one strum each, in your own time.
 675567e0 From [A](/ˈA/), lift your second finger. The G string rings open, and you have [A](/ˈA/) seven. Like E seven, it leans forward toward the next chord.
 6772597a E to B minor.
+6785ec1d A few of the notes, a little behind the beat.
 679bf8e6 Check that finger 3 is at fret 4 on the G string.
 67a70923 The open B string did not ring.
 67a9a21f G sharp minor.
@@ -1005,14 +1005,12 @@
 69445ada C sharp minor seven.
 69447f65 Greensleeves.
 697cef7a Twice through, and it felt good.
-698f9255 Nearly every note a little uneven.
 69a7d2e1 G to [A](/ˈA/) seven.
 69afde8c C to B minor.
 69b10929 From [A](/ˈA/) to [A](/ˈA/) minor,
 69b75111 Check that finger 1 is at fret 2 on the D string.
 69c524b8 Guitar music is often written as tab. Each of the six lines is a string, with the thinnest string at the top, the way you look down at the guitar. A number on a line is the fret to press on that string. 0 means play it open. You [read](/ɹˈid/) it from left to right.
 69d4c9a9 E seven to B seven.
-69ece7ff A few of the notes well in time.
 6a1701e6 59 changes.
 6a280152 Land on B flat.
 6a2be42b Learners who also play by ear build a stronger link between a sound and the place it comes from. In studies, students taught this way did better on every listening and playing by ear measure.
@@ -1023,9 +1021,8 @@
 6ab153cd Breathe out slowly, twice, longer than you breathe in.
 6ab85123 E to E seven.
 6ac184ab From G to [A](/ˈA/) minor,
-6ad50587 Most of the notes well in time.
 6ae2a7c5 The chords did not ring clearly.
-6afbc101 Every strum a little uneven.
+6b1b0043 Every strum, a little uneven.
 6b2efc08 Aim your first finger first, for the low E string.
 6bbc1d7b Choose the file again, or play it with the band.
 6bcc3cfe That change takes you about 14 seconds now.
@@ -1034,7 +1031,6 @@
 6c80b362 The whole of it, for one guitar.
 6c944ce5 [Korobeiniki](/kˌɔɹəbˈAnɪki/).
 6c98cb14 No notes missed.
-6caed59f Nearly every note well in time.
 6cb82bc6 Move both fingers over 2 strings, toward the thin strings.
 6cccdfb8 The small B seven is there too,
 6d13cab7 Open String Study.
@@ -1058,7 +1054,7 @@
 6f137d5b in time.
 6f24aa12 Check that finger 1 is at fret 5 on the B string.
 6f37ccdb That sounded like F sharp.
-6f72c60a Nearly every strum in time.
+6f743732 Most of the strums, a little uneven.
 6fb2d354 Let the click hold you back.
 6fc0ec17 What the House Says, for anyone who has ever been awake at three.
 6fdce8c3 Yes, the G string.
@@ -1071,8 +1067,7 @@
 70a5e83d your third finger stays at the second fret.
 70cd876b Change between C and F. Your first finger stays near the first fret.
 70ef4ffa Hold [A](/ˈA/) minor.
-7103db68 A few of the strums a little ahead of the beat.
-7107bf1f Most of the notes a little behind the beat.
+71025958 Every note, a little behind the beat.
 7125cf63 Let it slide up 2 frets, and the others follow.
 71419c27 This time with the full D seven.
 7180afd4 Hold C sharp minor.
@@ -1122,6 +1117,7 @@
 76422a97 Porch Swing.
 76504fc3 to [A](/ˈA/) flat seven.
 768afe33 Nothing was heard, so nothing was counted.
+76b97b92 Nearly every strum, well in time.
 76ca7961 Every string rang.
 76db6291 Check that finger 4 is at fret 5 on the D string.
 76ef94a5 Land on G seven.
@@ -1129,13 +1125,13 @@
 7711a55a That is coming along.
 771cd9e6 to F major seven.
 77336d02 55 changes.
-777f401a Nearly every strum a little uneven.
 77902059 C add nine to G.
 7795722e Change between E minor and G, one strum each, in your own time. The app waits for you.
 779fdab2 Just add the little finger.
 77c2a11f The rest comes next time, from right here.
 77e02ddb G sharp seven.
 77fd3cc5 It is yours already, so nothing hangs on this.
+7821e997 Nearly every note, a little uneven.
 783abb2e C sharp.
 785fe701 69 changes.
 7860b6ad to C sharp.
@@ -1177,7 +1173,6 @@
 7bd86a34 G five to E five.
 7be9b40c Strum D once, starting on the D string.
 7c218c84 Not every string rang.
-7c4aac9a Most of the strums a little uneven.
 7c5129be your second and third fingers stay where they are.
 7c5f88ac [A](/ˈA/) major seven.
 7c6cac30 E minor seven to G.
@@ -1188,7 +1183,6 @@
 7cbd50f5 Which string is the boom
 7cecd3bd The small G seven is there too,
 7cf50fcf C add nine.
-7cffcfb7 Some of the strums well in time.
 7d073704 D, and three chord songs
 7d7a728f at 95 percent.
 7db0e84e 51 changes.
@@ -1226,7 +1220,6 @@
 8106941e Take all the time you need to find the shape.
 811b4968 your third finger stays on the high E string.
 811e4392 D flat minor seven.
-815d6219 Some of the strums a little ahead of the beat.
 816682f3 About six seconds for each change.
 81a5642c That is a clean F.
 81b4c091 Lift one finger
@@ -1287,7 +1280,6 @@
 866c4e77 Hold B seven.
 8673913f 7 changes.
 867dde33 Leave a gap
-868ce687 A few of the notes a little behind the beat.
 869e8a42 It only crosses two strings, and the other comes off.
 86db64bb just lift your first, second and third fingers.
 86e40cd1 [A](/ˈA/) minor to E.
@@ -1352,6 +1344,7 @@
 8d5412c7 Now with the band. Two fingers down, and do not lift them until the last bar.
 8d8be6cd This time with the full B minor.
 8da7593f F to D minor.
+8dbd1828 Every note, a little uneven.
 8dd6d368 not F.
 8dfe18ef G to C add nine.
 8e2e518d You strummed right up to each change, so the new chord came late.
@@ -1395,7 +1388,6 @@
 9187e249 Same Two Chairs.
 91a87f8e From C to B minor,
 91a95dfe The open [A](/ˈA/) string did not ring.
-91aae3b1 Some of the strums in time.
 91ce5251 At fret 7 it is in the key of the record.
 91d6d9b4 not B.
 91daba4d Once more, just this line.
@@ -1414,7 +1406,6 @@
 931cc9e6 Put your third finger on the B string and your little finger on the thinnest string, both at the third fret. Now leave them there. Under those two there are four chords, and only the first two fingers do any work. A great many songs that sound harder than they are were made this way.
 933d35b7 From D minor to E seven,
 93424ba8 With the beat, and only on G for now. Boom chick, boom chick.
-934bf3ce A few of the strums a little behind the beat.
 9350ebed Red River Valley, with G, D seven, C and a moment of G seven.
 9354094c Ode to Joy.
 935a76d5 Keep going even if a note slips.
@@ -1425,8 +1416,8 @@
 93964e63 That sounded like E minor.
 93a87793 Check that finger 3 is at fret 3 on the high E string.
 93bd3fc5 Lamplight.
+93d2ebb7 A few of the notes, a little ahead of the beat.
 93dd783d The music waits for each chord.
-93f3694c Every note a little uneven.
 93f8c992 Let it slide down 4 frets, and the other follows.
 940b0dac It was D minor.
 94127c79 From D to B minor,
@@ -1437,7 +1428,6 @@
 947e472b This song is safe in your fingers.
 948bd387 Every note came late by about the same amount.
 94a86e28 In the Hall of the Mountain King.
-94d55270 Nearly every strum a little ahead of the beat.
 94d6de6d not [A](/ˈA/).
 9569a749 line 6.
 95728053 Pick the tune, and if you lose your place, come back in at the next bar.
@@ -1472,7 +1462,6 @@
 97aecfa6 Check that finger 1 is at fret 1 on the B string.
 97bbc502 Desert road.
 97d71149 That sounded like [A](/ˈA/) flat.
-97dddb4c Every note a little behind the beat.
 97f4169d With a capo on the second fret, you play the D shape. Which chord sounds?
 981b0164 Twelve Bar Boogie.
 9854c27a Land on E five.
@@ -1506,6 +1495,7 @@
 9c0bbac5 G to F major seven.
 9c1494d3 Wet Shoes.
 9c15b7e4 From E minor to D,
+9c19b4c1 Nearly every note, well in time.
 9c28c828 Check the high E string.
 9c37fcf5 Once more.
 9c4149c6 Only the timing counts.
@@ -1513,7 +1503,6 @@
 9c6b4ac0 Check that finger 1 is at fret 2 on the high E string.
 9c8cb8c2 Aim your second finger first, for the [A](/ˈA/) string.
 9cac0d06 at 45 percent.
-9cb69689 A few of the notes in time.
 9ccbba77 to F seven.
 9d07ae65 Clean, so once is enough.
 9d15b977 From E minor to E,
@@ -1549,7 +1538,6 @@
 9f84b4b8 Notes on the top string
 9fc728de From B minor to G,
 9fda1f9c The line, in your own time. Say the words in your head as you play it.
-9fe8183d Most of the notes a little uneven.
 a01dbca5 Change between G seven and C.
 a02b385a one after another.
 a035f2ad Two notes from one pluck
@@ -1576,7 +1564,6 @@ a19ac7cc A finger is probably leaning on it.
 a19db422 Place it just behind the fret, straight across, the way a finger would press.
 a1b428dc Bring the finger down fast, right behind the fret, and flick it a little as it comes off.
 a1c72c04 From B minor to [A](/ˈA/),
-a1f4dbbd Every strum in time.
 a20cff87 then the beat.
 a23c124c At fret 6 it is in the key of the record.
 a246fb0c From G to D sus four,
@@ -1593,7 +1580,6 @@ a32134c1 G to E minor.
 a33440a3 at 55 percent.
 a338fd0f G to C add nine. The first two fingers step across one string together, and the other two stay.
 a339cd06 With one at the fifth fret you are in [A](/ˈA/). Where does one go for B, two frets above [A](/ˈA/)?
-a342cce5 Every strum a little ahead of the beat.
 a3595659 Four chords, round and round
 a36aa58a That was [A](/ˈA/), a major chord.
 a381d526 From [A](/ˈA/) sus four to D,
@@ -1602,8 +1588,10 @@ a3c72f2a From B minor to C,
 a3ccb040 From G to D minor,
 a3d8bf90 What you just played is what the chord is. The full shapes add lower strings to it for a bigger sound, and the finger you learned today stays exactly where it is. The lessons grow each chord when your hand is ready. Until then every song shows the small one, and you can hold any chord small for as long as you like.
 a3e2b4bf A room at the fifth fret
+a3efadaf Some of the strums, a little ahead of the beat.
 a41cafe7 16 changes.
 a4367c23 Each finger has a string
+a44b4a62 Every note, a little ahead of the beat.
 a46b0bf0 The walk on its own, up to C and back down to G. In your own time.
 a475334d Pick each string as it is named, and let each one ring.
 a4799a2d Spanish Ladies.
@@ -1617,7 +1605,6 @@ a4ee1525 This one is called Headlights. Listen for the four chords coming round 
 a5176fe8 Check the tuning afterwards. A capo can pull a string a little sharp.
 a52b44fb E to F major seven.
 a52be1f0 The next eight. It climbs to the eighth fret, and then comes all the way home.
-a53291b5 A few of the notes a little uneven.
 a549bfe1 Check that finger 4 is at fret 4 on the G string.
 a57375fe Once more, and think ahead to the first note of the next line.
 a5901357 The beat can wait for tomorrow, when it will be quicker still.
@@ -1649,7 +1636,6 @@ a8b32daf Check that finger 1 is at fret 1 on the G string.
 a8e0cea8 The second line, and a little step up at the end of it.
 a901ed63 The [bass](/bˈAs/) notes on their own. Hold each chord and pick only the two strings, in your own time.
 a91ff79b C, with one finger
-a9414681 Most of the notes in time.
 a983cfbd D sus two to D.
 a9f6c70a Whiskey in the Jar.
 aa057ca1 D minor to E seven.
@@ -1662,8 +1648,10 @@ aa8c9060 It is the best place for this one, though it goes further than your voi
 ab327645 That is how the song was meant to go.
 ababb98b Pick each string of G on its own, from the thickest. The middle strings ring open.
 abd21bd6 A strum with no note in it
+ac17f757 Nearly every note, a little ahead of the beat.
 ac3a63ad Seven chords
 ac842eb0 One note took a second try.
+ac93f8e0 Some of the notes, well in time.
 ad3c0940 Next, one strum on every beat, a little slower.
 ad452aaa Shenandoah.
 ad4e2641 A step slower next,
@@ -1769,7 +1757,6 @@ b7cafbf4 to B flat seven.
 b7de9fa4 From [A](/ˈA/) to B minor,
 b8020746 C minor seven.
 b803999c to G sharp seven.
-b807dec6 Nearly every strum a little behind the beat.
 b815042b From D to C,
 b828afbb That is the time set aside for this song today.
 b87339eb It was [A](/ˈA/), major.
@@ -1826,6 +1813,7 @@ bd92189f Full speed.
 bd941da3 This one is yours now.
 bda1a048 At fret 2 it is in the key of the record.
 bdd286a7 The beats in between are your time to move to the next one.
+bdffac4f Some of the strums, a little uneven.
 be00f40b Change between [A](/ˈA/) seven and D seven.
 be0f3065 Aim your third finger first, for the low E string.
 be150d9d From D to E,
@@ -1844,6 +1832,7 @@ bfa9ed21 Land on C seven.
 bfd8d182 It was C seven, major.
 bfeea026 From E five to G five,
 c013942a That sounded like F sharp minor.
+c0274633 Not this time.
 c066a97c 17 changes.
 c07d0183 Check that finger 1 is at fret 1 on the low E string.
 c0cce00f Land on E seven.
@@ -1865,6 +1854,7 @@ c1bdf4eb About five seconds for each change.
 c1c8ddb7 Hum along if you like.
 c1cf7923 It will come out different every time.
 c209d5ba Change between [A](/ˈA/) and E seven, one strum each. Look at the next shape before your fingers move, then move them all at once.
+c21df170 Some of the notes, a little uneven.
 c237e6a9 Slower still.
 c27a84b3 The capo stays at fret 6.
 c2966a25 Now the whole of it, with the band.
@@ -1925,7 +1915,6 @@ c79b75dc The small [A](/ˈA/) is there too,
 c7aa395c Where the [bass](/bˈAs/) and the tune fall together, pinch them: thumb on the thick string, finger on the thin one, at the same moment, as if you were picking up a coin.
 c7c4fa44 Check that finger 1 is at fret 7 on the B string.
 c7d72ed4 to D minor seven.
-c7e51396 Some of the notes a little ahead of the beat.
 c7fda29e to F sharp minor seven.
 c819180d Walk Me Home.
 c83adc1f D sus four to D.
@@ -1946,6 +1935,7 @@ c9966e8b Hold [A](/ˈA/).
 c9bd51dc From F to D,
 c9c4f091 Once more the same way, to make it stick.
 c9f0ba72 your little finger stays on the D string.
+ca2e2d1f Take each one as slowly as you like, and let every string ring before you move on.
 ca4417dd A little slower, then back up.
 ca44aba5 Island time.
 ca4e4e36 around measure 20.
@@ -2021,7 +2011,6 @@ d0857afe F major seven to D.
 d0a01d08 44 changes.
 d0ac4b8e From [A](/ˈA/) to D minor,
 d0bcbcda D seven to G.
-d1023284 Some of the notes well in time.
 d10a93d2 From E minor to [A](/ˈA/) seven,
 d13793bb No capo.
 d14b89b1 Keep the hand moving, and let the last strum before a change go if you need it.
@@ -2038,11 +2027,13 @@ d2509965 around measure 32.
 d2676ad1 F minor seven.
 d27c142d You played a song
 d2fef463 Put the pick down. Your thumb plays the [bass](/bˈAs/) string of each chord. The first finger plays the G string, the middle finger the B string, the ring finger the high E string. Rest the fingers lightly on their strings, and let them pluck by curling in toward your palm.
+d3491d6a A few of the strums, well in time.
 d34e5c61 around measure 29.
 d3644f00 You choose what to play.
 d3857fb7 F major seven to C.
 d38abfb0 Not quite.
 d3d8383b Songs in threes often use a [bass](/bˈAs/) note and two strums: boom on one, chick chick on two and three. The boom is the lowest note of the chord, picked on its own. The chicks are short strums of the rest.
+d4610ce5 Some of the strums, a little behind the beat.
 d4cf79a5 72 changes.
 d4d10871 to G sharp.
 d4e99456 Move them together, one string over, toward the thick strings.
@@ -2053,6 +2044,7 @@ d5a2e1f7 E seven to D seven.
 d5d0ee9a your first finger stays at the first fret.
 d5d9e8d1 Play what you have of it once more, at your own pace.
 d600cb8d The song is still yours,
+d6165bbd Nearly every note, a little behind the beat.
 d61dfa30 Evening Song, picked.
 d62d501b How to sit with it
 d630b472 your first finger keeps its place, and comes up onto its tip.
@@ -2062,7 +2054,6 @@ d6b98ea2 For E flat,
 d6be3dcc Three strings again, with a pull on each. Then down and up on one pluck.
 d6fda9fc [A](/ˈA/) minor to E seven.
 d7025757 And B minor to G.
-d7360d72 A few of the strums well in time.
 d79cdd98 A map with three places on it
 d7a0fa7b Here the tune goes further than your voice did.
 d8194439 61 changes.
@@ -2086,9 +2077,9 @@ d9c16ad3 The canon loop.
 da13fff5 Move the capo to fret 9.
 da6b3df5 Move them together, two strings over, toward the thick strings.
 da74ddd6 How did that go?
-da7fdc46 Most of the strums a little behind the beat.
 da840fc8 Nobody in the room will know, and the band will not stop.
 da8cc625 Here it is on E minor, slowly. Listen for the gap on three.
+daa33288 Most of the strums, a little ahead of the beat.
 daaf126a Each fret is one step up. Two frets above D is E.
 dad16875 47 changes.
 daf78f66 Back to the song, a little slower.
@@ -2101,11 +2092,13 @@ db80205f Finding a song's chords
 db822b6f Hold the pick between your thumb and the side of your first finger.
 dbe509dd It will be easier tomorrow.
 dbf56ec5 Land on C minor.
+dbf62cf0 Some of the notes, a little behind the beat.
 dc14031b Move the capo to fret 7.
 dc212291 76 changes.
 dc397608 Hold G seven.
 dc546ed9 Strum only once your fingers are all in place.
 dc68cd85 at 60 percent of its speed.
+dc9257d9 Every strum, a little behind the beat.
 dcac6ad4 at 65 percent of its speed.
 dcc03da3 On an old country record the [bass](/bˈAs/) does not jump from G to C. It walks: G, [A](/ˈA/), B, and it steps onto C just as the chord changes. Those four notes are all on the two thickest strings.
 dcd31116 Pick each one a little more firmly.
@@ -2113,6 +2106,7 @@ dcf4052d Start moving your fingers while the last strum of the old chord still r
 dcf886c9 [A](/ˈA/) minor to G. Slide the shape down two frets, and set the second finger down as you land.
 dd1404ae Move the capo to fret 4.
 dd325a71 25 changes.
+dd720159 Some of the strums, well in time.
 dd74e833 About three seconds for each change.
 dd8f0273 At fret 1 it is in the key of the record.
 ddae95cc Your concert.
@@ -2127,6 +2121,7 @@ de7ff41e This time with the full C seven.
 dea6ce32 For [A](/ˈA/) sus four,
 dea99f9f Low Tide.
 deb3dbdd From E to [A](/ˈA/) minor,
+dee4d0c0 A few of the strums, a little ahead of the beat.
 df080757 One, four and five at work. Michael, Row the Boat is in G, so listen for D seven leaning, and for G when it comes home.
 df1407d4 Move the capo to fret 2.
 df51b033 Check that finger 1 is at fret 5 on the G string.
@@ -2147,6 +2142,7 @@ e0348519 This time with the full B seven.
 e058d559 at 75 percent.
 e087063c The fifties loop.
 e0b9cbcf Pick each string of F on its own. The two under the barre are the ones to listen for.
+e0c17b77 A few of the notes, a little uneven.
 e0ce6852 82 changes.
 e0e0cf1c Three chords in any key
 e0e16473 From G to F major seven,
@@ -2159,7 +2155,6 @@ e1664328 I will talk you through it, so that your eyes can stay on your hands.
 e172c893 Check that finger 2 is at fret 10 on the D string.
 e17593fb Now Lantern Waltz with the band.
 e1cdfba3 D sharp.
-e1db4bf0 Most of the strums a little ahead of the beat.
 e1f41d9f Check that finger 4 is at fret 3 on the D string.
 e1f79a6c G to E minor seven.
 e20b4289 E minor to B minor.
@@ -2190,7 +2185,6 @@ e48a14e7 Hold it the same way.
 e4fd208e A shelf of songs has just opened, because these four chords are all they need. Whiskey in the Jar is one of them, and Auld Lang Syne is another. Pick one you would love to play, and it will come up in every session until it is yours.
 e4ffc08d 65 changes.
 e5165b4a your third finger comes up, and the first goes down on the high E string.
-e51934a4 Every note in time.
 e5373a7c Play along with the band.
 e53c68a2 From [A](/ˈA/) five to G five,
 e53cf38f It was [A](/ˈA/) minor.
@@ -2218,7 +2212,6 @@ e73f7f47 Let it slide down 5 frets, and the others follow.
 e74ba98c [Plaisir](/plAzˈɪɹ/) d'amour.
 e75b4c32 F to D.
 e75e126e Three songs are a concert
-e789a027 Nearly every note a little behind the beat.
 e7b56708 The whole song, a strum on every beat.
 e7b62f66 A little slower than it is written, to give your changes time.
 e7b76752 Move both fingers over 2 strings, toward the thick strings.
@@ -2269,7 +2262,6 @@ ec366143 B minor to [A](/ˈA/) minor.
 ec371865 Three strings
 ec4448c9 My Bonnie, rocked up.
 ec5369b5 Keep your eyes a chord ahead of your hands.
-ec589ae1 A few of the notes a little ahead of the beat.
 ec5baa50 From D to [A](/ˈA/) sus four,
 ec67b1c3 Again, and this time the notes stay dark unless you pause.
 ec6db187 to D flat minor seven.
@@ -2332,8 +2324,10 @@ f3921225 That was D.
 f3db0c6f From G seven to D seven,
 f3e01920 That is a clean E seven.
 f3eeb815 The music waits for each note.
+f40095ee Most of the strums, a little behind the beat.
 f40531c2 That is all of them.
 f4060fdd The [A](/ˈA/) chord
+f42ada1f Most of the notes, a little uneven.
 f44dd4f3 Canon in D, picked.
 f463fd4f at 75 percent of its speed.
 f47c56ec This one pattern carries a huge number of songs. Count one, two and, three and, four and, and strum: Down on one. Down up on two and. A swing that misses on three, then up on its and. Down up on four and. The miss on three is still a swing. Keep the hand moving.
@@ -2342,7 +2336,6 @@ f47d8faf G seven.
 f483d3ac That is a clean F major seven.
 f49aec46 Those are the chords.
 f4a79fa2 That change takes you about 18 seconds now.
-f4c270dc Every note well in time.
 f514e7df E flat minor seven.
 f52372d0 13 changes.
 f56030e9 The low E string should ring open as E, so check that no finger is pressing it.
@@ -2399,6 +2392,7 @@ f9cd03b4 From B seven to [A](/ˈA/),
 f9d71f1f Rolling rock.
 f9db15b8 That was the low E string.
 fa10937b to [A](/ˈA/) major seven.
+fa139c1b Every strum, a little ahead of the beat.
 fa1cb2bf Change between the two chords for a minute, one strum each.
 fa5b9307 And the whole of it with the band, slow and rolling.
 fa6031d8 Good.
@@ -2406,7 +2400,6 @@ fa6b2278 E to C.
 fa7c8789 Move both fingers over one string, toward the thick strings.
 fa99a9da That is your fastest clean time through yet.
 fa9ee110 [A](/ˈA/) to G.
-fabb990f Some of the strums a little behind the beat.
 fadb781c Pick each string of F major seven on its own, from the D string down.
 fae919b7 The first eight bars, both together, in your own time.
 faec1302 The shapes stay the same, and the whole song moves higher, to suit your voice.

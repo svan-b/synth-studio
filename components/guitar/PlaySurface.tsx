@@ -158,6 +158,8 @@ export default function PlaySurface(props: SurfaceProps) {
   const startedRef = useRef(false);
   // The run just finished, and the delay that was allowed for while it was played.
   const finished = useRef<{ result: FollowResult; latencyMs: number } | null>(null);
+  /** The run that was last played to its end. */
+  const ended = useRef<{ runId: SurfaceProps['runId']; mode: SurfaceProps['mode']; score: Score } | null>(null);
   const givenRef = useRef<number | null>(null);
   const phaseRef = useRef<'gate' | 'countin' | 'playing' | 'done' | 'listening'>('gate');
   const [restart, setRestart] = useState(0);
@@ -303,6 +305,9 @@ export default function PlaySurface(props: SurfaceProps) {
 
   useEffect(() => {
     if (mode === 'listen' || held || !hears) return;
+    // A run played to its end is over until the next one. On an iPad the microphone rests while the app speaks of it, and comes back:
+    // what was played stays to be seen through that, and a strum meanwhile starts nothing.
+    if (ended.current?.runId === runId && ended.current.mode === mode && ended.current.score === score) return;
     reset();
     if (carryNote.current) {
       setNote(carryNote.current);
@@ -441,6 +446,7 @@ export default function PlaySurface(props: SurfaceProps) {
             });
           }
           finished.current = { result: ev.result, latencyMs };
+          ended.current = { runId, mode, score };
           onDoneRef.current(ev.result);
           break;
       }

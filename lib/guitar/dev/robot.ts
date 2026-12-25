@@ -108,6 +108,12 @@ function chordNotes(chord: string): Array<{ string: StringNo; midi: number }> {
   return strings.map((s, i) => ({ string: s, midi: midis[i] }));
 }
 
+/** One strum of a chord, held the way the learner holds it. */
+function strumOnce(chord: string): Step {
+  const notes = chordNotes(chord);
+  return { index: 0, start: 0, measure: 0, notes: [], strum: { kind: 'strum', id: 'x', start: 0, dur: 1, measure: 0, chord, shape: shapeFor(chord), dir: 'down', strings: notes.map((n) => n.string), midis: notes.map((n) => n.midi) } };
+}
+
 function stepNotes(step: Step, swap: string | null): Array<{ string: StringNo; midi: number }> {
   if (step.strum) {
     if (swap) return chordNotes(swap);
@@ -175,10 +181,11 @@ export async function playCurrent(opts: RobotOptions = {}): Promise<string> {
   let f = session();
   if (!f) {
     await new Promise((r) => setTimeout(r, 600));
-    play(mix, { index: 0, start: 0, measure: 0, notes: [], strum: { kind: 'strum', id: 'x', start: 0, dur: 1, measure: 0, chord: 'Em', shape: shapeFor('Em'), dir: 'down', strings: [6, 5, 4, 3, 2, 1], midis: chordNotes('Em').map((n) => n.midi) } }, guitar.now() + 0.05, level, null);
+    play(mix, strumOnce('Em'), guitar.now() + 0.05, level, null);
   }
   if (!(await waitFor(() => session() !== null && session()!.phase !== 'ready', 8000))) return 'no session';
   f = session()!;
+  const later: Array<ReturnType<typeof setTimeout>> = [];
   const wrongOn = (i: number) => (opts.wrongEvery && opts.wrongChord && (i + 1) % opts.wrongEvery === 0 ? opts.wrongChord : null);
 
   if (f.mode === 'wait') {
@@ -227,10 +234,12 @@ export async function playCurrent(opts: RobotOptions = {}): Promise<string> {
       if (opts.missEvery && (i + 1) % opts.missEvery === 0) return;
       const at = f!.timeOfStep(i) + delay + (Math.random() * 2 - 1) * jitter;
       // Notes are made a little ahead, so the sound is ready on time.
-      setTimeout(() => play(mix, step, at, level, wrongOn(i)), Math.max(0, (at - guitar.now() - 0.25) * 1000));
+      later.push(setTimeout(() => play(mix, step, at, level, wrongOn(i)), Math.max(0, (at - guitar.now() - 0.25) * 1000)));
     });
   }
   await waitFor(() => f!.phase === 'done' || f!.phase === 'stopped', 180000);
+  // Nobody plays on to a click that has stopped.
+  if (f.phase === 'stopped') later.forEach(clearTimeout);
   return f.phase;
 }
 
@@ -239,9 +248,7 @@ export async function strum(chord: string, opts: { level?: number; bleed?: numbe
   await guitar.unlock();
   const mix = openRoom(opts.bleed ?? 0, 0.06);
   if (!mix) return false;
-  const strings = chordNotes(chord).map((n) => n.string);
-  const midis = chordNotes(chord).map((n) => n.midi);
-  play(mix, { index: 0, start: 0, measure: 0, notes: [], strum: { kind: 'strum', id: 'x', start: 0, dur: 1, measure: 0, chord, shape: shapeFor(chord), dir: 'down', strings, midis } }, guitar.now() + 0.03, opts.level ?? 0.8, null);
+  play(mix, strumOnce(chord), guitar.now() + 0.03, opts.level ?? 0.8, null);
   return true;
 }
 

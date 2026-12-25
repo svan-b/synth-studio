@@ -12,6 +12,8 @@ import ts from 'typescript';
 import { clausesOf, clipName, plainWords, sentencesOf } from '../../lib/guitar/audio/words';
 import { allLessons, allSongs, resolveMusic, songScore } from '../../lib/guitar/content/catalog';
 import { SAMPLE, lessonLines } from '../../lib/guitar/content/spoken';
+import type { FollowResult } from '../../lib/guitar/engine/follow';
+import { inWords } from '../../lib/guitar/learn/coach';
 import { DRILL_LABEL } from '../../lib/guitar/learn/planner';
 import { SMALL_CHORDS } from '../../lib/guitar/learn/shapes';
 import { playedStrings, sayChord, shapesOf } from '../../lib/guitar/music/chords';
@@ -222,9 +224,9 @@ say(
   'Every note right the first time. Every chord right the first time. No chords missed. No notes missed. One chord took a second try. One note took a second try.',
   'Two chords took another try. Three chords took another try. A few chords took another try. Two notes took another try. Three notes took another try. A few notes took another try. One was shown. Some were shown.',
 );
-for (const much of ['Every', 'Nearly every', 'Most of the', 'Some of the', 'A few of the'])
-  for (const unit of ['strum', 'note'])
-    for (const when of ['well in time', 'a little behind the beat', 'a little ahead of the beat', 'a little uneven', 'in time']) add(`${much} ${unit}${/the$/.test(much) ? 's' : ''} ${when}.`);
+for (const kind of ['strum', 'notes'] as const)
+  for (const accuracy of [1, 0.9, 0.75, 0.5, 0.1])
+    for (const [onTime, biasMs] of [[1, 0], [0, 80], [0, -80], [0, 0]]) add(inWords({ kind, mode: 'tempo', accuracy, onTime, biasMs } as FollowResult));
 add('if the whole one is still too much.');
 for (const each of ['strum', 'note'])
   for (const way of ['late by about the same amount. Once more, and aim to land with the click, not after it.', 'early by about the same amount. Once more, and let the click lead.']) say(`Every ${each} came ${way}`);
@@ -279,7 +281,7 @@ say(
   'That was a solo, and you made up every note of it. That is all of them. Now bring in the band. Again, if you like. It will come out different every time.',
   'Pluck them on your guitar first, and each one fills in as it is heard.',
   // Exercises
-  'Change between the two chords for a minute, one strum each. Only clean changes count. Fast comes from relaxed, so do not rush. A new best. Your first score. Beat it another day.',
+  'Change between the two chords for a minute, one strum each. Only clean changes count. Fast comes from relaxed, so do not rush. A new best. Your first score. Beat it another day. Not this time. No clean changes were heard. Take each one as slowly as you like, and let every string ring before you move on.',
   'One down strum on each beat. Down on the beat, up in between. One and two and. Down, down, down up, down up. Down, down up, up down up. Keep swinging through the gap.',
   'Waltz time: bass, strum, strum. Down, down up, down, down up. In six eight time, two slow swaying strums a bar. Only the timing counts.',
   'Steady twice. On to the next pattern. Steady. Nearly all of it on the beat. Most of it on the beat. Once more like that.',

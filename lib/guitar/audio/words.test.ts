@@ -46,6 +46,12 @@ describe('a recording', () => {
     expect(said('G to Bb.', 'G', 'to B flat')).toEqual(['G', 'to B flat.']);
   });
 
+  it('is not cut in two by the full stop after an initial', () => {
+    expect(said('Next in your set, The John B. Sails.', 'Next in your set,', 'The John B. Sails')).toEqual(['Next in your set,', 'The John B. Sails.']);
+    // The name of a chord at the end of a sentence looks the same, and does end it.
+    expect(said('Hold E. Only the timing counts.', 'Hold E.', 'Only the timing counts.')).toEqual(['Hold E.', 'Only the timing counts.']);
+  });
+
   it('is not there: then the line is not said in part', () => {
     expect(said('That held. Something quite new.', 'That held.')).toBeNull();
     expect(said(['Your song', 'Hum along.'], 'Hum along.')).toBeNull();

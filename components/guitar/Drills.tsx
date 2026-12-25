@@ -69,6 +69,7 @@ export function changePairs(lessons: Record<string, { done: boolean }>, songs: R
   return out;
 }
 
+const NONE_CLEAN = 'No clean changes were heard. Take each one as slowly as you like, and let every string ring before you move on.';
 const MINUTE = 'Change between the two chords for a minute, one strum each. Only clean changes count. Fast comes from relaxed, so do not rush.';
 
 function ChangesDrill({ onClose }: { onClose: () => void }) {
@@ -138,9 +139,13 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (phase !== 'done') return;
-    const r = recordChanges(pair[0], pair[1], count);
     recordDrill('changes', count > 0);
-    setOutcome({ count, ...r });
+    if (count === 0) {
+      // No score, and nothing to beat. It may be that nobody played.
+      setOutcome({ count, best: false, before: 0 });
+      return;
+    }
+    setOutcome({ count, ...recordChanges(pair[0], pair[1], count) });
     instrument.chime();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -206,7 +211,14 @@ function ChangesDrill({ onClose }: { onClose: () => void }) {
                 </div>
               </>
             )}
-            {phase === 'done' && outcome && (
+            {phase === 'done' && outcome?.count === 0 && (
+              <>
+                <Said line={['Not this time', NONE_CLEAN]} />
+                <h2 className="os-title text-[3.2rem] leading-tight">Not this time</h2>
+                <p className="os-say max-w-xl">{NONE_CLEAN}</p>
+              </>
+            )}
+            {phase === 'done' && outcome && outcome.count > 0 && (
               <>
                 <Said line={[`${outcome.count} changes.`, outcome.best ? 'A new best.' : outcome.before > 0 ? null : 'Your first score. Beat it another day.']} />
                 <div className="os-pop os-title text-[7rem] font-semibold leading-none tabular-nums">{outcome.count}</div>
@@ -628,7 +640,8 @@ function EarDrill({ onClose }: { onClose: () => void }) {
   const questions = useMemo<EarQ[]>(() => {
     const rnd = mulberry32(Date.now() % 100000);
     const out: EarQ[] = [];
-    const colours = known.filter((c) => chordColour(c) !== 'other');
+    // Plain chords only. F major seven has the whole of A minor in it, so major or minor would be no fair question.
+    const colours = known.filter((c) => /^[A-G][#b]?m?$/.test(c));
     const minor = lessons['a-minor']?.done === true && colours.some((c) => chordColour(c) === 'minor');
     for (let k = 0; k < 6; k++) {
       if (minor && k % 2 === 1) out.push({ kind: 'colour', chord: pick(colours, rnd) });
