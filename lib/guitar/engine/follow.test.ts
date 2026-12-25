@@ -193,6 +193,43 @@ describe('the follower, with the music waiting', () => {
     expect(r.changes[0].seconds).toBeGreaterThan(2);
   });
 
+  it('knows a chord strummed again by the whole of its sound, and lets a knock on the guitar be', () => {
+    const f = new Follower(parseScore({ chart: 'C | G | D7', strum: 'D.D.D.D.' }), { mode: 'wait', changesOnly: false, hintDelayMs: Infinity, confusers: ['C', 'G', 'D7'] });
+    const { events } = run(f);
+    const steps = () => events.filter((e) => e.type === 'step').length;
+    const heard = (fresh: number[], whole: number[], struck: number) => emitStrike({ time: guitar.now(), strength: 0.6, novelty: 0.3, chroma: fresh, whole, renewed: whole.map((x) => x * struck), source: 'mic' });
+    for (let i = 0; i < 4; i++) {
+      heard(of('C'), of('C'), 1);
+      vi.advanceTimersByTime(500);
+    }
+    expect(steps()).toBe(5);
+    heard(of('G'), of('G'), 1);
+    vi.advanceTimersByTime(500);
+    // What a G adds to a G that rings on looks like a D7, and it is no D7.
+    const overtones = [2, 6, 9].reduce((a, pc) => ((a[pc] += 0.24), a), of('G').map((x) => x * 0.28));
+    heard(overtones, of('G'), 0.8);
+    vi.advanceTimersByTime(500);
+    expect(steps()).toBe(7);
+    // A knock: the same sound over the chord as before, and hardly any of it struck afresh.
+    heard(overtones, of('G'), 0.1);
+    vi.advanceTimersByTime(500);
+    expect(steps()).toBe(7);
+    expect(events.some((e) => e.type === 'wrong' || e.type === 'unclear')).toBe(false);
+    f.stop();
+  });
+
+  it('catches the chord just left when it is strummed again, though little of it is new', () => {
+    const f = new Follower(parseScore({ chart: 'G | D7', strum: 'D.D.D.D.' }), { mode: 'wait', hintDelayMs: Infinity });
+    const { events } = run(f);
+    strike(of('G'));
+    vi.advanceTimersByTime(600);
+    // The G again, while a D7 is asked for. What is new looks like the D7, and all that sounds is a G.
+    emitStrike({ time: guitar.now(), strength: 0.6, novelty: 0.3, chroma: of('D7'), whole: of('G'), renewed: of('G').map((x) => x * 0.7), source: 'mic' });
+    expect(events.filter((e) => e.type === 'step')).toHaveLength(2);
+    expect(events.filter((e) => e.type === 'wrong')).toHaveLength(1);
+    f.stop();
+  });
+
   it('calls a dead strum unclear, not wrong', () => {
     const f = new Follower(parseScore({ line: '[Em]w' }), { mode: 'wait', hintDelayMs: Infinity });
     const { events, result } = run(f);

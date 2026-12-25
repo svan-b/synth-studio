@@ -93,6 +93,7 @@ class Listener {
   private tracker: GuitarTracker | null = null;
   private tunerIn: TunerInput | null = null;
   private expected: Set<number> | null = null;
+  private room = 0;
   private suppressUntil = -Infinity;
   private lastStatusAt = 0;
   private pitchWanted = 0;
@@ -283,6 +284,7 @@ class Listener {
     this.tracker.tuningCents = this.tuning;
     this.tracker.gain = this.gain;
     this.tracker.expected = this.expected;
+    this.tracker.room = this.room;
     this.tracker.suppressUntil = this.suppressUntil;
     this.tracker.clicks = CLICK_FREQS;
     this.tracker.onStrike = (s) => emitStrike({ ...s, source: 'mic' });
@@ -391,10 +393,13 @@ class Listener {
     this.rest();
   }
 
-  /** Tell the detector which notes the music expects next. */
-  expect(notes: number[] | null): void {
+  /** Tell the detector which notes the music expects next, and how many seconds it leaves after a strum before another can come. */
+  expect(notes: number[] | null, room = 0): void {
     this.expected = notes && notes.length > 0 ? new Set(notes) : null;
-    if (this.tracker) this.tracker.expected = this.expected;
+    this.room = room;
+    if (!this.tracker) return;
+    this.tracker.expected = this.expected;
+    this.tracker.room = room;
   }
 
   /** Ignore what is heard until this audio time, while the app itself is playing. */

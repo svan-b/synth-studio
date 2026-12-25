@@ -28,6 +28,9 @@ export interface StrikeInput {
   novelty: number;
   /** The struck sound on the twelve notes of the scale, C first, or empty when nothing pitched was heard. */
   chroma: number[];
+  /** All that sounded just after it, in the same way, and the part of that which was struck afresh. */
+  whole?: number[];
+  renewed?: number[];
   source: NoteSource;
 }
 

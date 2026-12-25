@@ -40,6 +40,15 @@ export interface Strike {
    * that chord's notes. Empty when nothing pitched was struck.
    */
   chroma: number[];
+  /**
+   * The same for all that sounds just after it, with nothing taken away for
+   * what was ringing before. When a chord is strummed again while it still
+   * rings, what is new is little more than its overtones, and they look like
+   * another chord. The whole of it looks like what it is.
+   */
+  whole: number[];
+  /** The part of `whole` that was struck afresh, and did not only ring on. A strum renews most of its strings, and a knock on the guitar none of them. */
+  renewed: number[];
 }
 
 /** A chord or a note that was sounding already when the ear opened. Whatever struck it was not heard. */
@@ -203,6 +212,30 @@ const TUNING_SURE_HZ = 300;
 const HARMONIC_STEPS = [12, 19, 24, 28, 31, 34, 36];
 const HARMONIC_NUMBER: Record<number, number> = { 12: 2, 19: 3, 24: 4, 28: 5, 31: 6, 34: 7, 36: 8 };
 
+/** Some sound on the twelve notes of the scale, C first, summing to 1, and the part of it that was struck afresh. Both are empty when nothing in it was pitched. */
+interface Fold {
+  shares: number[];
+  fresh: number[];
+}
+
+const NOTHING: Fold = { shares: [], fresh: [] };
+
+/** The sound before a strike, and what a string that was only left to ring would still have of it by the look after the strike. */
+interface Before {
+  spec: Float32Array;
+  left: number;
+}
+
+/** Strings left to ring fade by at least this much, in decibels a second. */
+const RING_ON_DB = 5;
+const leftAfter = (seconds: number): number => Math.pow(10, (-RING_ON_DB * seconds) / 20);
+
+/** Was the peak at this place struck afresh? Then there is more of it than a string left to ring would have. */
+const isStruck = (now: Float32Array, { spec, left }: Before, k: number): boolean => now[k] > left * Math.max(spec[k - 1] ?? 0, spec[k] ?? 0, spec[k + 1] ?? 0);
+
+/** A strike on the twelve notes of the scale: what is new in it, all that sounds, and how much of that was struck afresh. */
+type Folded = Pick<Strike, 'chroma' | 'whole' | 'renewed'>;
+
 interface Peak {
   f: number;
   a: number;
@@ -257,6 +290,8 @@ function lowpassTaps(count: number, cutoff: number): Float32Array {
 export class GuitarTracker {
   /** Notes the music expects next, used to settle close calls. */
   expected: Set<number> | null = null;
+  /** Seconds the music leaves after a strum before the next can come, or 0 when that is not known. */
+  room = 0;
   /** How far the guitar sits from concert pitch, learned as it is played. See `learnTuning`. */
   tuningCents = 0;
   /** Where the latest strikes put it, as an arrow on a dial that goes round once a semitone, and how many strikes are in it. */
@@ -358,7 +393,7 @@ export class GuitarTracker {
 
   private jobs: Array<{ onset: number; due: number; click: boolean }> = [];
   /** Strikes waiting for the longer look that names their chord. */
-  private strikeJobs: Array<{ onset: number; due: number; time: number; strength: number; novelty: number; quick: number[] }> = [];
+  private strikeJobs: Array<{ onset: number; due: number; time: number; strength: number; novelty: number; quick: Folded }> = [];
   private readonly longFft = new FFT(LONG_FFT);
   private readonly longWin = hann(LONG_WIN);
   private readonly longSeg = new Float32Array(LONG_WIN);
@@ -449,8 +484,15 @@ export class GuitarTracker {
       this.analyse(this.jobs.shift()!, out);
     }
     while (this.strikeJobs.length > 0 && this.strikeJobs[0].due <= this.count) {
-      const job = this.strikeJobs.shift()!;
-      this.onStrike?.({ time: job.time, strength: job.strength, novelty: job.novelty, chroma: this.longChroma(job.onset) ?? job.quick });
+      const job = this.strikeJobs[0];
+      // The last strings of a slow strum may have come since, and then there is more to wait for.
+      const due = this.lookFrom(job.onset) + LONG_WIN;
+      if (due > this.count) {
+        job.due = due;
+        break;
+      }
+      this.strikeJobs.shift();
+      this.onStrike?.({ time: job.time, strength: job.strength, novelty: job.novelty, ...(this.longLook(job.onset) ?? job.quick) });
     }
     while (this.slow.length > 0 && this.slow[0].due <= this.count) {
       this.analyseSlow(this.slow.shift()!, out);
@@ -506,7 +548,7 @@ export class GuitarTracker {
     const weighed = this.weigh(peaks);
     if (peaks.length === 0 || weighed.crest < 0.3) return;
     this.longSpectrum(from, this.longPost);
-    const chroma = this.fold(this.longPost, false);
+    const chroma = this.fold(this.longPost, false).shares;
     if (chroma.length === 0) return;
     const notes = this.expected ? this.expectedIn(this.expected, peaks, weighed, []).map((n) => n.midi) : [];
     this.onRinging({ time, strength: this.strengthOf(level), chroma, notes });
@@ -1046,11 +1088,13 @@ export class GuitarTracker {
       this.heardStrike(low);
     }
     if (struck && this.onStrike) {
+      const all = this.chroma(this.post, { spec: pre, left: leftAfter((POST_OFFSET + GUARD + WIN) / this.rate) });
+      const quick = { chroma: this.chroma(diff).shares, whole: all.shares, renewed: all.fresh };
       if (this.chromaWindow === 'long') {
         // The chord is read from a longer stretch, once it has all arrived. The next strike, if it comes first, cuts it short.
-        this.strikeJobs.push({ onset, due: onset + LONG_OFFSET + LONG_WIN, time, strength, novelty, quick: this.chroma(diff) });
+        this.strikeJobs.push({ onset, due: onset + LONG_OFFSET + LONG_WIN, time, strength, novelty, quick });
       } else {
-        this.onStrike({ time, strength, novelty, chroma: this.chroma(diff) });
+        this.onStrike({ time, strength, novelty, ...quick });
       }
     }
     const expected = this.expected;
@@ -1185,25 +1229,30 @@ export class GuitarTracker {
   }
 
   /**
-   * The newly struck sound folded onto the twelve notes of the scale. Peaks
-   * that fall between two notes, such as the click, are left out.
+   * Some sound folded onto the twelve notes of the scale. Peaks that fall
+   * between two notes, such as the click, are left out. `fresh` is the part
+   * of it that did not only ring on from `before`, the sound just before the
+   * strike.
    */
-  private chroma(diff: Float32Array): number[] {
+  private chroma(diff: Float32Array, before?: Before): Fold {
     const mode = this.chromaMode;
     const binHz = this.rate / FFT_N;
     const out = new Array<number>(12).fill(0);
+    const fresh = new Array<number>(12).fill(0);
     let total = 0;
     const add = (f: number, w: number) => {
       const m = 69 + 12 * Math.log2(f / 440) - this.tuningCents / 100;
       const near = Math.round(m);
       if (Math.abs(m - near) > 0.4) return;
-      out[((near % 12) + 12) % 12] += w;
+      const pc = ((near % 12) + 12) % 12;
+      out[pc] += w;
       total += w;
+      if (!before || isStruck(diff, before, Math.round(f / binHz))) fresh[pc] += w;
     };
     if (mode === 'salience') {
       // Each note scored by its harmonic series, then folded: overtones count toward the note that made them.
       const peaks = this.findPeaks(diff, this.clicks ? this.clickBands : undefined);
-      if (peaks.length === 0) return [];
+      if (peaks.length === 0) return NOTHING;
       const vals = new Float32Array(peaks.length);
       for (let i = 0; i < peaks.length; i++) vals[i] = Math.pow(peaks[i].a, 0.6);
       const sal: number[] = [];
@@ -1212,6 +1261,7 @@ export class GuitarTracker {
       sal.forEach((v, i) => {
         if (v > 0.15 * top) {
           out[(this.minMidi + i) % 12] += v;
+          fresh[(this.minMidi + i) % 12] += v;
           total += v;
         }
       });
@@ -1225,20 +1275,46 @@ export class GuitarTracker {
         add(p.f, mode === 'linear' ? p.a : Math.pow(p.a, 0.6));
       }
     }
-    void binHz;
-    if (total <= 0) return [];
-    return out.map((v) => v / total);
+    if (total <= 0) return NOTHING;
+    return { shares: out.map((v) => v / total), fresh: fresh.map((v) => v / total) };
+  }
+
+  /**
+   * Where the strum that began here ends, and where whatever was struck after
+   * it begins. The strings of one strum sound a few hundredths of a second
+   * apart, and in a slow one the last of them can be heard on their own.
+   */
+  private strumFrom(onset: number): { last: number; next: number } {
+    let last = onset;
+    for (const s of this.strikes) {
+      if (s <= onset) continue;
+      if (s - last >= GROUP_GAP_S * this.rate || s - onset >= GROUP_MAX_S * this.rate) return { last, next: s };
+      last = s;
+    }
+    return { last, next: Infinity };
+  }
+
+  /**
+   * Where the long look at a strike begins: just after the strike, or in a
+   * slow strum just after the last of its strings. Only the music can say
+   * whether a string heard a little later ends this strum or begins the next
+   * one, so the look moves no further than `room` allows.
+   */
+  private lookFrom(onset: number): number {
+    const spare = Math.max(0, Math.floor(this.room * this.rate - LONG_OFFSET - LONG_WIN));
+    return Math.min(this.strumFrom(onset).last, onset + spare) + LONG_OFFSET;
   }
 
   /**
    * The chord of a strike from a longer stretch of sound: from just after
    * the strike for about a fifth of a second, against the same length just
    * before it. Long enough to tell neighbouring bass notes apart. When the
-   * next strike lands inside that stretch, the shorter first look stands.
+   * next strike lands inside that stretch, the shorter first look stands. The
+   * later strings of the same strum are no next strike.
    */
-  private longChroma(onset: number): number[] | null {
-    const start = onset + LONG_OFFSET;
-    if (this.strikes.some((s) => s > onset + 0.02 * this.rate && s < start + LONG_WIN * 0.6)) return null;
+  private longLook(onset: number): Folded | null {
+    const start = this.lookFrom(onset);
+    if (this.strumFrom(onset).next < start + LONG_WIN * 0.6) return null;
     if (this.count - (onset - LONG_WIN - GUARD) > RING) return null;
     this.longSpectrum(start, this.longPost);
     this.longSpectrum(onset - GUARD - LONG_WIN, this.longPre);
@@ -1247,20 +1323,28 @@ export class GuitarTracker {
       const d = this.longPost[k] - this.longPre[k];
       diff[k] = d > 0 ? d : 0;
     }
-    return this.fold(diff, true);
+    const chroma = this.fold(diff, true).shares;
+    const all = this.fold(this.longPost, false, { spec: this.longPre, left: leftAfter((start - onset + GUARD + LONG_WIN) / this.rate) });
+    return { chroma, whole: all.shares, renewed: all.fresh };
   }
 
-  /** A long look at some sound, folded onto the twelve notes of the scale. With `learn`, it also says something of the guitar's tuning. */
-  private fold(diff: Float32Array, learn: boolean): number[] {
+  /**
+   * A long look at some sound, folded onto the twelve notes of the scale. With
+   * `learn`, it also says something of the guitar's tuning. `fresh` is the
+   * part of it that did not only ring on from `before`, the sound just before
+   * the strike.
+   */
+  private fold(diff: Float32Array, learn: boolean, before?: Before): Fold {
     const binHz = this.rate / LONG_FFT;
     const out = new Array<number>(12).fill(0);
+    const fresh = new Array<number>(12).fill(0);
     let total = 0;
     let max = 0;
     const k0 = Math.ceil(70 / binHz);
     const k1 = Math.min(diff.length - 3, Math.floor(this.chromaMaxHz / binHz));
     for (let k = k0; k <= k1; k++) max = Math.max(max, diff[k]);
-    if (max <= 0) return [];
-    const all: Array<{ f: number; m: number; v: number }> = [];
+    if (max <= 0) return NOTHING;
+    const all: Array<{ f: number; m: number; v: number; struck: boolean }> = [];
     const dial = { x: 0, y: 0, w: 0 };
     for (let k = k0; k <= k1; k++) {
       const v = diff[k];
@@ -1277,14 +1361,14 @@ export class GuitarTracker {
       dial.x += w * Math.cos(2 * Math.PI * m);
       dial.y += w * Math.sin(2 * Math.PI * m);
       dial.w += w;
-      all.push({ f, m, v });
+      all.push({ f, m, v, struck: !before || isStruck(diff, before, k) });
     }
     if (learn) this.learnTuning(dial);
-    const peaks: Array<{ f: number; v: number; pc: number }> = [];
-    for (const { f, m, v } of all) {
+    const peaks: Array<{ f: number; v: number; pc: number; struck: boolean }> = [];
+    for (const { f, m, v, struck } of all) {
       const near = Math.round(m - this.tuningCents / 100);
       if (Math.abs(m - this.tuningCents / 100 - near) > 0.35) continue;
-      peaks.push({ f, v, pc: ((near % 12) + 12) % 12 });
+      peaks.push({ f, v, struck, pc: ((near % 12) + 12) % 12 });
     }
     for (const p of peaks) {
       let pc = p.pc;
@@ -1304,9 +1388,10 @@ export class GuitarTracker {
       const w = Math.pow(p.v, 0.6);
       out[pc] += w;
       total += w;
+      if (p.struck) fresh[pc] += w;
     }
-    if (total <= 0) return [];
-    return out.map((x) => x / total);
+    if (total <= 0) return NOTHING;
+    return { shares: out.map((x) => x / total), fresh: fresh.map((x) => x / total) };
   }
 
   /**

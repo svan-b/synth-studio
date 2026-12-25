@@ -201,8 +201,9 @@ export function playThrough(score: Score, opts: PlayerOptions): Played {
   };
   const expect = listener.expect;
   // The follower tells the ear what to listen for. Here the ear is this one.
-  listener.expect = (notes) => {
+  listener.expect = (notes, room = 0) => {
     tracker.expected = notes && notes.length > 0 ? new Set(notes) : null;
+    tracker.room = room;
   };
 
   /** The step the app waits for, and since when. */

@@ -17,7 +17,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CLICK_FREQS, CLICK_HZ } from '../audio/click';
 import { GuitarTracker, type Detected, type Strike } from './tracker';
-import { chordFit, judgeChord } from './chordmatch';
+import { chordFit, judgeStrike } from './chordmatch';
 import { PitchDetector } from './pitch';
 import { pitchClass } from '../music/theory';
 
@@ -367,10 +367,10 @@ run('the guitar tracker on GuitarSet recordings', () => {
           [2, 5, 7, 9].forEach((shift, i) => alts[i].push(chordFit(hit.chroma, pcs.map((pc) => pitchClass(pc + shift))).share));
           // The app's own rule, with the four wrong chords as the likely mistakes.
           const others = [2, 5, 7, 9].map((shift) => ({ symbol: String(shift), pcs: pcs.map((pc) => pitchClass(pc + shift)) }));
-          if (judgeChord(hit.chroma, pcs, others).ok) passed++;
+          if (judgeStrike(hit, pcs, others).ok) passed++;
           others.forEach((o, i) => {
             const rest = [{ symbol: 'right', pcs }, ...others.filter((_, j) => j !== i)];
-            if (judgeChord(hit.chroma, o.pcs, rest).ok) wrongPassed++;
+            if (judgeStrike(hit, o.pcs, rest).ok) wrongPassed++;
           });
           // Major and minor triads, and the same with a minor seventh: is a plain chord heard as its seventh, and is a real seventh caught?
           const root = pitchClass(Math.min(...g.map((n) => n[1])));
@@ -381,10 +381,10 @@ run('the guitar tracker on GuitarSet recordings', () => {
             const withSeventh = [...triad, pitchClass(root + 10)];
             if (pcs.length === 3) {
               seventh.plain++;
-              if (judgeChord(hit.chroma, triad, [{ symbol: '7', pcs: withSeventh }]).heard === '7') seventh.plainHeardAsSeventh++;
+              if (judgeStrike(hit, triad, [{ symbol: '7', pcs: withSeventh }]).heard === '7') seventh.plainHeardAsSeventh++;
             } else if (pcs.length === 4 && has(10)) {
               seventh.sevenths++;
-              if (judgeChord(hit.chroma, triad, [{ symbol: '7', pcs: withSeventh }]).heard === '7') seventh.seventhCaught++;
+              if (judgeStrike(hit, triad, [{ symbol: '7', pcs: withSeventh }]).heard === '7') seventh.seventhCaught++;
             }
           }
         }

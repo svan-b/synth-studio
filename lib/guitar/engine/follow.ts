@@ -17,7 +17,7 @@
 
 import { guitar } from '../audio/engine';
 import { Transport, clickEvents, measureStartFor, type TimedEvent } from '../audio/transport';
-import { MARGIN, OTHER_MARGIN, judgeChord, strummedAcross, type ChordVerdict } from '../dsp/chordmatch';
+import { MARGIN, OTHER_MARGIN, judgeChord, judgeStrike, strummedAcross, type ChordVerdict } from '../dsp/chordmatch';
 import { noteBus, ringingBus, strikeBus, type NoteInput, type RingingInput, type StrikeInput } from '../input/bus';
 import { listener } from '../input/listen';
 import { chordPitchClasses, playedStrings, type Shape } from '../music/chords';
@@ -415,7 +415,7 @@ export class Follower {
   private judge(strike: StrikeInput, index: number): ChordVerdict {
     const step = this.steps[index];
     const pcs = this.chordPcs(step);
-    const verdict = judgeChord(strike.chroma, pcs, this.confusersFor(index));
+    const verdict = judgeStrike(strike, pcs, this.confusersFor(index));
     if (!step.strum || verdict.dead) return verdict;
     const named = new Set(this.heard.filter((n) => Math.abs(n.time - strike.time) < 0.08).map((n) => n.midi));
     if (this.across(strike, step.strum, index, pcs, named)) return { ...verdict, ok: true, heard: null, across: true };
@@ -480,7 +480,7 @@ export class Follower {
     // A finger may come down on the next note a moment after this one is plucked, so it is listened for already.
     const soon: number[] = [];
     for (let i = this.index + 1; i < this.steps.length && isSlurred(this.steps[i]); i++) soon.push(...this.steps[i].notes.map((n) => n.midi));
-    listener.expect([...(step.strum ? step.strum.midis : step.notes.map((n) => n.midi)), ...soon]);
+    listener.expect([...(step.strum ? step.strum.midis : step.notes.map((n) => n.midi)), ...soon], Infinity);
     this.events.emit({ type: 'step', index: this.index });
     if (this.hintTimer) clearTimeout(this.hintTimer);
     if (this.stallTimer) clearTimeout(this.stallTimer);
@@ -650,6 +650,8 @@ export class Follower {
     if (isSlurred(step)) return;
     if (step.strum) {
       const v = this.judge(ev, at);
+      // A knock on the guitar, or a word said over a chord that rings on. It is no strum, so there is nothing to say about it.
+      if (v.noise && !v.ok) return;
       this.chordTotal++;
       if (v.across) this.acrossCount++;
       if (v.ok) {
@@ -792,7 +794,7 @@ export class Follower {
       events.push({ beat: step.start, run: (when) => this.at(when, () => this.events.emit({ type: 'step', index })) });
       const next = this.steps[index + 1];
       const notes = [...(step.strum ? step.strum.midis : step.notes.map((n) => n.midi)), ...(next ? (next.strum ? next.strum.midis : next.notes.map((n) => n.midi)) : [])];
-      events.push({ beat: step.start - 0.35, run: (when) => this.at(when, () => listener.expect(notes)) });
+      events.push({ beat: step.start - 0.35, run: (when) => this.at(when, () => listener.expect(notes, this.minGap() * this.beatSeconds)) });
     });
     events.push({ beat: -this.matchWindow / this.beatSeconds, run: (when) => this.at(when, () => this.setPhase('playing')) });
     this.setPhase('countin');

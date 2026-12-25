@@ -49,6 +49,12 @@ export const OTHER_MARGIN = 0.1;
 const SHADOW_MARGIN = 0.15;
 /** Share of the sound on notes that only the strings left out can have made, from which those strings must have been struck. */
 const STRAY = 0.3;
+/** How much of a chord's own sound must have been struck afresh, for the whole of the sound to speak for that chord. */
+const RENEWED = 0.4;
+/** Share of what is new that must sit on the chord all the same. Three notes of twelve would hold this much by chance. */
+const LEANS = 0.25;
+/** Where less than this of all that sounds was struck afresh, nothing was strummed. What rang before only rings on. */
+const STILL = 0.25;
 
 export function chordFit(chroma: number[], pcs: number[]): ChordFit {
   if (chroma.length !== 12) return { share: 0, coverage: 0, missing: pcs.slice() };
@@ -68,6 +74,8 @@ export interface ChordVerdict {
   dead: boolean;
   /** The right chord, with thick strings in it that it leaves out. */
   across?: boolean;
+  /** A noise more likely than a strum, such as a knock on the guitar: hardly anything that sounds was struck afresh. */
+  noise?: boolean;
 }
 
 export interface Across {
@@ -151,4 +159,39 @@ export function judgeChord(chroma: number[], pcs: number[], confusers: Array<{ s
   }
   const ok = heard === null && fit.share >= SHARE && fit.coverage >= need - 1e-9;
   return { ok, fit, heard, dead: false };
+}
+
+/** A strike as the ear reports it: what is new in it, all that sounds just after it, and the part of that which was struck afresh. */
+export interface Struck {
+  chroma: number[];
+  whole?: number[];
+  renewed?: number[];
+}
+
+/**
+ * Judge a strike by what is new in it, and by all that sounds just after it.
+ *
+ * Each has its blind side. A chord strummed again while it still rings adds
+ * little but its overtones, and those of a G look like a D7. The whole of the
+ * sound shows the chord for what it is, but it shows it just as well when
+ * nobody strummed and somebody knocked on the guitar or said a word. So the
+ * whole may speak for a chord only where a good part of that chord was struck
+ * afresh. Against it, when it fits another chord better, it may speak in any
+ * case. That is how the chord just left is caught when it is strummed again.
+ *
+ * Measured on every strummed song in the app, and on the real recordings of
+ * GuitarSet. The figures are in docs/GUITAR.md.
+ */
+export function judgeStrike(struck: Struck, pcs: number[], confusers: Array<{ symbol: string; pcs: number[]; margin?: number }> = []): ChordVerdict {
+  const fresh = judgeChord(struck.chroma, pcs, confusers);
+  const { whole = [], renewed = [] } = struck;
+  if (fresh.dead || whole.length !== 12 || renewed.length !== 12) return fresh;
+  const all = judgeChord(whole, pcs, confusers);
+  const noise = renewed.reduce((a, x) => a + x, 0) < STILL;
+  if (noise && !fresh.ok) return { ...fresh, heard: null, noise };
+  if (all.heard) return all;
+  if (fresh.ok) return fresh;
+  if (all.ok && chordFit(renewed, pcs).share >= RENEWED * all.fit.share && fresh.fit.share >= LEANS) return all;
+  // What is new points to another chord, and all that sounds does not bear it out. That is no reason to call it a mistake.
+  return all.ok ? { ...fresh, heard: null } : fresh;
 }

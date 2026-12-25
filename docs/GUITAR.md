@@ -57,7 +57,7 @@ What stops most people in their first weeks is the hand: a full chord asks three
 - **Nothing is unlearned.** The fingers of the small chord are ones the full chord keeps, on the same strings and frets. A test holds every small shape to that.
 - **A chord grows with its lesson.** Until then its small shape is shown everywhere, and afterwards the full one. The learner can hold any chord either way, for a song, or for good.
 - **The times are kept apart.** A small G and a full G are not the same change, so the beat is worked out from the shape in the hand. When a chord grows, the first time with the band goes easier on it.
-- **Heard for what it is.** A small chord is meant for the thin strings, but a beginner's strum often takes in all six, and open bass strings that do not belong to the chord then ring along. The check goes by the notes the fingers hold. In recordings pieced together from GuitarSet, 99 percent of small chords strummed as asked were taken as right, near and at arm's length. With one string more it was 93 to 100 percent, and with all six between 55 and 95, depending on the chord. A line at the end of a run says when the thick strings rang along.
+- **Heard for what it is.** A small chord is meant for the thin strings, but a beginner's strum often takes in all six, and open bass strings that do not belong to the chord then ring along. The check goes by the notes the fingers hold. Measured on strums made with the app's own strings, quick and slow, near and at arm's length: strummed as asked, nearly every small chord is taken as right, and across all six strings 95 in a hundred. There is a price for that. Where all six strings ring, a hand that has stayed on the chord before still passes 24 times in a hundred, against 8 on the chord's own strings. A line at the end of a run says when the thick strings rang along.
 
 There is teaching advice behind this and no study that we know of, and the method page says so.
 
@@ -150,6 +150,8 @@ On a computer, where none of this applies, the microphone stays open as before. 
 - **Strikes and notes**: onsets from spectral flux, then each new sound is compared with what was ringing just before it, and notes are scored by how well their harmonics explain the new peaks (`lib/guitar/dsp/tracker.ts`). Notes the music expects next get a gentler test, so a right note is confirmed quickly. New sound that is far softer than this player ever strikes is not a strike, only two strings swelling and fading against each other as a chord rings on.
 - **The guitar's own tuning**: a guitar can be well in tune with itself and still sit a fifth of the way to the next note, and the ear has to know. Nearly every strong overtone of a note or a chord falls on a note of the scale, so each strike says by itself where the guitar sits, and the last ten or so decide. What the notes were taken for has no part in it. Until 2.0 it had, and that was a trap: a long run of low notes, which say least about it, could lead the ear astray, and once it was half a note out it called right notes wrong until the app was opened again.
 - **Chords**: the app always knows which chord it asked for. A strum's pitch content, read from a longer window once all six strings have sounded, is compared with that chord, with the chord before it, which is the likeliest slip, and with the other chords of the same song, which must fit more clearly to be named (`lib/guitar/dsp/chordmatch.ts`). The check is lenient by design: a chord that is nearly right passes, a chord that only adds one note to the one asked for (A7 for A) is not counted as a mistake, and a chord a fifth above the one asked for (D for G) must win clearly, since the right chord's own harmonics fall on its notes. A retry costs nothing, and Move on is always there.
+- **A chord strummed again**: a chord that still rings when it is strummed again gains little but overtones, and those of a G look like a D7. So each strum is judged twice, by what is new in it and by all that sounds just after it. The whole may speak for the chord asked for only where a good part of that chord was struck afresh, since a knock on the guitar or a word said over a ringing chord leaves the whole just as it was. Where it fits another chord better it may always say so, and that is how the chord just left is caught when it is strummed again. Where hardly anything was struck afresh, it was no strum, and while the music waits nothing is said.
+- **A slow strum**: a beginner's thumb takes its time over six strings, and they can be heard one after another. The ear waits for the last of them before it looks at the chord, as far as the music leaves room. It used to take the later strings for the next strum, and to judge the chord from the first two or three.
 - **What is ringing as the ear opens**: the strike of a chord played a moment too early is lost, but the strings still sound. Once at each opening the ear looks at them. By how loud they are, against this player's usual strike and against the room as it was when the ear closed, it tells a chord just played from one that has been dying away since before the app spoke. On real strums whose beginning was cut off by up to a fifth of a second it let the right chord in nine times in ten, and by up to half a second four times in five. The others were too faint by then, and were asked for again. The opening itself is never taken for a strum. What it finds can count for the learner and never against them: a wrong chord there says nothing, since they were only early.
 - **The click** is pitched between frets, so the detector can tell it from a string, and the app's own demonstrations are ignored while they play. Where the iPad hears it, the click is far louder than the guitar, and a strum right on the click used to be lost under it. So while the click plays, the detector measures what is new away from the click's pitch, and a click counts as a strike too when enough new sound beside it stands clearly above the room.
 
@@ -196,18 +198,20 @@ Results on the evaluation set, as last run:
 | --- | --- | --- | --- |
 | Tuner, on 124 sustained notes: right pitch | 95 percent | 94 percent | 94 percent |
 | Tuner: an octave out | 1.6 percent | 1.6 percent | 1.6 percent |
-| Notes in melodies, with the music to follow, as in the app: heard | 78 percent | 81 percent | 79 percent |
-| and of what was named, right | 77 percent | 79 percent | 77 percent |
+| Notes in melodies, with the music to follow, as in the app: heard | 77 percent | 81 percent | 79 percent |
+| and of what was named, right | 76 percent | 80 percent | 78 percent |
 | Notes in melodies, without the music to follow: heard | 68 percent | 70 percent | 68 percent |
 | Strums heard, every strum | 85 percent | 83 percent | 80 percent |
 | Strums heard, a quarter second or more apart, as a beginner strums | 98 percent | 96 percent | 96 percent |
-| The right chord passes the chord check | 77 percent | 84 percent | 83 percent |
-| A wrong chord passes the chord check, against four wrong chords for each strum | 3.2 percent | 2.5 percent | 2.9 percent |
+| The right chord passes the chord check | 92 percent | 94 percent | 93 percent |
+| A wrong chord passes the chord check, against four wrong chords for each strum | 0.9 percent | 0.8 percent | 1.2 percent |
 | A plain chord taken for its seventh, such as A for A7 | never, in 182 | never | never |
 | How far the guitar sits from concert pitch, on 40 recordings: the middle error | 2 cents | 2 cents | 2 cents |
-| and nine times in ten within | 6 cents | 5 cents | 5 cents |
+| and nine times in ten within | 5 cents | 5 cents | 5 cents |
 
 Before the level control was added, at arm's length the detector heard 43 percent of melody notes and about half the strums it hears now. A loud click on every beat cut strikes found from 79 percent to 46 percent, and now costs about five points.
+
+Until late in the making of 2.0 a chord was judged only by what was new in the strum, and from a short look where its strings came one after another. Then 77 percent of right chords passed close to the guitar, 84 at arm's length and 83 with the click, and three wrong ones in a hundred.
 
 The chord check is set to let very few wrong chords through, at the cost of sometimes asking for a right chord again. When it does, the app still takes the chord if the detector named three of its notes on their own, and in wait mode a step that is not heard after a few tries is let go, so a learner is never held on a chord the microphone keeps mishearing.
 
@@ -243,7 +247,7 @@ Nothing puts a learner off like playing it right and being told it was wrong. So
 
 | | With the beat: called wrong | not heard | With the music waiting: called wrong | had to be played again |
 | --- | --- | --- | --- | --- |
-| Strummed songs | 0.4 percent | 0.4 | 0.7 | 0.7 |
+| Strummed songs | 0 to 0.1 percent | 0.3 to 0.4 | 0 | 0 |
 | Tunes | 0.2 | 0.1 | 0 to 0.1 | 0.3 to 0.5 |
 | Picked chords | 0 | 0 | 0.2 to 0.7 | 0.2 to 1 |
 | Bass notes between brushes | 0 | 0 | 0 | 0 |
@@ -274,7 +278,7 @@ The development robot (`?osdebug=1`) plays the running app as a learner would. W
 - **Progress saved by 1.4** opens with every lesson, song, review and recording in its place.
 - **A stand in for the iPad app's bridge.** From the first screen on, listening starts without a tap, and progress, the backup and a concert's poster reach the app. The page half of the app's own self test passes.
 
-These runs find what unit tests do not. Version 2.0 had several faults that only showed on an iPad, where the microphone rests while the app speaks: the Jam and the key page did nothing at all, and a run with the beat began again under its own verdict and wiped the marks. They also brought to light the ear that lost the guitar's tuning, a touch on a chord picture that left the app deaf for five seconds, and the first strum after the voice, which was lost whenever a learner was quicker than the microphone. Earlier versions had bass notes in waltz patterns that could never be matched, plain chords taken for their seventh, every known chord compared with every strum, and fingerpicking judged too harshly.
+These runs find what unit tests do not. Version 2.0 had several faults that only showed on an iPad, where the microphone rests while the app speaks: the Jam and the key page did nothing at all, and a run with the beat began again under its own verdict and wiped the marks. They also brought to light the ear that lost the guitar's tuning, a touch on a chord picture that left the app deaf for five seconds, the first strum after the voice, which was lost whenever a learner was quicker than the microphone, and a chord that could be called another one when it was strummed again while it rang. Earlier versions had bass notes in waltz patterns that could never be matched, plain chords taken for their seventh, every known chord compared with every strum, and fingerpicking judged too harshly.
 
 What they cannot show is how it sounds in a room, and how a real guitar and a real iPad get along. `ios-guitar/README.md` has a list for that.
 
