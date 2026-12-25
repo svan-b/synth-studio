@@ -141,7 +141,7 @@ App Store Connect needs screenshots for the 13 inch iPad, 2752 by 2064 pixels in
 
 ## The submission itself
 
-1. Open the privacy and support addresses and check they show the pages.
+1. Bring this version to `main` first, because the site shows what is there. Then open the privacy and support addresses. The date on the privacy page has to be the one in `lib/piano/content/about.ts`, 24 December 2026 for version 1.3, and the support page has to show Help with your piano.
 2. Build the web app into the project, `ios/build-web.sh`, then open `ios/MiddleC.xcodeproj` in Xcode.
 3. Under Signing and Capabilities, choose your team. The bundle identifier is `com.scottvanbolhuis.keyward`. It cannot change after the first upload.
 4. Product, Archive, then Distribute App to App Store Connect.
