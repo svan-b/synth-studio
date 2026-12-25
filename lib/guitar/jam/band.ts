@@ -14,7 +14,7 @@ import { arrange, band, bandBus, bandEvents, feelsFor, swung, type BandVoice, ty
 import { guitar } from '../audio/engine';
 import { playStep, type TimedEvent } from '../audio/transport';
 import { parseScore, type Score } from '../music/score';
-import { pulseBeats, type StringNo } from '../music/theory';
+import { isCompound, pulseBeats, type StringNo, type TimeSig } from '../music/theory';
 import { barOf, beatOf, chartOfRound, timeOf, type Round } from './chords';
 
 /** How far ahead sounds are handed over, in seconds, and how often that is looked to. */
@@ -64,8 +64,14 @@ interface Sound extends TimedEvent {
   voice: BandVoice | 'guitar';
 }
 
-/** The voices of a drummer who is only keeping time until everyone is ready. */
-const TIME: Array<BandVoice | 'guitar'> = ['hat', 'openhat', 'shaker', 'ride', 'rim', 'guitar'];
+/**
+ * The voices of a drummer who is only keeping time until everyone is ready.
+ * The bass drum is one of them: cymbals and shakers alone are thin on an iPad,
+ * and the first thing older ears lose is just where they sound.
+ */
+const TIME: Array<BandVoice | 'guitar'> = ['kick', 'hat', 'openhat', 'shaker', 'ride', 'rim', 'guitar'];
+/** How firmly the sticks tap the rim on the backbeat, meanwhile, where the drummer's own part has nothing there. */
+const TAP = 0.6;
 
 /** Beats of clicking before the drummer starts, at the least, for the player to find the beat in. */
 const FIND_IT = 2;
@@ -322,14 +328,17 @@ export class JamBand {
     const from = (alone ? this.phrase + place : since % cycle) * long;
     const leads = alone && this.into === -1;
     const closes = this.ending && (place + 1) % line === 0;
+    let tapped = false;
     for (const e of sounds) {
       if (e.beat < from - 1e-6 || e.beat >= from + long - 1e-6) continue;
+      tapped ||= e.voice === 'rim';
       const drum = e.voice !== 'bass' && e.voice !== 'guitar';
       if (alone && !TIME.includes(e.voice)) continue;
       // The drummer's hands are busy with the fill.
       if ((leads || closes) && drum && e.voice !== 'kick' && e.beat - from >= long - FILL_BEATS - 1e-6) continue;
       this.put(at + (e.beat - from) * spb, e.run);
     }
+    if (alone && !tapped) for (const beat of backbeats(timeOf(this.round))) if (!leads || beat < long - FILL_BEATS) this.put(at + beat * spb, (t) => band.play('rim', t, TAP));
     if (leads || closes) for (const [beat, voice, v] of FILL) this.put(at + (long - FILL_BEATS + beat) * spb, (t) => band.play(voice, t, v));
     // A crash to say they are here, where the arrangement has none of its own.
     if (this.into === 0 && since % this.phrase !== 0) this.put(at, (t) => band.play('crash', t, 0.8));
@@ -404,6 +413,12 @@ export class JamBand {
       }
     }
   }
+}
+
+/** Where people clap along: on two and four, on two and three of a waltz, and halfway through a bar of six eight. */
+function backbeats(time: TimeSig): number[] {
+  if (isCompound(time)) return [1.5];
+  return time[0] === 3 ? [1, 2] : [1, 3];
 }
 
 /** The drummer's way of saying that something is coming: the last beats of a bar, counted from where they start. */

@@ -22,6 +22,9 @@ import { Transport, measureStartFor, playChuck, playStep, scoreEvents, type Time
 /** How long after the app plays something the microphone keeps ignoring new sounds. The note rings on, but a ringing note starts nothing new. */
 const QUIET = 0.3;
 
+/** Seconds the strum that ends a chord taken apart is left to ring. It is the learner's turn after it, and on an iPad they are not heard until it is over. */
+const WALK_RING = 2;
+
 /**
  * Play something for the learner to hear well. The microphone steps aside
  * first. `play` makes the sound and returns the audio time at which it ends,
@@ -116,28 +119,28 @@ export const instrument = {
   walk(notes: Array<{ string: StringNo; midi: number }>, well: boolean, onStart?: (gap: number, strumAt: number) => void): () => void {
     void guitar.unlock();
     const gap = 0.42;
-    let stopped = false;
+    let ends = -Infinity;
     const play = (): number => {
       const t = guitar.now() + 0.05;
       const strumAt = notes.length * gap + 0.25;
       notes.forEach((n, i) => guitar.pluck(n.midi, t + i * gap, { velocity: 0.8, string: n.string, seconds: gap * 2.2 }));
-      const ends = guitar.strum(notes, t + strumAt, { dir: 'down', velocity: 0.8 });
-      listener.suppress(ends);
-      if (!stopped) onStart?.(gap, strumAt);
+      ends = guitar.strum(notes, t + strumAt, { dir: 'down', velocity: 0.8, seconds: WALK_RING });
+      // The learner answers with a strum of their own, often before this one has died away.
+      listener.suppress(t + strumAt + 0.08 + QUIET);
+      onStart?.(gap, strumAt);
       return ends;
     };
-    if (!well) {
-      play();
-      return () => {
-        stopped = true;
-        guitar.stopAll();
-      };
-    }
-    const give = example(play);
+    let give: (() => void) | null = null;
+    if (well) give = example(play);
+    else play();
     return () => {
-      stopped = true;
-      give();
+      give?.();
+      give = null;
+      // Long after it has ended there is nothing to stop, and something else may be sounding.
+      if (guitar.now() >= ends) return;
+      ends = -Infinity;
       guitar.stopAll();
+      listener.unsuppress(guitar.now() + QUIET);
     };
   },
 

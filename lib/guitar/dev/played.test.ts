@@ -93,6 +93,24 @@ if (!process.env.EVERY) {
       expect(caught).toBeGreaterThanOrEqual(p.slipped.length - 1);
     });
 
+    it.each([
+      // Low notes say least about the tuning, and here there is little else.
+      ['spy-riff', 0, 0],
+      ['walking-bass', 0, 0],
+      // An idea of the tuning that is half a note out, which no right playing should lead to.
+      ['ode-to-joy', 0, 48],
+      ['walk-me-home', 0, -48],
+      // A guitar in tune with itself and nothing else.
+      ['ode-to-joy', -35, 0],
+      ['rising-sun', 30, 0],
+    ] as Array<[string, number, number]>)('%s, on a guitar %i cents out, where the ear begins at %i', (id, detune, tuning) => {
+      const p = play(songScore(id), 'wait', { detune, tuning });
+      expect(Math.abs(p.tuning - detune)).toBeLessThan(5);
+      // Nothing is said against right notes once a few of them have been heard.
+      const calm = p.against.filter((a) => a.step > 6);
+      expect(calm.length).toBeLessThanOrEqual(Math.ceil(p.result!.totalSteps * 0.02));
+    });
+
     const beat: Array<[string, boolean]> = [
       ['first-light', true],
       ['three-chord-rock', true],

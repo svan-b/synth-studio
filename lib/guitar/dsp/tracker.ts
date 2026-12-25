@@ -140,6 +140,17 @@ const NOISE_RISE_DB = 1;
 /** Seconds of history for the quietest level, which is the room. */
 const NOISE_SPAN_S = 8;
 
+/** How much of what was known of the guitar's tuning is left with each strike: the last ten or so decide. */
+const TUNING_KEEP = 0.9;
+/** What was known when listening began counts as this many strikes. */
+const TUNING_PRIOR = 1;
+/** How well the partials of one strike must agree on where the guitar sits, from 0 to 1. Those of a voice or a knock hardly do. */
+const TUNING_AGREE = 0.6;
+/** And how well the latest strikes must agree with one another. */
+const TUNING_ALIKE = 0.5;
+/** From here up a partial can be placed to within a few cents. Lower ones count for less. */
+const TUNING_SURE_HZ = 300;
+
 /** Semitone distances to the 2nd through 8th harmonics. */
 const HARMONIC_STEPS = [12, 19, 24, 28, 31, 34, 36];
 const HARMONIC_NUMBER: Record<number, number> = { 12: 2, 19: 3, 24: 4, 28: 5, 31: 6, 34: 7, 36: 8 };
@@ -157,7 +168,6 @@ interface NoteScore {
   explained: number;
   /** Peak index for each harmonic, or -1. */
   matched: number[];
-  f1: number;
   /** Amplitude of the strongest matched partial. */
   maxA: number;
   /** Sum of matched peak amplitudes, uncompressed. */
@@ -199,8 +209,10 @@ function lowpassTaps(count: number, cutoff: number): Float32Array {
 export class GuitarTracker {
   /** Notes the music expects next, used to settle close calls. */
   expected: Set<number> | null = null;
-  /** How far the guitar sits from concert pitch, learned as notes are heard. */
+  /** How far the guitar sits from concert pitch, learned as it is played. See `learnTuning`. */
   tuningCents = 0;
+  /** Where the latest strikes put it, as an arrow on a dial that goes round once a semitone, and how many strikes are in it. */
+  private readonly tuned = { x: 0, y: 0, n: 0 };
   /** Input level of the latest block in dBFS, for a level meter. */
   levelDb = -100;
   /**
@@ -694,7 +706,6 @@ export class GuitarTracker {
     let sum = 0;
     let explained = 0;
     let present = 0;
-    let f1 = 0;
     let maxA = 0;
     let loud = 0;
     for (let h = 1; h <= hMax; h++) {
@@ -708,9 +719,8 @@ export class GuitarTracker {
       loud += peaks[idx].a;
       if (peaks[idx].a > maxA) maxA = peaks[idx].a;
       if (h <= hc) present++;
-      if (h === 1) f1 = peaks[idx].f;
     }
-    const zero: NoteScore = { score: 0, completeness: 0, explained: 0, matched, f1, maxA: 0, loud: 0 };
+    const zero: NoteScore = { score: 0, completeness: 0, explained: 0, matched, maxA: 0, loud: 0 };
     if (hMax < 1 || sum === 0) return zero;
     const amp = (h: number) => (matched[h - 1] >= 0 ? peaks[matched[h - 1]].a : 0);
     // A real string's strongest partial is always one of its first few.
@@ -737,7 +747,7 @@ export class GuitarTracker {
       if (count < 5) return zero;
     }
     const completeness = present / hc;
-    return { score: sum * (0.3 + 0.7 * completeness), completeness, explained, matched, f1, maxA, loud };
+    return { score: sum * (0.3 + 0.7 * completeness), completeness, explained, matched, maxA, loud };
   }
 
   /**
@@ -1082,7 +1092,8 @@ export class GuitarTracker {
     const k1 = Math.min(diff.length - 3, Math.floor(this.chromaMaxHz / binHz));
     for (let k = k0; k <= k1; k++) max = Math.max(max, diff[k]);
     if (max <= 0) return [];
-    const peaks: Array<{ f: number; m: number; v: number; pc: number }> = [];
+    const all: Array<{ f: number; m: number; v: number }> = [];
+    const dial = { x: 0, y: 0, w: 0 };
     for (let k = k0; k <= k1; k++) {
       const v = diff[k];
       if (v < 0.02 * max || v <= diff[k - 1] || v < diff[k + 1] || v <= diff[k - 2] || v < diff[k + 2]) continue;
@@ -1092,10 +1103,20 @@ export class GuitarTracker {
       const den = a - 2 * b + c;
       const shift = den === 0 ? 0 : Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den));
       const f = (k + shift) * binHz;
-      const m = 69 + 12 * Math.log2(f / 440) - this.tuningCents / 100;
-      const near = Math.round(m);
-      if (Math.abs(m - near) > 0.35) continue;
-      peaks.push({ f, m, v, pc: ((near % 12) + 12) % 12 });
+      const m = 69 + 12 * Math.log2(f / 440);
+      const sure = Math.min(1, f / TUNING_SURE_HZ);
+      const w = v * sure * sure;
+      dial.x += w * Math.cos(2 * Math.PI * m);
+      dial.y += w * Math.sin(2 * Math.PI * m);
+      dial.w += w;
+      all.push({ f, m, v });
+    }
+    this.learnTuning(dial);
+    const peaks: Array<{ f: number; v: number; pc: number }> = [];
+    for (const { f, m, v } of all) {
+      const near = Math.round(m - this.tuningCents / 100);
+      if (Math.abs(m - this.tuningCents / 100 - near) > 0.35) continue;
+      peaks.push({ f, v, pc: ((near % 12) + 12) % 12 });
     }
     for (const p of peaks) {
       let pc = p.pc;
@@ -1118,6 +1139,32 @@ export class GuitarTracker {
     }
     if (total <= 0) return [];
     return out.map((x) => x / total);
+  }
+
+  /**
+   * Learn how far the guitar sits from concert pitch. Nearly all the strong
+   * partials of a note or a chord fall on notes of the scale, so they say it
+   * by themselves, each by how far it lies from the nearest one. What the
+   * notes were taken for has no part in it. If it had, a wrong idea of the
+   * tuning would misplace the next notes, and they would bear it out.
+   */
+  private learnTuning(dial: { x: number; y: number; w: number }): void {
+    if (dial.w <= 0 || Math.hypot(dial.x, dial.y) < TUNING_AGREE * dial.w) return;
+    const tuned = this.tuned;
+    if (tuned.n === 0) {
+      const known = (2 * Math.PI * this.tuningCents) / 100;
+      tuned.x = TUNING_PRIOR * Math.cos(known);
+      tuned.y = TUNING_PRIOR * Math.sin(known);
+      tuned.n = TUNING_PRIOR;
+    }
+    tuned.x = TUNING_KEEP * tuned.x + dial.x / dial.w;
+    tuned.y = TUNING_KEEP * tuned.y + dial.y / dial.w;
+    tuned.n = TUNING_KEEP * tuned.n + 1;
+    if (Math.hypot(tuned.x, tuned.y) < TUNING_ALIKE * tuned.n) return;
+    let cents = (100 * Math.atan2(tuned.y, tuned.x)) / (2 * Math.PI);
+    // Half way between two notes it could be either of them. It stays on the side it was on, so that notes do not change their names.
+    if (Math.abs(cents) > 40 && Math.abs(this.tuningCents) > 30 && cents * this.tuningCents < 0) cents += cents < 0 ? 100 : -100;
+    this.tuningCents = cents;
   }
 
   private longSpectrum(start: number, out: Float32Array): void {
@@ -1203,7 +1250,7 @@ export class GuitarTracker {
     const expected = this.expected;
     const isExpected = (m: number) => expected?.has(m) ?? false;
     this.recent = this.recent.filter((r) => time - r.time < 0.3);
-    const accepted: Array<{ midi: number; score: number; f1: number }> = [];
+    const accepted: Array<{ midi: number; score: number }> = [];
     const taken = (m: number) => accepted.some((a) => a.midi === m);
     let reference = 0;
     let dbgBest = -1;
@@ -1271,7 +1318,7 @@ export class GuitarTracker {
               HARMONIC_STEPS.some((step) => wasRinging(midi - step, s.maxA)));
           this.damp(s.matched, vals);
           if (phantom) continue;
-          accepted.push({ midi, score: s.score, f1: s.f1 });
+          accepted.push({ midi, score: s.score });
         }
       }
     }
@@ -1283,15 +1330,10 @@ export class GuitarTracker {
       const hit = this.findRestrike(pre, null);
       if (hit !== null) {
         restrike = true;
-        accepted.push({ midi: hit.midi, score: hit.score, f1: 0 });
+        accepted.push({ midi: hit.midi, score: hit.score });
       }
     }
 
-    if (!restrike && accepted.length === 1 && accepted[0].f1 > 0 && accepted[0].midi >= 45 && accepted[0].midi <= 88) {
-      // Learn the guitar's tuning from clear single notes.
-      const dev = 1200 * Math.log2(accepted[0].f1 / this.noteFreq(accepted[0].midi));
-      if (Math.abs(dev) < 45) this.tuningCents = Math.max(-60, Math.min(60, this.tuningCents + 0.2 * dev));
-    }
     for (const a of accepted) this.emit(a.midi, time, strength, a.score, false, out);
 
     this.debug?.({

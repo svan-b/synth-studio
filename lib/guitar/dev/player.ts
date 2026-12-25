@@ -47,9 +47,15 @@ export interface PlayerOptions extends FollowOptions {
   jitter?: number;
   /** The share of single notes to play wrong the first time: a fret or two out, or the next string. */
   slips?: number;
+  /** What the ear has made of the guitar's tuning before this piece, in cents from concert pitch. */
+  tuning?: number;
+  /** How far the guitar really sits from concert pitch, in cents, all of its strings alike. */
+  detune?: number;
 }
 
 export interface Played {
+  /** What the ear makes of the guitar's tuning at the end of it, in cents. */
+  tuning: number;
   events: Array<{ at: number; event: FollowEvent }>;
   result: FollowResult | null;
   /** Steps that had to be played again before the app took them, once for each time, with what the ear had named of them. */
@@ -179,13 +185,15 @@ export class Room {
 
 /** Play a piece to the app, from the first note to its verdict. */
 export function playThrough(score: Score, opts: PlayerOptions): Played {
-  const { tick, seed = 1, far = false, gap = 0.55, jitter = 0.02, slips = 0, ...follow } = opts;
+  const { tick, seed = 1, far = false, gap = 0.55, jitter = 0.02, slips = 0, tuning = 0, detune = 0, ...follow } = opts;
   const rnd = mulberry32(seed * 31 + 7);
   const room = new Room(seed, far);
-  const tracker = new GuitarTracker(RATE);
+  // An ear that takes the samples to come a little faster than they do hears the whole guitar that much higher.
+  const tracker = new GuitarTracker(RATE * Math.pow(2, detune / 1200));
+  tracker.tuningCents = tuning;
   const f = new Follower(score, follow);
   const zero = guitar.now();
-  const out: Played = { events: [], result: null, again: [], against: [], skipped: [], slipped: [] };
+  const out: Played = { tuning, events: [], result: null, again: [], against: [], skipped: [], slipped: [] };
   const now = () => guitar.now() - zero;
   tracker.onStrike = (s) => {
     heard.push('strike');
@@ -280,5 +288,6 @@ export function playThrough(score: Score, opts: PlayerOptions): Played {
   off();
   f.stop();
   listener.expect = expect;
+  out.tuning = tracker.tuningCents;
   return out;
 }

@@ -29,6 +29,8 @@ type Note = [number, number, number, number]; // time, midi, string, duration
 interface FileInfo {
   notes: Note[];
   tempo: number | null;
+  /** How far the guitar sat from concert pitch, in cents. */
+  cents: number;
   kind: 'comp' | 'solo';
 }
 
@@ -397,6 +399,36 @@ run('the guitar tracker on GuitarSet recordings', () => {
       );
     }
   }, 900000);
+
+  it('learns how far a guitar sits from concert pitch', () => {
+    const files = Object.keys(all)
+      .sort()
+      .filter((_, i) => i % 9 === 0);
+    const errors: number[] = [];
+    const rows: string[] = [];
+    for (const name of files) {
+      const { data, rate } = readWav(path.join(DIR, 'audio', `${name}_mic.wav`));
+      const tracker = new GuitarTracker(rate);
+      tracker.onStrike = () => undefined;
+      const seen: number[] = [];
+      let next = 5;
+      // Once a second, from when a few seconds have been played.
+      for (let i = 0; i + 1024 <= Math.min(data.length, SECONDS * rate); i += 1024) {
+        tracker.process(data.subarray(i, i + 1024), i / rate);
+        if (i / rate < next) continue;
+        seen.push(tracker.tuningCents);
+        next++;
+      }
+      errors.push(...seen.map((c) => Math.abs(c - all[name].cents)));
+      rows.push(`${name.padEnd(24)} sits at ${all[name].cents.toFixed(0).padStart(3)}  learned ${seen.map((c) => c.toFixed(0).padStart(3)).join(' ')}`);
+    }
+    errors.sort((a, b) => a - b);
+    const at = (share: number) => errors[Math.min(errors.length - 1, Math.floor(errors.length * share))];
+    console.log(rows.join('\n'));
+    console.log(`TUNING of ${files.length} guitars: middle error ${at(0.5).toFixed(1)} cents, nine in ten within ${at(0.9).toFixed(1)}, worst ${at(1).toFixed(1)}`);
+    expect(at(0.9)).toBeLessThan(9);
+    expect(at(1)).toBeLessThan(20);
+  }, 600000);
 
   it('reads the pitch of sustained notes for the tuner', () => {
     const files = [...pick('SS', 'solo', 12), ...pick('Rock', 'solo', 6), ...pick('BN', 'solo', 6)];

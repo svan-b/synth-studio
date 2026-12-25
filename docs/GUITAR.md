@@ -147,6 +147,7 @@ On a computer, where none of this applies, the microphone stays open as before. 
 - **Level**: an iPad on a stand an arm's length away hears the guitar about thirty decibels more quietly than a studio microphone. The listener brings the playing up to the level the detector works at. It follows the room by its quietest moments over the last few seconds, and the playing by the level of the strikes it hears, never by the loudest sound in the room, which on an iPad is the app's own click a few centimetres from the microphone. The gain never lifts the room's hiss above a ceiling, and it is kept from one session to the next, so it starts near the right place.
 - **Tuner**: YIN pitch detection on a decimated copy of the input (`lib/guitar/dsp/pitch.ts`). A bass string whose fundamental is faint can read an octave up, or once its odd harmonics fade, an octave down, so each reading carries the lower pitch that also fits, and the tuning session settles which it is over several readings (`lib/guitar/tuning/`).
 - **Strikes and notes**: onsets from spectral flux, then each new sound is compared with what was ringing just before it, and notes are scored by how well their harmonics explain the new peaks (`lib/guitar/dsp/tracker.ts`). Notes the music expects next get a gentler test, so a right note is confirmed quickly.
+- **The guitar's own tuning**: a guitar can be well in tune with itself and still sit a fifth of the way to the next note, and the ear has to know. Nearly every strong overtone of a note or a chord falls on a note of the scale, so each strike says by itself where the guitar sits, and the last ten or so decide. What the notes were taken for has no part in it. Until 2.0 it had, and that was a trap: a long run of low notes, which say least about it, could lead the ear astray, and once it was half a note out it called right notes wrong until the app was opened again.
 - **Chords**: the app always knows which chord it asked for. A strum's pitch content, read from a longer window once all six strings have sounded, is compared with that chord, with the chord before it, which is the likeliest slip, and with the other chords of the same song, which must fit more clearly to be named (`lib/guitar/dsp/chordmatch.ts`). The check is lenient by design: a chord that is nearly right passes, a chord that only adds one note to the one asked for (A7 for A) is not counted as a mistake, and a chord a fifth above the one asked for (D for G) must win clearly, since the right chord's own harmonics fall on its notes. A retry costs nothing, and Move on is always there.
 - **The click** is pitched between frets, so the detector can tell it from a string, and the app's own demonstrations are ignored while they play. Where the iPad hears it, the click is far louder than the guitar, and a strum right on the click used to be lost under it. So while the click plays, the detector measures what is new away from the click's pitch, and a click counts as a strike too when enough new sound beside it stands clearly above the room.
 
@@ -191,16 +192,18 @@ Results on the evaluation set, as last run:
 
 | What is measured | Close to the guitar | At arm's length | At arm's length, with a loud click on every beat |
 | --- | --- | --- | --- |
-| Tuner, on 124 sustained notes: right pitch | 94 percent | 94 percent | 94 percent |
+| Tuner, on 124 sustained notes: right pitch | 95 percent | 94 percent | 94 percent |
 | Tuner: an octave out | 1.6 percent | 1.6 percent | 1.6 percent |
-| Notes in melodies, with the music to follow, as in the app: heard | 77 percent | 81 percent | 80 percent |
-| and of what was named, right | 75 percent | 80 percent | 79 percent |
-| Notes in melodies, without the music to follow: heard | 68 percent | 71 percent | 69 percent |
+| Notes in melodies, with the music to follow, as in the app: heard | 77 percent | 81 percent | 79 percent |
+| and of what was named, right | 76 percent | 79 percent | 77 percent |
+| Notes in melodies, without the music to follow: heard | 68 percent | 70 percent | 68 percent |
 | Strums heard, every strum | 85 percent | 83 percent | 80 percent |
-| Strums heard, a quarter second or more apart, as a beginner strums | 96 percent | 96 percent | 96 percent |
-| The right chord passes the chord check | 76 percent | 83 percent | 82 percent |
-| A wrong chord passes the chord check, against four wrong chords for each strum | 3.1 percent | 2.7 percent | 2.9 percent |
-| A plain chord taken for its seventh, such as A for A7 | never, in 176 | never | never |
+| Strums heard, a quarter second or more apart, as a beginner strums | 98 percent | 96 percent | 96 percent |
+| The right chord passes the chord check | 77 percent | 84 percent | 83 percent |
+| A wrong chord passes the chord check, against four wrong chords for each strum | 3.2 percent | 2.5 percent | 2.9 percent |
+| A plain chord taken for its seventh, such as A for A7 | never, in 182 | never | never |
+| How far the guitar sits from concert pitch, on 40 recordings: the middle error | 2 cents | 2 cents | 2 cents |
+| and nine times in ten within | 6 cents | 5 cents | 5 cents |
 
 Before the level control was added, at arm's length the detector heard 43 percent of melody notes and about half the strums it hears now. A loud click on every beat cut strikes found from 79 percent to 46 percent, and now costs about five points.
 
@@ -232,6 +235,31 @@ Two more checks go with it. Two weeks are played through a pretend Bluetooth spe
 REPORT=1 HANDS=slow npx vitest run lib/guitar/dev/beginner.test.ts
 ```
 
+## Checked with a pretend guitarist
+
+Nothing puts a learner off like playing it right and being told it was wrong. So every piece in the app, the 104 songs and every playing step of the lessons, is also played just as it is written, on the synthesised guitar, to the app's own ear and its own follower (`lib/guitar/dev/player.ts`). Each is played as a microphone close by hears it, and as an iPad on a stand an arm's length away does, 520 times through in all. Whatever the app then calls wrong or does not hear is the app's own mistake:
+
+| | With the beat: called wrong | not heard | With the music waiting: called wrong | had to be played again |
+| --- | --- | --- | --- | --- |
+| Strummed songs | 0.4 percent | 0.4 | 0.7 | 0.7 |
+| Tunes | 0.2 | 0.1 | 0 to 0.1 | 0.3 to 0.5 |
+| Picked chords | 0 | 0 | 0.2 to 0.7 | 0.2 to 1 |
+| Bass notes between brushes | 0 | 0 | 0 | 0 |
+
+It has to catch real slips as well. With one single note in seven played a fret or two out, or on the string beside it, the app caught 573 of 574 while the music waited, and 88 percent with the beat going. Nearly all the rest were counted from a pluck in time whose pitch could not be made out, and 1 in 390 was taken for the right note. In a strummed song with a beat the bass notes are only timed. Their pitch is not judged.
+
+The same pieces are played on a guitar that sits a third of the way to the next note, and to an ear that begins with a wrong idea of the tuning, nearly half a note out. It has to find its way within half a dozen notes and say nothing against right ones after that.
+
+A few pieces of each kind are played by `npm test`. To play all of them, or some, or with slips:
+
+```bash
+EVERY=1 npx vitest run lib/guitar/dev/played.test.ts
+```
+
+```bash
+EVERY=1 ONLY=lamplight,steady-thumb SLIPS=0.15 npx vitest run lib/guitar/dev/played.test.ts
+```
+
 @@END2END@@
 
 ## Code map
@@ -250,7 +278,7 @@ lib/guitar/learn/           progress store, spaced review, how quick the hands a
 lib/guitar/content/         lessons, songs, the method
 lib/guitar/content/shelves/ the songbook's shelves, and the check every song on them must pass
 lib/guitar/native/          the few calls into the iPad app
-lib/guitar/dev/             a robot guitarist for automated checks, and pretend beginners who play the course through
+lib/guitar/dev/             a robot guitarist that plays the running app, a pretend one that plays every piece to the ear, and pretend beginners who go through the course
 ios-guitar/                 the iPad app: web view shell, progress file, recordings, reminders
 public/guitar/              icons, manifest, audio worklet, the band's sounds, the two networks, the voice, applause, the title type
 public/guitar-sw.js         offline cache

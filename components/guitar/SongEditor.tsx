@@ -705,7 +705,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
 
       <Sheet open={parting} onClose={() => setParting(false)} title="Keep it without its recording?">
         <p className="text-[1.1rem] leading-relaxed text-os-muted">
-          This song was written out from a recording. Bars can be changed, taken off the end or added there. With other bars gone or come, the chords no longer line up with it. You would play the song with the band from then on, and not with the record.
+          The recording goes along with this song bar by bar. With a bar taken out or put in on the way, the two no longer match. You could still play the song with the band, but no longer with the record.
         </p>
         <div className="mt-5 grid gap-3">
           <Button size="lg" onClick={() => setParting(false)}>

@@ -193,21 +193,27 @@ export async function playCurrent(opts: RobotOptions = {}): Promise<string> {
     const off = f.events.subscribe((e) => {
       if (e.type === 'step') reached = e.index;
     });
-    for (let i = 0; i < f.steps.length; i++) {
-      if (f.phase !== 'playing') break;
-      if (opts.missEvery && (i + 1) % opts.missEvery === 0) {
-        await new Promise((r) => setTimeout(r, 5000));
+    /** How often each step has been played. */
+    const played = new Map<number, number>();
+    while (f.phase === 'playing') {
+      // What the app asks for now, whatever was played before. Something the app says or sounds itself can leave a strum or two unheard.
+      const i = reached;
+      const times = played.get(i) ?? 0;
+      // Nobody goes on for ever at a note that is never taken.
+      if (times >= 8) break;
+      played.set(i, times + 1);
+      if (times === 0) {
+        if (opts.missEvery && (i + 1) % opts.missEvery === 0) await new Promise((r) => setTimeout(r, 5000));
+        const swap = wrongOn(i);
+        if (swap) {
+          await strike(f.steps[i], swap);
+          await new Promise((r) => setTimeout(r, gap + 400));
+        }
       }
-      const swap = wrongOn(i);
-      if (swap) {
-        await strike(f.steps[i], swap);
-        await new Promise((r) => setTimeout(r, gap + 400));
-      }
-      // Like a person, the robot plays a step again when it was not taken, up to three times.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        await strike(f.steps[i], null);
-        if (await waitFor(() => reached > i || f!.phase !== 'playing', 2500)) break;
+      await strike(f.steps[i], null);
+      if (!(await waitFor(() => reached !== i || f!.phase !== 'playing', 2500))) {
         tries.push(i);
+        continue;
       }
       await new Promise((r) => setTimeout(r, gap));
     }

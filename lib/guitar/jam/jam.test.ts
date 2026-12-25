@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { band, type BandVoice } from '../audio/band';
+import { band, feelsFor, type BandVoice } from '../audio/band';
 import { guitar } from '../audio/engine';
 import { JAMS } from '../content/shelves/jams';
 import { chordPitchClasses, hasShape } from '../music/chords';
 import { JamBand, wayIn } from './band';
-import { HOMES, barsIn, chartOfRound, chordsIn, earOf, familyOf, feelOf, isBlues, keyOf, namesOf, chordAt, newIn, roundOf, roundOfSong, rowsOf, saidOnce, sayKey, withBar } from './chords';
+import { HOMES, barOf, barsIn, chartOfRound, chordsIn, earOf, familyOf, feelOf, isBlues, keyOf, namesOf, chordAt, newIn, roundOf, roundOfSong, rowsOf, saidOnce, sayKey, timeOf, withBar } from './chords';
 import { isOwnJam, jamTitle, songOfRound } from './keep';
 import { CHORDS, chordSpans, findRound, priorFor, type Struck } from './round';
 import { boxAt, boxNotes, fiveNotes, phrase, restOn, safeNotes, turnOf } from './solo';
@@ -396,13 +396,34 @@ describe('a band that goes round and round', () => {
     run(7);
     const before = hits.filter((h) => h.when < 104.99);
     expect(before.some((h) => h.voice === 'hat')).toBe(true);
-    expect(before.some((h) => h.voice === 'bass' || h.voice === 'kick' || h.voice === 'crash')).toBe(false);
+    expect(before.some((h) => h.voice === 'bass' || h.voice === 'crash')).toBe(false);
+    // Something low and something on the backbeat, whatever the style: a shaker alone is lost on an iPad, and on older ears.
+    expect(before.some((h) => h.voice === 'kick')).toBe(true);
     // A fill leads in, and then everybody at once.
     expect(before.filter((h) => h.voice === 'tom').map((h) => +h.when.toFixed(2))).toEqual([104.5, 104.75]);
     const top = hits.filter((h) => Math.abs(h.when - 105) < 0.02).map((h) => h.voice);
     expect(top).toEqual(expect.arrayContaining(['crash', 'kick', 'bass']));
     expect(b.where(105.1)).toMatchObject({ bar: 2, place: 0, chord: 'G' });
     b.stop();
+  });
+
+  it('can be heard while it is only the drummer, in every style', () => {
+    for (const [chords, per] of [[['G', 'D', 'Em', 'C'], 4], [['G', 'C', 'D', 'G'], 3], [['Am', 'G', 'F', 'E'], 6]] as Array<[string[], 3 | 4 | 6]>) {
+      const r = roundOf(chords, per, 120);
+      for (const feel of feelsFor(timeOf(r))) {
+        hits = [];
+        const from = clock;
+        const b = new JamBand(r, { feel });
+        b.start({ at: from + 1, place: 1, sticks: from, full: 3 });
+        run(5);
+        const bar = barOf(r) * 0.5;
+        const first = hits.filter((h) => h.when > from + 0.99 && h.when < from + 1 + bar - 0.01);
+        expect(first.some((h) => h.voice === 'kick'), `${feel} in ${per}`).toBe(true);
+        expect(first.some((h) => h.voice === 'rim'), `${feel} in ${per}`).toBe(true);
+        expect(first.some((h) => h.voice === 'bass' || h.voice === 'snare'), `${feel} in ${per}`).toBe(false);
+        b.stop();
+      }
+    }
   });
 
   it('keeps on for as long as it is wanted, and never misses a bar', () => {
