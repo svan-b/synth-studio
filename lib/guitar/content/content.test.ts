@@ -322,6 +322,8 @@ describe('the four roads', () => {
     const almost = new Set(core.slice(0, -1));
     for (const r of roads()) expect(lessonUnlocked(r.lessons[0], (id) => almost.has(id)), r.title).toBe(false);
     expect(lessonUnlocked(last, (id) => almost.has(id))).toBe(true);
+    // A lesson taken before others were put in front of it stays open.
+    expect(lessonUnlocked(last, (id) => id === last)).toBe(true);
     const all = new Set(core);
     for (const r of roads()) {
       expect(lessonUnlocked(r.lessons[0], (id) => all.has(id)), r.title).toBe(true);

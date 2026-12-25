@@ -970,6 +970,7 @@ function LessonSteps({ lessonId, minutes, onClose: leave }: { lessonId: string; 
   const goTo = useCallback(
     (i: number) => {
       setFinished(false);
+      setPaused(false);
       setIndex(i);
       setLessonStep(lessonId, i);
     },

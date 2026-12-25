@@ -86,6 +86,8 @@ export function ConcertPlan({ onClose }: { onClose: () => void }) {
   const toLearn = draft.songs.filter((id) => readyFor(id, kept) !== 'yours').length;
   const evenings = eveningsFrom(today, toLearn);
   const set = concert !== null && concert.on >= today;
+  // Its day went by without it.
+  const missed = concert !== null && !set;
   const changed = !concert || JSON.stringify(concert) !== JSON.stringify(draft);
   const full = draft.songs.length === CONCERT_SONGS;
   const other = !evenings.includes(draft.on);
@@ -113,7 +115,11 @@ export function ConcertPlan({ onClose }: { onClose: () => void }) {
         </div>
         <div className="os-scroll min-h-0 min-w-0 flex-1">
           <div className="space-y-8 px-8 pb-8 pt-2">
-            {!set && <p className="text-[1.25rem] leading-relaxed">Three songs, one evening, and somebody to hear them. A date does more for playing than any exercise. From now until then your sessions rehearse the bill.</p>}
+            {!set && (
+              <p className="text-[1.25rem] leading-relaxed">
+                {missed ? 'The day of your concert has gone by. Choose another, and the songs are rehearsed until then.' : 'Three songs, one evening, and somebody to hear them. A date does more for playing than any exercise. From now until then your sessions rehearse the bill.'}
+              </p>
+            )}
             <Part title="Three songs" text={full ? 'They open with a safe one and end on the one you are surest of.' : `Choose ${CONCERT_SONGS - draft.songs.length === 1 ? 'one more' : `${CONCERT_SONGS - draft.songs.length} more`}.`}>
               <ul className="grid grid-cols-4 gap-x-4 gap-y-4 portrait:grid-cols-5">
                 {choices.map((s) => {
@@ -168,9 +174,9 @@ export function ConcertPlan({ onClose }: { onClose: () => void }) {
                 className="h-16 w-full rounded-2xl border-2 border-os-line bg-os-surface px-5 text-[1.3rem] font-semibold outline-none focus:border-os-ink"
               />
             </Part>
-            {set && (
+            {concert && (
               <Button variant="danger" onClick={() => { setConcert(null); onClose(); }}>
-                Call it off
+                {missed ? 'No concert for now' : 'Call it off'}
               </Button>
             )}
           </div>
@@ -250,8 +256,11 @@ export function ConcertCard({ onStart }: { onStart: (a: Activity) => void }) {
 
 // ---------------------------------------------------------------- the night
 
-/** The evening itself: a door, the songs, and a bow. */
-export default function ConcertRoom({ set, onClose }: { set: string[]; onClose: () => void }) {
+/** So many songs on the bill, in words: a song of their own may have been taken away since it was printed. */
+const billWords = (n: number, one: string, more: string) => (n === 1 ? one : `${numberWord(n)[0].toUpperCase()}${numberWord(n).slice(1)} ${more}`);
+
+/** The evening itself: a door, the songs, and a bow. `onPlan` goes back to the plan of it, to choose another evening. */
+export default function ConcertRoom({ set, onClose, onPlan }: { set: string[]; onClose: () => void; onPlan?: () => void }) {
   const concert = useGuitar((s) => s.concert);
   const playedConcert = useGuitar((s) => s.playedConcert);
   const capos = useGuitar((s) => s.capos);
@@ -276,7 +285,7 @@ export default function ConcertRoom({ set, onClose }: { set: string[]; onClose: 
     return applaud('night');
   }, [at, bill, crowd, playedConcert]);
 
-  const doorWords = `${capoWords(capos[bill[0]] ?? 0) ?? ''} Three songs, one after another. If a chord slips, leave it behind and catch the next one. Nobody in the room will know, and the band will not stop.`.trim();
+  const doorWords = `${capoWords(capos[bill[0]] ?? 0) ?? ''} ${billWords(bill.length, 'One song, from the first bar to the last.', 'songs, one after another.')} If a chord slips, leave it behind and catch the next one. Nobody in the room will know, and the band will not stop.`.trim();
   useSpoken(at === 'door' ? doorWords : null);
 
   if (at === 'on' || at === 'encore') {
@@ -319,14 +328,14 @@ export default function ConcertRoom({ set, onClose }: { set: string[]; onClose: 
               ))}
             </ol>
           </div>
-          <ActionBar extras={[{ label: 'Not yet', onClick: onClose }]} primary={{ label: 'Walk on', onClick: () => void guitar.unlock().then(() => setAt('on')), icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' }} />
+          <ActionBar extras={[{ label: 'Not yet', onClick: onClose }, onPlan && { label: 'Another evening', onClick: onPlan }]} primary={{ label: 'Walk on', onClick: () => void guitar.unlock().then(() => setAt('on')), icon: <Icon.Play size={22} />, strum: hearing.state === 'listening' }} />
         </>
       ) : (
         <>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 px-10 text-center">
             <h1 className="os-poster os-fade-up text-[min(9rem,15vw)]">Take a bow</h1>
             <p className="os-fade-up max-w-2xl text-[1.5rem] leading-snug" style={{ animationDelay: '300ms' }}>
-              You played a concert. Three songs with a band, from the first bar to the last. Not many people who own a guitar can say that.
+              You played a concert. {billWords(bill.length, 'One song', 'songs')} with a band, from the first bar to the last. Not many people who own a guitar can say that.
             </p>
             <div className="os-fade-up flex gap-5" style={{ animationDelay: '600ms' }}>
               {bill.map((id, i) => (

@@ -55,6 +55,7 @@ const SHORT_COUNT = 2.3;
 /** Sound takes this long to be heard and taken down, besides any delay the app has learned to allow for. */
 const HEARD_LATE = 0.06;
 
+const INVITE = 'Any chords you like. Go round them twice, and the band joins in.';
 const list = (chords: string[]) => (chords.length > 1 ? `${chords.slice(0, -1).join(', ')} and ${chords[chords.length - 1]}` : (chords[0] ?? ''));
 const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
@@ -597,10 +598,9 @@ function Listen({
     setPuzzled(false);
   };
 
-  const text = !open
-    ? ''
-    : chords.length === 0
-      ? 'Any chords you like. Go round them twice, and the band joins in.'
+  const text =
+    chords.length === 0
+      ? INVITE
       : puzzled || (last > 40 && chords.length < 2)
         ? 'They need a little more to go on. Go round the chords once more.'
         : turnsRound > 3
@@ -610,7 +610,8 @@ function Listen({
             : chords.length === 1
               ? 'Stay as long as you like, then go on to the next.'
               : 'Now the next one, or back to the first.';
-  useSpoken(chords.length === 0 ? text : null);
+  // On an iPad the microphone rests while this is said, so what is said must not hang on the microphone being open.
+  useSpoken(ask || chords.length > 0 ? null : INVITE, true);
 
   return (
     <>
@@ -665,7 +666,7 @@ function MicAsk({ status, openMic }: { status: ListenStatus; openMic: () => void
   return (
     <>
       <h1 className="os-poster max-w-[14ch] text-[5.6rem] portrait:text-[4.8rem]">Strum a few chords</h1>
-      <p className="os-say max-w-2xl">{micTrouble(status) ?? 'Any chords you like. Go round them twice, and the band joins in.'}</p>
+      <p className="os-say max-w-2xl">{micTrouble(status) ?? INVITE}</p>
       <button onClick={openMic} className="mt-3 flex h-[4.5rem] items-center gap-3 rounded-full bg-os-ink px-10 text-[1.45rem] font-semibold text-os-bg active:opacity-80">
         <Icon.Mic size={24} />
         {status.state === 'starting' ? 'Starting' : status.state === 'error' ? 'Try again' : 'Let them hear me'}
@@ -742,7 +743,8 @@ function Choose({ from, ink, onClose, onDone }: { from: Round | null; ink: strin
       <ActionBar
         extras={[
           { label: 'Take one off', onClick: () => setBars(bars.slice(0, -1)), disabled: bars.length === 0 },
-          { label: per === 3 ? 'Three in a bar' : 'Four in a bar', onClick: () => setPer(per === 3 ? 4 : 3), icon: <Icon.Pulse size={20} /> },
+          // Six is for a round that came in six already, such as a jam on a song in six eight.
+          { label: per === 3 ? 'Three in a bar' : per === 6 ? 'Six in a bar' : 'Four in a bar', onClick: () => setPer(per === 4 ? 3 : per === 3 && from?.per === 6 ? 6 : 4), icon: <Icon.Pulse size={20} /> },
         ]}
         primary={{ label: 'Play these', disabled: bars.length === 0, onClick: () => onDone(roundOf(bars, per, from?.bpm ?? (per === 3 ? 100 : 92))) }}
       />

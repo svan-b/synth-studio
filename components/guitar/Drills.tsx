@@ -396,7 +396,11 @@ function RhythmDrill({ onClose }: { onClose: () => void }) {
       clearTimer();
       timer.current = setTimeout(() => {
         timer.current = null;
-        if (earned) setLevel(level + 1);
+        if (earned) {
+          setLevel(level + 1);
+          // The new pattern has something of its own to say.
+          setNote(null);
+        }
         if (played >= RHYTHM_RUNS) setFinished(true);
         else setRun((x) => x + 1);
       }, delay ? 5500 : 2600);
@@ -764,7 +768,8 @@ function EarDrill({ onClose }: { onClose: () => void }) {
             </div>
             <ActionBar
               extras={[
-                {
+                // Once it is answered, the next one is on its way.
+                answered === null && {
                   label: 'Hear it',
                   onClick: () => setListenRun((x) => x + 1),
                   icon: <Icon.Ear size={20} />,
@@ -795,7 +800,7 @@ function EarDrill({ onClose }: { onClose: () => void }) {
           </div>
           <ActionBar
             extras={[
-              {
+              answered === null && {
                 label: 'Hear it',
                 onClick: () => setListenRun((x) => x + 1),
                 icon: <Icon.Ear size={20} />,

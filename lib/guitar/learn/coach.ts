@@ -1178,7 +1178,9 @@ function applyWhole(info: SongInfo, state: SongState, next: SongState, task: Tas
       next.pct = info.fit ? clamp(by5(info.fit.bar) + 10, slowest(info), 100) : undefined;
     }
     if (strum && state.through) next.band = { way: 'bar', pct: barPct(info) };
-    return say(false, next.band ? 'That step can wait. It will be easier tomorrow. Now play it with the band, one strum a bar.' : 'That is enough of the beat for today. It will be easier tomorrow. Once more in your own time, to finish.', { plain: true });
+    // What is said last is what comes next: the band, one strum a bar, or their own time. See easyTask.
+    const finish = strum && next.wholeRung > 0 ? 'Once more with one strum a bar, to finish.' : 'Once more in your own time, to finish.';
+    return say(false, next.band ? 'That step can wait. It will be easier tomorrow. Now play it with the band, one strum a bar.' : `That is enough of the beat for today. It will be easier tomorrow. ${finish}`, { plain: true });
   }
   const slower = Math.max(slowest(info), pct - 10);
   if (strum && change && n === 1) {

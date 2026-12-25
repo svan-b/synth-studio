@@ -260,6 +260,31 @@ describe('hands that only go so fast', () => {
     expect(out.state.restOn).toBe(DAY);
   });
 
+  it('say what comes next when a step is put by, whether or not the song has been played through', () => {
+    // Quick hands begin at a strum on every beat, and may find today that it does not come.
+    const quick = porch({ bar: 100, beat: 100, song: 100 });
+    for (const state of [ready(quick, { wholeRung: 1 }), ready(quick, { wholeRung: 0 })]) {
+      const task = nextTask(quick, state, DAY)!;
+      let now = state;
+      let last = '';
+      for (let i = 0; i < 12 && now.restOn !== DAY; i++) {
+        const t = nextTask(quick, now, DAY)!;
+        const out = applyResult(quick, now, t, t.scope.type === 'whole' ? short() : held(t), DAY);
+        now = out.state;
+        last = out.verdict.message;
+      }
+      expect(task.scope.type).toBe('whole');
+      expect(now.restOn).toBe(DAY);
+      const then = nextTask(quick, now, DAY)!;
+      if (/with the band/.test(last)) expect(then.mode).toBe('band');
+      else if (/one strum a bar, to finish/.test(last)) expect(then).toMatchObject({ mode: 'tempo', way: 'bar' });
+      else {
+        expect(last).toMatch(/in your own time, to finish/);
+        expect(then.mode).toBe('wait');
+      }
+    }
+  });
+
   it('find the end of the day in every song, and never miss one step more than a few times', () => {
     for (const s of allSongs()) {
       for (const share of [0.6, 1, 2, 4]) {

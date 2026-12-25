@@ -327,8 +327,9 @@ export function nextUp(done: (id: string) => boolean, touched: (id: string) => s
   return (begun[0] ?? left[0])?.lessons.find((id) => !done(id)) ?? null;
 }
 
-/** A lesson opens once the one before it is done. The first of each road opens when the course proper is. */
+/** A lesson opens once the one before it is done. The first of each road opens when the course proper is. One that has been taken stays open, whatever has come in before it since. */
 export function lessonUnlocked(id: string, done: (id: string) => boolean): boolean {
+  if (done(id)) return true;
   const order = lessonOrder();
   const i = order.indexOf(id);
   if (i <= 0) return true;

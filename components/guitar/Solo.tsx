@@ -19,7 +19,7 @@ import { noteBus } from '@/lib/guitar/input/bus';
 import { JamBand, type LeadNote } from '@/lib/guitar/jam/band';
 import { barOf, barsIn, chordAt, chordsIn, feelOf, keyOf, roundOf, saidOnce, type Round } from '@/lib/guitar/jam/chords';
 import { boxAt, boxNotes, phrase, safeNotes, turnOf, type SafeNote } from '@/lib/guitar/jam/solo';
-import { useListening } from './hooks';
+import { useHears, useListening } from './hooks';
 import { Players, useStage } from './Players';
 import { dayInks, lettersOn, litInks } from './Sleeve';
 import { SoloNeck, type Lit } from './SoloNeck';
@@ -177,12 +177,15 @@ export function SoloStep({ step, back, onNext, onPass }: { step: Extract<Step, {
   const [lit, setLit] = useState<Lit | null>(null);
   const [landed, setLanded] = useState(false);
   const { status, ask } = useListening(stage !== 'playing');
-  const hears = stage === 'ready' && status.state === 'listening';
+  const heard = useHears(status);
+  const hears = stage === 'ready' && heard;
   const { found, lit: mine } = useFound(hears, notes);
   const all = found.length === notes.length;
   useEffect(() => {
-    if (all && hears) instrument.chime();
-  }, [all, hears]);
+    if (all) instrument.chime();
+  }, [all]);
+  /** The band has been brought in once. After Stop it waits to be asked. */
+  const [begun, setBegun] = useState(false);
 
   const jam = useRef<JamBand | null>(null);
   const free = useRef<(() => void) | null>(null);
@@ -215,6 +218,7 @@ export function SoloStep({ step, back, onNext, onPass }: { step: Extract<Step, {
   const start = useCallback(() => {
     halt();
     begin();
+    setBegun(true);
     setNow(null);
     setLit(null);
     setLanded(false);
@@ -296,7 +300,7 @@ export function SoloStep({ step, back, onNext, onPass }: { step: Extract<Step, {
           back={back}
           again={stage === 'after' ? { label: 'Again', onClick: start } : null}
           skip={stage === 'ready' ? { label: 'Skip', onClick: onNext } : null}
-          primary={stage === 'ready' ? { label: 'Bring in the band', onClick: start, icon: <Icon.Play size={22} />, auto: all ? 8 : undefined } : { label: 'Continue', onClick: onNext, auto: 9 }}
+          primary={stage === 'ready' ? { label: 'Bring in the band', onClick: start, icon: <Icon.Play size={22} />, auto: all && !begun ? 8 : undefined } : { label: 'Continue', onClick: onNext, auto: 9 }}
         />
       )}
     </div>

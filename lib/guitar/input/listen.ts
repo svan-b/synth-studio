@@ -319,10 +319,13 @@ class Listener {
     node.connect(this.sink);
     this.node = node;
     const track = stream.getAudioTracks()[0];
-    // A phone call, another app or the iPad going to sleep can take the microphone away.
+    // A phone call, another app or the iPad going to sleep can take the microphone away. Where a screen still listens, it is asked for again,
+    // and if somebody else has it by then, the screen says so and offers to try again.
     if (track)
       track.onended = () => {
-        if (this.stream === stream) this.shut();
+        if (this.stream !== stream) return;
+        this.shut();
+        void this.sync();
       };
     this.set({ state: 'listening', heard: 0, source: track?.label ?? '' });
     return true;

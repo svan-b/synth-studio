@@ -45,6 +45,10 @@ describe('a song in the learner’s own key', () => {
   it('says what it does in plain words', () => {
     expect(fitWords({ capo: 0, octave: 0, over: 0 })).toBe('No capo needed. The whole tune is in easy reach of your voice.');
     expect(fitWords({ capo: 3, octave: -1, over: 2 })).toContain('Capo at fret 3. One or two notes are a stretch');
+    // Out of reach, it is the best place only where it is.
+    expect(fitWords({ capo: 3, octave: -1, over: 4 })).toContain('It is the best place for this one');
+    expect(fitWords({ capo: 5, octave: -1, over: 6 }, false)).toBe('Capo at fret 5. Here the tune goes further than your voice did.');
+    expect(fitWords({ capo: 0, octave: 0, over: 5 }, false)).toBe('No capo. Here the tune goes further than your voice did.');
   });
 
   it('says what to do with the capo between two songs', () => {

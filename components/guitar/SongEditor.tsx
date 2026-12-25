@@ -177,6 +177,8 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
   const [tried, setTried] = useState(false);
   const [askTime, setAskTime] = useState<TimeSig | null>(null);
   const [leaving, setLeaving] = useState(false);
+  /** Kept as it is now, the song would lose its recording. */
+  const [parting, setParting] = useState(false);
   const [hearing, setHearing] = useState(false);
   const [nudge, setNudge] = useState(0);
   const stopHear = useRef<(() => void) | null>(null);
@@ -351,13 +353,17 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
     }
   };
 
-  const save = () => {
+  const save = (sure = false) => {
     if (problem) {
       showProblem();
       return;
     }
     stopHearing();
     const song = keepSong(draft, existing);
+    if (existing?.record && !song.record && !sure) {
+      setParting(true);
+      return;
+    }
     saveMySong(song);
     onClose(song.id);
   };
@@ -395,7 +401,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
         <Button variant="soft" size="sm" onClick={hear} icon={hearing ? <Icon.Stop size={18} /> : <Icon.Ear size={18} />}>
           {hearing ? 'Stop' : 'Hear it'}
         </Button>
-        <Button size="sm" onClick={save} className="mr-2">
+        <Button size="sm" onClick={() => save()} className="mr-2">
           Keep it
         </Button>
       </header>
@@ -686,7 +692,7 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
           )}
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <Button size="lg" onClick={save}>
+            <Button size="lg" onClick={() => save()}>
               Keep it
             </Button>
             <Button variant="soft" size="lg" onClick={share} icon={<Icon.Share size={20} />}>
@@ -697,6 +703,26 @@ function Editor({ existing, kind, onClose }: { existing?: Song; kind: 'strum' | 
         </div>
       </div>
 
+      <Sheet open={parting} onClose={() => setParting(false)} title="Keep it without its recording?">
+        <p className="text-[1.1rem] leading-relaxed text-os-muted">
+          This song was written out from a recording. Bars can be changed, taken off the end or added there. With other bars gone or come, the chords no longer line up with it. You would play the song with the band from then on, and not with the record.
+        </p>
+        <div className="mt-5 grid gap-3">
+          <Button size="lg" onClick={() => setParting(false)}>
+            Go back to the bars
+          </Button>
+          <Button
+            variant="ghost"
+            size="lg"
+            onClick={() => {
+              setParting(false);
+              save(true);
+            }}
+          >
+            Keep it without the recording
+          </Button>
+        </div>
+      </Sheet>
       <Sheet open={leaving} onClose={() => setLeaving(false)} title={existing ? 'Keep your changes?' : 'Keep this song?'}>
         <p className="text-[1.1rem] leading-relaxed text-os-muted">{existing ? 'They are not kept yet. If you leave now, the song stays as it was.' : 'It is not kept yet. If you leave now, what you have written is lost.'}</p>
         <div className="mt-5 grid gap-3">

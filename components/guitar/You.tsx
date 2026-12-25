@@ -27,6 +27,8 @@ function dayText(day: string): string {
 
 function RecordingRow({ songId, label, rec }: { songId: string; label: string; rec: { on: string; key: string; seconds: number } }) {
   const [playing, setPlaying] = useState(false);
+  // Progress restored from a backup knows of recordings that stayed behind on the other iPad.
+  const [lost, setLost] = useState(false);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
   const toggle = async () => {
@@ -36,24 +38,28 @@ function RecordingRow({ songId, label, rec }: { songId: string; label: string; r
       return;
     }
     const blob = await loadTake(rec.key);
-    if (!blob) return;
+    if (!blob) {
+      setLost(true);
+      return;
+    }
     setPlaying(true);
     stop.current = playTake(blob, () => setPlaying(false));
   };
   const share = async () => {
     const blob = await loadTake(rec.key);
-    if (blob) void exportTake(getSong(songId).title, `${label.toLowerCase()}, ${rec.on}`, blob, true);
+    if (!blob) setLost(true);
+    else void exportTake(getSong(songId).title, `${label.toLowerCase()}, ${rec.on}`, blob, true);
   };
   return (
     <div className="flex items-center gap-3 py-2">
-      <Button size="sm" variant="soft" onClick={() => void toggle()} icon={playing ? <Icon.Stop size={14} /> : <Icon.Play size={14} />}>
+      <Button size="sm" variant="soft" disabled={lost} onClick={() => void toggle()} icon={playing ? <Icon.Stop size={14} /> : <Icon.Play size={14} />}>
         {playing ? 'Stop' : 'Play'}
       </Button>
       <div className="min-w-0 flex-1">
         <div className="font-medium">{label}</div>
-        <div className="text-[1.05rem] text-os-muted">{dayText(rec.on)}</div>
+        <div className="text-[1.05rem] text-os-muted">{lost ? `${dayText(rec.on)}. The recording is not on this iPad.` : dayText(rec.on)}</div>
       </div>
-      <Button size="sm" variant="ghost" onClick={() => void share()} icon={<Icon.Share size={16} />}>
+      <Button size="sm" variant="ghost" disabled={lost} onClick={() => void share()} icon={<Icon.Share size={16} />}>
         Share
       </Button>
     </div>

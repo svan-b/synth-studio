@@ -462,7 +462,7 @@ export default function App() {
       {activity?.kind === 'loop' && <LoopRoom key={activity.id} songId={activity.id} onClose={close} />}
       {activity?.kind === 'band' && <BandRoom key={activity.id} songId={activity.id} set={activity.set} onClose={close} />}
       {activity?.kind === 'jam' && <JamRoom key={activity.start} start={activity.start} onClose={close} />}
-      {activity?.kind === 'concert' && (activity.set ? <ConcertRoom set={activity.set} onClose={close} /> : <ConcertPlan onClose={close} />)}
+      {activity?.kind === 'concert' && (activity.set ? <ConcertRoom set={activity.set} onClose={close} onPlan={() => setActivity({ kind: 'concert' })} /> : <ConcertPlan onClose={close} />)}
       {activity?.kind === 'bring' && <BringSong onClose={close} onKept={(id) => setActivity({ kind: 'band', id })} />}
       {activity?.kind === 'edit' && (
         <SongEditor

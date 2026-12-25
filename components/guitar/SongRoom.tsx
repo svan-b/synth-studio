@@ -5,6 +5,7 @@ import { applaud } from '@/lib/guitar/audio/applause';
 import { band } from '@/lib/guitar/audio/band';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument } from '@/lib/guitar/audio/instrument';
+import { whenQuiet } from '@/lib/guitar/audio/speech';
 import { changeLoop, changeScore, getSong, songCapo, songChords, songInfoFor, songMelody, songScore, strumShown } from '@/lib/guitar/content/catalog';
 import { notAttempted, type FollowResult } from '@/lib/guitar/engine/follow';
 import {
@@ -114,6 +115,8 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
   const [aside, setAside] = useState<string | null>(null);
   const [take, setTake] = useState<Blob | null>(null);
   const [playing2, setPlaying] = useState<'mine' | 'kept' | null>(null);
+  /** The recording meant to be kept is not there: the iPad had no room for it. */
+  const [lost, setLost] = useState(false);
   const stopPlay = useRef<(() => void) | null>(null);
   const [ending, setEnding] = useState<'time' | 'kept' | 'rest'>('time');
   // The coach has said that is all for today, for one reason or another. It is acted on once its words have been read.
@@ -383,8 +386,12 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
         setStage('reflect');
         pending.current = result;
         timer.current = setTimeout(() => {
-          pending.current = null;
-          judge(result);
+          // Where the question is read out, it is heard to its end before the answer comes.
+          void whenQuiet(6000).then(() => {
+            if (pending.current !== result) return;
+            pending.current = null;
+            judge(result);
+          });
         }, 1600);
       } else {
         judge(result);
@@ -438,7 +445,10 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
     const rec = kept?.latest ?? kept?.first;
     if (!rec) return;
     const blob = await loadTake(rec.key);
-    if (!blob) return;
+    if (!blob) {
+      setLost(true);
+      return;
+    }
     clapping.current?.();
     setPlaying('kept');
     stopPlay.current = playTake(blob, () => setPlaying(null));
@@ -448,7 +458,8 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
     const rec = kept?.latest ?? kept?.first;
     if (!rec) return;
     const blob = await loadTake(rec.key);
-    if (blob) void exportTake(song.title, `${kept?.latest ? 'latest' : 'first time'}, ${rec.on}`, blob, true);
+    if (!blob) setLost(true);
+    else void exportTake(song.title, `${kept?.latest ? 'latest' : 'first time'}, ${rec.on}`, blob, true);
   }, [kept, song.title]);
 
   useGuitar((s) => s.capos[songId]);
@@ -510,10 +521,10 @@ export default function SongRoom({ songId, minutes, onClose }: { songId: string;
           <Yours songId={songId}>
             <p className="text-os-ink">{verdict?.v.message}</p>
             <p>{FOR_SOMEONE}</p>
-            {kept && <p>Your recording is kept on the You page, so you can hear it again later.</p>}
+            {kept && !lost && <p>Your recording is kept on the You page, so you can hear it again later.</p>}
           </Yours>
           <ActionBar
-            extras={kept ? [{ label: playing2 === 'kept' ? 'Stop' : 'Hear yours', onClick: () => void hearKept(), icon: <Icon.Ear size={20} /> }, { label: 'Share it', onClick: () => void shareKept(), icon: <Icon.Share size={20} /> }] : []}
+            extras={kept && lost ? [{ label: 'The recording was not kept', onClick: () => undefined, disabled: true }] : kept ? [{ label: playing2 === 'kept' ? 'Stop' : 'Hear yours', onClick: () => void hearKept(), icon: <Icon.Ear size={20} /> }, { label: 'Share it', onClick: () => void shareKept(), icon: <Icon.Share size={20} /> }] : []}
             skip={song.kind === 'strum' ? { label: 'Done', onClick: onClose } : null}
             primary={song.kind === 'strum' ? { label: 'Now with the band', onClick: celebrate, icon: <Icon.Play size={22} /> } : { label: 'Done', onClick: onClose, auto: 15 }}
           />

@@ -19,6 +19,40 @@ import { guitar } from './engine';
 import { Stretcher, strikes, type Sound } from './stretch';
 import { playStep } from './transport';
 
+/** A file that holds more than one song. */
+export class TooLong extends Error {}
+
+/** How many seconds of sound a file holds, told without unpacking it. Null where that cannot be told. */
+export function secondsOf(blob: Blob): Promise<number | null> {
+  return new Promise((resolve) => {
+    let url = '';
+    let player: HTMLAudioElement | null = null;
+    const answer = (seconds: number | null) => {
+      clearTimeout(late);
+      if (player) {
+        player.onloadedmetadata = null;
+        player.onerror = null;
+        player.removeAttribute('src');
+      }
+      player = null;
+      if (url) URL.revokeObjectURL(url);
+      url = '';
+      resolve(seconds !== null && Number.isFinite(seconds) && seconds > 0 ? seconds : null);
+    };
+    const late = setTimeout(() => answer(null), 4000);
+    try {
+      url = URL.createObjectURL(blob);
+      player = new Audio();
+      player.preload = 'metadata';
+      player.onloadedmetadata = () => answer(player?.duration ?? null);
+      player.onerror = () => answer(null);
+      player.src = url;
+    } catch {
+      answer(null);
+    }
+  });
+}
+
 /** A sound file, decoded for listening to: one channel, at a rate the ear can use. */
 export async function decodeForEar(blob: Blob): Promise<{ samples: Float32Array; rate: number }> {
   const data = await blob.arrayBuffer();

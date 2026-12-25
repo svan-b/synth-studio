@@ -138,6 +138,11 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     void guitar.unlock();
     setStep((s) => Math.min(last, s + 1));
   };
+  const back = () => {
+    // The guitar on the glass begins afresh, so what is said over it does too.
+    if (step === 1) onGlass('new', 0);
+    setStep((s) => s - 1);
+  };
   const finish = () => {
     if (played) lessonsKnown(chords).forEach(skipLesson);
     setProfile({ onboarded: true, planAsked: false });
@@ -256,7 +261,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
         )}
       </div>
       <div className="flex shrink-0 items-center justify-between px-8 pb-7 pt-4">
-        <Button variant="ghost" size="lg" onClick={() => setStep((s) => s - 1)}>
+        <Button variant="ghost" size="lg" onClick={back}>
           Back
         </Button>
         <div className="flex items-center gap-4">

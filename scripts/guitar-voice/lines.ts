@@ -271,6 +271,7 @@ say(
   'Losing the place is how everyone starts. Keep the strumming hand moving, and come back in on the next bar. Keep your eyes moving, and come back in on the next bar.',
   'Hanging on through the slips is exactly the skill. The same again. That was your set.',
   'Three songs, one after another. If a chord slips, leave it behind and catch the next one. Nobody in the room will know, and the band will not stop.',
+  'One song, from the first bar to the last.',
   'Take the capo off for this one.',
   // The Jam and solos
   'Any chords you like. Go round them twice, and the band joins in. Round and round. Slower, faster or another style, whenever you like.',
@@ -294,6 +295,7 @@ say(
   'Two notes are enough to know where a song should sit for you. That is your voice. Sing “ah” on a low note, as low as is easy, and hold it until the ring is full.',
   'That was near the low one. Go up higher, to the top of what is easy, and hold it. Good. Now a high one, as high as is easy, with no strain. Hold it the same way.',
   'No capo needed. The whole tune is in easy reach of your voice. One or two notes are a stretch, and the rest sits well. It is the best place for this one, though it goes further than your voice did.',
+  'No capo. Here the tune goes further than your voice did.',
   'This is the key of the record. Sing the first line over the chords. If it is too low for you, go up a fret. If it is too high, try fret 5, and sing it lower down.',
   // The welcome, and the end of the day
   'Welcome to Fretward. I will talk you through it, so that your eyes can stay on your hands. First, where are you starting from?',

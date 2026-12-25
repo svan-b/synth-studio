@@ -245,6 +245,39 @@ function barCount(s: Song): number {
   return (text ?? '').split('|').filter((b) => b.trim()).length;
 }
 
+/** What sounds in each bar, with a chord that rings on from the bar before written out. */
+function ringing(bars: string[][]): string[] {
+  let last = '';
+  return bars.map((bar) =>
+    bar
+      .map((c) => {
+        if (c !== '.' && c !== '') last = c;
+        return last;
+      })
+      .join(' '),
+  );
+}
+
+/**
+ * Where a song's beats fall in its recording, once bars have been taken off
+ * the end of the chart or added there. With bars gone or come anywhere else
+ * the chart no longer lines up with the recording, and there is no map.
+ */
+function mapFor(map: RecordMap, was: string[][], now: string[][], per: number): RecordMap | undefined {
+  const a = ringing(was);
+  const b = ringing(now);
+  const n = b.length;
+  if (map.beats.length !== a.length * per || !a.slice(0, n).every((bar, i) => i >= n || bar === b[i])) return undefined;
+  const front = map.fill?.[0] ?? 0;
+  const fill: RecordMap['fill'] = front > 0 ? [front, 0] : undefined;
+  if (n < a.length) return { ...map, beats: map.beats.slice(0, n * per), end: map.beats[n * per], others: map.others?.slice(0, n), unsure: map.unsure?.filter((x) => x < n), fill };
+  const beats = map.beats.slice();
+  let end = map.end;
+  const beat = Math.max(150, end - beats[beats.length - 1]);
+  for (; beats.length < n * per; end += beat) beats.push(end);
+  return { ...map, beats, end, others: map.others ? [...map.others, ...b.slice(a.length).map(() => [])] : undefined, fill };
+}
+
 /**
  * A draft kept over the song it was opened from. The editor shows only some
  * of a song: what it does not show, such as a tune to hear over the chords, or
@@ -262,8 +295,8 @@ export function keepSong(d: Draft, old?: Song): Song {
   if (barCount(old) !== barCount(made) || timeKey(old.time) !== timeKey(made.time)) {
     delete song.melody;
     delete song.backing;
-    // With other bars it no longer lines up with the recording it was heard in.
-    delete song.record;
+    // With bars taken out of the middle it no longer lines up with the recording it was heard in. The editor asks before that is kept.
+    song.record = old.record && old.chart && made.chart && timeKey(old.time) === timeKey(made.time) ? mapFor(old.record, barsOf(old.chart, old.time), barsOf(made.chart, made.time), pulsesPerMeasure(made.time)) : undefined;
     if (made.kind !== 'melody') delete song.pickup;
   }
   for (const key of Object.keys(song) as Array<keyof Song>) if (song[key] === undefined) delete song[key];
@@ -517,6 +550,10 @@ function recordIn(v: unknown, beats: number): RecordMap | undefined {
   if (bars.length > 0 && bars.every((b) => Array.isArray(b) && b.every((c) => typeof c === 'string' && isChordSymbol(c)))) out.others = bars as string[][];
   const unsure = r.unsure;
   if (Array.isArray(unsure) && unsure.length > 0 && unsure.every((n) => wholeIn(n, 0, beats) !== undefined)) out.unsure = unsure as number[];
+  const fill = r.fill;
+  if (Array.isArray(fill) && fill.length === 2 && fill.every((n) => wholeIn(n, 0, 3) !== undefined)) out.fill = [fill[0] as number, fill[1] as number];
+  const lead = r.lead;
+  if (Array.isArray(lead) && lead.length > 0 && lead.length < 4 && lead.every((t, i) => typeof t === 'number' && t >= 0 && t < ((lead[i + 1] as number | undefined) ?? (at[0] as number)))) out.lead = lead as number[];
   return out;
 }
 

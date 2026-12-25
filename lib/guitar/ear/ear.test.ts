@@ -3,7 +3,7 @@ import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { songProblem } from '../content/catalog';
 import type { Song } from '../content/types';
-import { barsOf, keepSong, songToDraft } from '../learn/mysongs';
+import { barsOf, canEdit, keepSong, readSongFile, songFile, songToDraft } from '../learn/mysongs';
 import { shapeFor, shapeMidis } from '../music/chords';
 import { pluck } from '../audio/synth';
 import { barChoices, barChords, beatAt, canCount, countSong, isRecorded, likeBar, moveCapo, setBar, shiftBars, timeOfBeat } from './edit';
@@ -205,8 +205,39 @@ describe('putting a heard song right', () => {
     expect(bars(s)[0]).toBe('G . . D');
     expect(s.record!.beats[0]).toBe(song.record.beats[1]);
     expect(s.record!.beats.length).toBe(bars(s).length * 4);
-    expect(bars(shiftBars(shiftBars(s, 1), 2))[0]).toBe('D . . .');
     expect(songProblem(s)).toBeNull();
+    // Two beats short of a bar in front: the music begins at the next one.
+    expect(bars(shiftBars(s, 1)).slice(0, 2)).toEqual(['G . D .', 'D . Em .']);
+    // One beat short: the first bar is made whole with a beat before the first that was heard.
+    const early = shiftBars(song, -1);
+    expect(bars(early).slice(0, 2)).toEqual(['G . . .', 'G D . .']);
+    expect(early.record!.beats[1]).toBe(song.record.beats[0]);
+    expect(early.record!.fill).toEqual([1, 3]);
+    expect(songProblem(early)).toBeNull();
+  });
+
+  it('moves the bars along and back as often as it takes, and loses nothing', () => {
+    let s: Song = song;
+    for (const by of [1, 1, 1, 1]) s = shiftBars(s, by);
+    expect(s.chart).toBe(song.chart);
+    expect(s.record).toEqual({ ...song.record, lead: undefined, fill: undefined });
+    for (const by of [-1, -1, 1, -1, 1, 1, 1, -1, -1, 1]) {
+      s = shiftBars(s, by);
+      // Every beat that was heard is in the chart or kept in mind, and the last bar is there to the end of the song.
+      const heardThere = [...(s.record!.lead ?? []), ...s.record!.beats.slice(s.record!.fill?.[0] ?? 0, s.record!.beats.length - (s.record!.fill?.[1] ?? 0))];
+      expect(heardThere).toEqual(song.record.beats);
+      expect(bars(s).length).toBeGreaterThanOrEqual(bars(song).length);
+    }
+    expect(s.chart).toBe(song.chart);
+    expect(s.parts).toEqual(song.parts);
+  });
+
+  it('starts at the next bar where the recording has no room for a beat in front', () => {
+    const tight: Song = { ...song, record: { ...song.record, beats: song.record.beats.map((t) => t - song.record.beats[0] + 40), end: song.record.end - song.record.beats[0] + 40 } };
+    const early = shiftBars(tight, -1);
+    expect(bars(early)[0]).toBe('G D . .');
+    expect(early.record!.lead).toHaveLength(3);
+    expect(shiftBars(early, 1).chart).toBe(song.chart);
   });
 
   it('counts half as fast and back', () => {
@@ -219,6 +250,29 @@ describe('putting a heard song right', () => {
     expect(back.tempo).toBe(100);
     expect(bars(back).slice(0, 4)).toEqual(bars(song).slice(0, 4));
     expect(Math.abs(back.record!.beats[1] - song.record.beats[1])).toBeLessThanOrEqual(1);
+  });
+
+  it('takes words and named parts along when it is counted another way', () => {
+    const d = songToDraft(song);
+    d.words = ['one two three four', 'five six seven eight', 'nine ten', 'the end'];
+    d.parts = { 0: 'Verse', 8: 'Chorus' };
+    const sung = keepSong(d, song);
+    const words = (s: Song) => (s.lyrics ?? []).map(([, t]) => t);
+    const half = countSong(sung, 'half');
+    expect(bars(half)).toHaveLength(7);
+    expect(words(half)).toEqual(['one two three four five six seven eight', 'nine ten the end']);
+    expect(half.parts).toEqual([
+      { name: 'Verse', from: 1, to: 4 },
+      { name: 'Chorus', from: 5, to: 7 },
+    ]);
+    const back = countSong(half, 'double');
+    expect(words(back).slice(0, 3)).toEqual(['one two three four', 'five six seven eight', 'nine ten']);
+    expect(back.parts![1]).toMatchObject({ name: 'Chorus', from: 9 });
+    // Bars moved along keep them too, and the song can still be opened in the editor.
+    const moved = shiftBars(sung, 1);
+    expect(words(moved)).toEqual(words(sung));
+    expect(moved.parts!.map((p) => p.name)).toEqual(['Verse', 'Chorus']);
+    for (const s of [half, back, moved, shiftBars(sung, -1)]) expect(canEdit(s)).toBe(true);
   });
 
   it('moves the capo and keeps the sound', () => {
@@ -244,7 +298,34 @@ describe('putting a heard song right', () => {
     d.bars[0][0] = 'G7';
     const kept = keepSong(d, song);
     expect(isRecorded(kept)).toBe(true);
-    d.bars.push(['C', '.', '.', '.']);
+    // A bar out of the middle, and nothing after it lines up any more.
+    d.bars.splice(5, 1);
     expect(isRecorded(keepSong(d, song))).toBe(false);
+  });
+
+  it('keeps its recording when bars come off the end, or are added there', () => {
+    const n = bars(song).length;
+    const short = songToDraft(song);
+    short.bars = short.bars.slice(0, n - 2);
+    const cut = keepSong(short, song);
+    expect(cut.record!.beats).toEqual(song.record.beats.slice(0, (n - 2) * 4));
+    expect(cut.record!.end).toBe(song.record.beats[(n - 2) * 4]);
+    const long = songToDraft(cut);
+    long.bars.push(['Em', '.', '.', '.']);
+    const more = keepSong(long, cut);
+    expect(more.record!.beats).toHaveLength((n - 1) * 4);
+    expect(more.record!.beats.every((t, i, all) => i === 0 || t > all[i - 1])).toBe(true);
+    expect(more.record!.end).toBeGreaterThan(more.record!.beats[(n - 1) * 4 - 1]);
+    // A bar they wrote in stays, whatever is put right afterwards.
+    expect(bars(setBar(more, 0, 'G7'))).toHaveLength(n - 1);
+    expect(songProblem(more)).toBeNull();
+  });
+
+  it('goes to another iPad with what was put right', () => {
+    const s = shiftBars(song, 1);
+    const read = readSongFile(songFile(s), 'my-other')!;
+    expect(read.record!.lead).toEqual(s.record!.lead);
+    expect(read.record!.fill).toEqual(s.record!.fill);
+    expect(shiftBars(read, -1).chart).toBe(song.chart);
   });
 });

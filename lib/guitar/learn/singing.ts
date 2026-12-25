@@ -110,11 +110,12 @@ export function capoFor(tune: TuneNote[], voice: Voice): Fit {
   return { capo: best.capo, octave: best.octave, over: best.over };
 }
 
-/** What the capo does for a song, in a line. */
-export function fitWords(fit: Fit): string {
-  const where = fit.capo === 0 ? 'No capo needed.' : `Capo at fret ${fit.capo}.`;
+/** What the capo does for a song, in a line. `best` is false where they have moved it away from the place that suits them best. */
+export function fitWords(fit: Fit, best = true): string {
+  const where = fit.capo === 0 ? (best ? 'No capo needed.' : 'No capo.') : `Capo at fret ${fit.capo}.`;
   if (fit.over === 0) return `${where} The whole tune is in easy reach of your voice.`;
-  return fit.over <= 2 ? `${where} One or two notes are a stretch, and the rest sits well.` : `${where} It is the best place for this one, though it goes further than your voice did.`;
+  if (fit.over <= 2) return `${where} One or two notes are a stretch, and the rest sits well.`;
+  return best ? `${where} It is the best place for this one, though it goes further than your voice did.` : `${where} Here the tune goes further than your voice did.`;
 }
 
 /** Seconds a note has to be held to count. */

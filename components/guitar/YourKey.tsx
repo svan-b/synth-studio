@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { guitar } from '@/lib/guitar/audio/engine';
 import { instrument, playSong } from '@/lib/guitar/audio/instrument';
+import { stopSpeaking, whenQuiet } from '@/lib/guitar/audio/speech';
 import { songCapo, songScore } from '@/lib/guitar/content/catalog';
 import type { Song } from '@/lib/guitar/content/types';
 import { listener } from '@/lib/guitar/input/listen';
@@ -60,8 +61,8 @@ function Ladder({ at, held, low, high }: { at: number | null; held: number; low:
   );
 }
 
-/** One easy low note and one easy high one, sung and held. */
-export function VoiceFinder({ onDone }: { onDone: (voice: Voice) => void }) {
+/** One easy low note and one easy high one, sung and held. Nobody has to sing: `onByHand` goes on without. */
+export function VoiceFinder({ onDone, onByHand }: { onDone: (voice: Voice) => void; onByHand: () => void }) {
   const { status, start, ask } = useListening(true);
   const listening = status.state === 'listening';
   const [low, setLow] = useState<number | null>(null);
@@ -70,6 +71,7 @@ export function VoiceFinder({ onDone }: { onDone: (voice: Voice) => void }) {
   const [close, setClose] = useState(false);
   const note = useRef(new HeldNote());
   const lowRef = useRef<number | null>(null);
+  const found = useRef(false);
   const done = useRef(onDone);
   done.current = onDone;
   // After a note is taken, the voice has to come to rest before the next one is begun.
@@ -78,10 +80,9 @@ export function VoiceFinder({ onDone }: { onDone: (voice: Voice) => void }) {
   useEffect(() => {
     if (!listening) return;
     const release = listener.wantPitch();
-    let after: ReturnType<typeof setTimeout> | null = null;
     const off = listener.pitch.subscribe((p) => {
       const now = performance.now() / 1000;
-      if (now < restUntil.current || after) return;
+      if (now < restUntil.current || found.current) return;
       const h = note.current.hear(p ? p.freq : null, p ? p.clarity : 0, now);
       setHeard(h);
       if (h.midi === null || h.held < 1) return;
@@ -100,17 +101,30 @@ export function VoiceFinder({ onDone }: { onDone: (voice: Voice) => void }) {
         restUntil.current = now + 1.2;
         return;
       }
+      found.current = true;
       setHigh(got);
       instrument.chime();
-      const voice = { low: lowRef.current, high: got, on: dayKey() };
-      after = setTimeout(() => done.current(voice), 1200);
     });
     return () => {
       off();
       release();
-      if (after) clearTimeout(after);
     };
   }, [listening]);
+
+  // Both are found. The page goes on once that has been said, and by itself: on an iPad the microphone rests while the voice speaks, so this must not hang on the listening above.
+  useEffect(() => {
+    if (low === null || high === null) return;
+    let gone = false;
+    const t = setTimeout(() => {
+      void whenQuiet(6000).then(() => {
+        if (!gone) done.current({ low, high, on: dayKey() });
+      });
+    }, 1200);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, [low, high]);
 
   const words = ask
     ? 'Two notes are enough to know where a song should sit for you.'
@@ -138,19 +152,25 @@ export function VoiceFinder({ onDone }: { onDone: (voice: Voice) => void }) {
           low === null && <p className="mt-4 text-[1.1rem] leading-relaxed text-os-muted">There is no wrong note here. The app only wants to know where your voice is at home, and it asks once.</p>
         )}
         {micTrouble(status) && <p className="mt-3 text-[1.1rem] text-os-hint-ink">{micTrouble(status)} Until then you can still move the capo by hand.</p>}
-        {low !== null && high === null && (
-          <Button
-            variant="ghost"
-            className="-ml-6 mt-4"
-            onClick={() => {
-              lowRef.current = null;
-              note.current.reset();
-              setLow(null);
-              setClose(false);
-            }}
-          >
-            The low note again
-          </Button>
+        {high === null && (
+          <div className="-ml-6 mt-4 flex flex-wrap">
+            {low !== null && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  lowRef.current = null;
+                  note.current.reset();
+                  setLow(null);
+                  setClose(false);
+                }}
+              >
+                The low note again
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onByHand}>
+              Move the capo by hand instead
+            </Button>
+          </div>
         )}
       </div>
     </div>
@@ -210,6 +230,8 @@ export function KeySheet({ song, open, onClose }: { song: Song; open: boolean; o
   const noteFirst = useGuitar((s) => s.noteFirst);
   const tuned = canSing(song);
   const [measuring, setMeasuring] = useState(false);
+  /** They would rather not sing, now or ever, and move the capo themselves. */
+  const [byHand, setByHand] = useState(false);
   const [moved, setMoved] = useState<number | null>(null);
   const [hearing, setHearing] = useState(false);
   const stop = useRef<(() => void) | null>(null);
@@ -227,12 +249,15 @@ export function KeySheet({ song, open, onClose }: { song: Song; open: boolean; o
       quiet();
       setMoved(null);
       setMeasuring(false);
+      setByHand(false);
     }
   }, [open, quiet]);
   useEffect(() => () => stop.current?.(), []);
 
   const hear = (at: number) => {
     quiet();
+    // The song has the floor now, and they may want to sing to it.
+    stopSpeaking();
     setHearing(true);
     void guitar.unlock().then(() => {
       const score = raised(songScore(song.id), at - (songCapo(song) ?? 0));
@@ -245,15 +270,15 @@ export function KeySheet({ song, open, onClose }: { song: Song; open: boolean; o
     if (hearing) hear(to);
   };
 
-  const asks = tuned && (measuring || !voice);
+  const asks = tuned && (measuring || (!voice && !byHand && chosen === undefined));
   const said = asks
     ? null
     : here
-      ? fitWords(here)
+      ? fitWords(here, best?.capo === fret)
       : song.capo
         ? `${fret === song.capo ? 'This is the key of the record.' : `At fret ${song.capo} it is in the key of the record.`} Sing the first line over the chords. If it is too low for you, go up a fret. If it is too high, try fret 5, and sing it lower down.`
         : 'Sing the first line over the chords. If it is too low for you, go up a fret. If it is too high, try fret 5, and sing it lower down.';
-  useSpoken(open && !asks ? said : null);
+  useSpoken(open && !asks && !hearing ? said : null, true);
 
   return (
     <Sheet open={open} onClose={onClose} title={asks ? 'First, your voice' : 'In your key'} wide>
@@ -264,6 +289,10 @@ export function KeySheet({ song, open, onClose }: { song: Song; open: boolean; o
             setMeasuring(false);
             setMoved(null);
           }}
+          onByHand={() => {
+            setMeasuring(false);
+            setByHand(true);
+          }}
         />
       ) : (
         <div>
@@ -273,7 +302,7 @@ export function KeySheet({ song, open, onClose }: { song: Song; open: boolean; o
           </div>
           <CapoNeck fret={fret} className="mt-5 w-full" />
           <p className="mt-4 text-[1.2rem] leading-relaxed" aria-live="polite">
-            {here ? fitWords(here).replace(/^[^.]*\. /, '') : said}
+            {here ? fitWords(here, best?.capo === fret).replace(/^[^.]*\. /, '') : said}
           </p>
           {fret > 0 && <p className="mt-1 text-[1.1rem] leading-relaxed text-os-muted">Clamp it just behind the wire of that fret. The chords keep their shapes and are counted from the capo.{fret >= 6 ? ' This high up a guitar sounds a little like a mandolin, and that has its charm.' : ''}</p>}
           <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -295,7 +324,7 @@ export function KeySheet({ song, open, onClose }: { song: Song; open: boolean; o
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             {tuned ? (
               <Button variant="ghost" className="-ml-6" onClick={() => setMeasuring(true)}>
-                Measure my voice again
+                {voice ? 'Measure my voice again' : 'Find it from my voice'}
               </Button>
             ) : (
               <span />

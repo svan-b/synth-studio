@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RecordPlayer, decodeForEar, decodeSound, playRecord, wavOf } from '@/lib/guitar/audio/record';
+import { RecordPlayer, TooLong, decodeForEar, decodeSound, playRecord, secondsOf, wavOf } from '@/lib/guitar/audio/record';
 import { chordsKnown } from '@/lib/guitar/content/catalog';
 import { capoChoices, chartBars, hasSplitBars, heardSong, keyName, titleFrom, type Detail } from '@/lib/guitar/ear/chart';
 import { Ending } from '@/lib/guitar/ear/ending';
@@ -43,6 +43,9 @@ const KEEP_RATE = 24000;
 const HARD = 0.74;
 const CLEAR = 0.81;
 
+/** The longest file taken, in seconds. All of it is unpacked into memory at once, and an hour of sound is more than an iPad gives one app. */
+const LONGEST_FILE = 12 * 60;
+
 const WORK: Array<{ until: number; text: string }> = [
   { until: 0.18, text: 'Listening to the whole song' },
   { until: 0.48, text: 'Finding the beat' },
@@ -57,6 +60,7 @@ function clock(seconds: number): string {
 
 /** What went wrong, in words that say what to do about it. */
 function why(err: unknown, room: boolean): string {
+  if (err instanceof TooLong) return 'That is longer than one song. Bring them one at a time, each up to twelve minutes long.';
   if (err instanceof NothingHeard) {
     if (err.message === 'Silent') return room ? 'Nothing came through. Turn the song up, or stand the iPad nearer to it.' : 'There is no sound in that file.';
     if (err.message === 'Too short') return 'That was too short to make out. Let it hear the song through, from beginning to end.';
@@ -144,7 +148,12 @@ export default function BringSong({ onClose, onKept }: { onClose: () => void; on
     const named = titleFrom(file.name);
     setTitle(named.title);
     setArtist(named.artist);
-    void study(() => decodeForEar(file));
+    void study(async () => {
+      // Looked at before it is unpacked. Where the length cannot be told, the size has to do.
+      const long = await secondsOf(file);
+      if (long === null ? file.size > 160e6 : long > LONGEST_FILE) throw new TooLong();
+      return decodeForEar(file);
+    });
   };
 
   const tapeOver = useCallback(() => {
@@ -288,8 +297,9 @@ function Room({ going, onBegin, onBack, onAgain, onOver, head }: { going: boolea
   const over = useRef(onOver);
   over.current = onOver;
   const open = status.state === 'listening';
-  // Pressed before the microphone was ready: it begins as soon as it is.
-  const [waiting, setWaiting] = useState(false);
+  // Pressed before the microphone was ready: it begins as soon as it is. If the microphone did not start, it can be pressed again.
+  const [pressed, setWaiting] = useState(false);
+  const waiting = pressed && !ask;
 
   const begin = useCallback(() => {
     if (listener.startTape()) {
@@ -301,8 +311,8 @@ function Room({ going, onBegin, onBack, onAgain, onOver, head }: { going: boolea
     start();
   }, [onBegin, start]);
   useEffect(() => {
-    if (waiting && open) begin();
-  }, [begin, open, waiting]);
+    if (pressed && open) begin();
+  }, [begin, open, pressed]);
 
   useEffect(() => {
     if (!going) return;
@@ -420,10 +430,13 @@ function Heard({
   const score = useMemo(() => parseScore({ chart: song.chart, time: song.time, tempo: song.tempo, strum: song.time[0] === 3 ? 'D.....' : 'D.......', capo: song.capo }), [song]);
   const [playing, setPlaying] = useState<'no' | 'opening' | 'yes'>('no');
   const [at, setAt] = useState<number | null>(null);
-  const player = useRef<RecordPlayer | null>(null);
+  const player = useRef<Promise<RecordPlayer> | null>(null);
   const halt = useRef<(() => void) | null>(null);
   const alive = useRef(true);
+  /** Counts the times it was asked for or stopped, so that a record still being opened when it was stopped does not start afterwards. */
+  const asked = useRef(0);
   const stop = useCallback(() => {
+    asked.current++;
     halt.current?.();
     halt.current = null;
     setPlaying('no');
@@ -444,16 +457,22 @@ function Heard({
       return;
     }
     if (!blob) return;
+    const mine = ++asked.current;
     setPlaying('opening');
+    let record: RecordPlayer | null = null;
     try {
-      player.current ??= new RecordPlayer(await decodeSound(blob), heard.tuning);
+      player.current ??= decodeSound(blob).then((sound) => new RecordPlayer(sound, heard.tuning));
+      record = await player.current;
     } catch {
+      player.current = null;
+    }
+    if (!alive.current || mine !== asked.current) return;
+    if (!record) {
       setPlaying('no');
       return;
     }
-    if (!alive.current) return;
     setPlaying('yes');
-    halt.current = playRecord(player.current, song.record, score, { guide: true, onStep: setAt, onDone: stop });
+    halt.current = playRecord(record, song.record, score, { guide: true, onStep: setAt, onDone: stop });
   };
 
   return (

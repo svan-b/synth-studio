@@ -220,6 +220,7 @@
 17501469 Capo at fret 1.
 175f7373 Shady Grove, an old mountain tune with [A](/ˈA/) minor and G. Two quick beats to a bar.
 177bdf8c Some of the lines are in your fingers already.
+17cd8c0e One song, from the first bar to the last.
 17ce38cd E minor to E.
 17e26eb6 on its own.
 17e421d3 G, the big one
@@ -246,6 +247,7 @@
 1a501922 Capo at fret 4.
 1a797e57 Move them together, two strings over, toward the thin strings.
 1a7c5b2d Hold B flat.
+1a831b44 Once more with one strum a bar, to finish.
 1a9e3629 Hold D seven.
 1aad1894 Hold C minor.
 1aaf9dd9 Start the strum on the D string, the fourth string. It takes a little aim. Rest the pick on the D string first, then strum through.
@@ -2021,6 +2023,7 @@ d0ac4b8e From [A](/ˈA/) to D minor,
 d0bcbcda D seven to G.
 d1023284 Some of the notes well in time.
 d10a93d2 From E minor to [A](/ˈA/) seven,
+d13793bb No capo.
 d14b89b1 Keep the hand moving, and let the last strum before a change go if you need it.
 d1512eb9 From [A](/ˈA/) seven to D seven,
 d16191d8 The pinch
@@ -2061,6 +2064,7 @@ d6fda9fc [A](/ˈA/) minor to E seven.
 d7025757 And B minor to G.
 d7360d72 A few of the strums well in time.
 d79cdd98 A map with three places on it
+d7a0fa7b Here the tune goes further than your voice did.
 d8194439 61 changes.
 d81c8eaf Play it back.
 d83dfacd Check that finger 3 is at fret 3 on the [A](/ˈA/) string.

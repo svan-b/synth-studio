@@ -210,7 +210,7 @@ function SongSheet({ song, onClose, onStart }: { song: Song; onClose: () => void
       {hearing ? 'Stop' : song.kind === 'strum' && !song.melody ? 'Hear the chords' : 'Hear it'}
     </Button>,
   );
-  if (shelf === 'mine')
+  if (!isBuiltIn(song.id))
     ways.push(
       <Button key="edit" variant="soft" size="lg" onClick={() => go({ kind: 'edit', id: song.id })}>
         {canEdit(song) ? 'Change it' : 'Remove it'}

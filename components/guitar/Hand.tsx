@@ -116,7 +116,11 @@ export function HandPicture({
   const again = useRef<() => void>(() => undefined);
   const led = at !== undefined;
   useEffect(() => {
-    if (led) return;
+    if (led) {
+      // The music moves it now, and a touch does not set it off by itself.
+      again.current = () => undefined;
+      return;
+    }
     let frame = 0;
     let on = 0;
     const n = hands.length;

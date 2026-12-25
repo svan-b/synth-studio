@@ -384,10 +384,12 @@ export function readBackup(json: string): Partial<State> | null {
     const parsed = JSON.parse(json) as (Partial<State> & { state?: Partial<State>; app?: string }) | null;
     if (!parsed || typeof parsed !== 'object') return null;
     const wrapped = parsed.state && typeof parsed.state === 'object' ? parsed.state : null;
-    const data: Partial<State> | null = wrapped ?? (parsed.app === 'open-string' ? parsed : null);
-    if (!data || typeof data.profile !== 'object' || data.profile === null) return null;
-    // The dated copies carry no name, so they are known by what only a guitar teacher keeps.
-    if (wrapped && !('changes' in data) && !('tunedOn' in data)) return null;
+    if (!wrapped && parsed.app !== undefined && parsed.app !== 'open-string') return null;
+    // The dated copies in the Files app are the progress by itself, with nothing around it and no name on it.
+    const data: Partial<State> = wrapped ?? parsed;
+    if (typeof data.profile !== 'object' || data.profile === null) return null;
+    // Without a name, a copy is known by what only a guitar teacher keeps.
+    if (parsed.app !== 'open-string' && !('changes' in data) && !('tunedOn' in data)) return null;
     return data;
   } catch {
     return null;
@@ -489,6 +491,8 @@ export const useGuitar = create<State>()(
       // A song of the learner's own is kept under its own kind of id, and never under one the songbook uses, where it would never be seen.
       saveMySong: (song) => {
         if (!song || typeof song.id !== 'string' || !song.id.startsWith('my-') || isBuiltIn(song.id)) return;
+        // A song that has parted from its recording has no more use for it, and it takes up room.
+        if (get().mySongs[song.id]?.record && !song.record) void deleteRecord(song.id);
         set((s) => ({ mySongs: { ...s.mySongs, [song.id]: song } }));
       },
       deleteMySong: (id) => {

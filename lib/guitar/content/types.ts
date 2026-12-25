@@ -16,6 +16,10 @@ export interface RecordMap {
   others?: string[][];
   /** The bars the app was least sure of, counted from 0. */
   unsure?: number[];
+  /** Beats in the chart that were not heard in the recording and only make its first bar and its last one whole: so many before the first that was heard, and so many after the last. */
+  fill?: [number, number];
+  /** Beats heard before the first bar begins, in milliseconds, left out of the chart since the bars were moved along. */
+  lead?: number[];
   /** Is the recording itself kept on this device? False for one heard through the microphone and not kept. */
   kept: boolean;
 }

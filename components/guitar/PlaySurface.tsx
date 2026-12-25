@@ -18,7 +18,7 @@ import { ChordDiagram, LiveChord, whereWords, type Sweep } from './ChordDiagram'
 import { ShapeSwitch } from './Shapes';
 import { Neck, PatternView } from './Figures';
 import { HandChanges } from './Hand';
-import { micTrouble, remNow, useDeviceVolume, useListening, useSize, useSpeaking } from './hooks';
+import { micTrouble, remNow, useDeviceVolume, useHears, useListening, useSize, useSpeaking } from './hooks';
 import { TabView, type StepMark } from './TabView';
 import { setFocus, useRemoteKey } from './Stage';
 import { Button, Icon, Scroll, Segmented } from './ui';
@@ -115,6 +115,10 @@ export default function PlaySurface(props: SurfaceProps) {
   const { status, start: startListening, ask } = useListening(mode !== 'listen');
   const deviceVolume = useDeviceVolume();
   const listening = status.state === 'listening';
+  // A run that waits for the learner goes on where it was after a line is read out or a chord is played to them, though the microphone rests for that on an iPad.
+  // A run with the beat cannot: what is played while the microphone rests would count as missed.
+  const heardOnce = useHears(status);
+  const hears = mode === 'wait' ? heardOnce : listening;
   const talking = useSpeaking();
   const [current, setCurrent] = useState<number | null>(null);
   const [marks, setMarks] = useState<Map<number, StepMark>>(new Map());
@@ -298,7 +302,7 @@ export default function PlaySurface(props: SurfaceProps) {
   }, []);
 
   useEffect(() => {
-    if (mode === 'listen' || held || !listening) return;
+    if (mode === 'listen' || held || !hears) return;
     reset();
     if (carryNote.current) {
       setNote(carryNote.current);
@@ -468,7 +472,7 @@ export default function PlaySurface(props: SurfaceProps) {
       if (followRef.current === f) followRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, mode, held, listening, score, restart]);
+  }, [runId, mode, held, hears, score, restart]);
 
   useEffect(
     () => () => {
@@ -558,7 +562,7 @@ export default function PlaySurface(props: SurfaceProps) {
   const pluck = chordNow && stepNow && !stepNow.strum && (current !== null || mode === 'wait') ? stepNow.notes.map((n) => n.place.string) : undefined;
   const big = display === 'chord';
   // The picture can be touched to hear it whenever the learner is not playing in time and the app is not playing.
-  const canHear = mode === 'listen' ? exampleOver : mode === 'wait' ? listening && !held : phase === 'gate' && listening && !held;
+  const canHear = mode === 'listen' ? exampleOver : mode === 'wait' ? hears && !held : phase === 'gate' && listening && !held;
   const flashClass = flash ? (flash.tone === 'ok' ? 'os-flash-ok' : 'os-flash-warn') : '';
   const wrongNow = heardAs !== null && mode === 'wait';
   const beatNow = current !== null && steps[current] ? steps[current].start : null;

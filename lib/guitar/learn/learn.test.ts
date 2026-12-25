@@ -453,6 +453,23 @@ describe('restoring from a backup', () => {
     expect(readBackup(dated)).not.toBeNull();
   });
 
+  it('reads a dated copy as the iPad writes it, which is the progress by itself', () => {
+    const s = useGuitar.getState();
+    s.resetAll();
+    s.completeLesson('meet-guitar');
+    const { app, exportedAt, ...rest } = JSON.parse(exportData()) as Record<string, unknown>;
+    void exportedAt;
+    expect(app).toBe('open-string');
+    // As in ProgressFile.swift: the inner state, set out over lines, its keys in order.
+    const copy = JSON.stringify(Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))), null, 2);
+    expect(readBackup(copy)).not.toBeNull();
+    s.resetAll();
+    expect(useGuitar.getState().lessons['meet-guitar']?.done).toBeFalsy();
+    expect(s.importData(copy)).toBe(true);
+    expect(useGuitar.getState().lessons['meet-guitar'].done).toBe(true);
+    s.resetAll();
+  });
+
   it('turns away a file that is not one, such as the piano teacher\'s backup', () => {
     expect(readBackup('not json')).toBeNull();
     expect(readBackup(JSON.stringify({ app: 'middle-c', profile: { onboarded: true }, lessons: {} }))).toBeNull();
